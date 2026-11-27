@@ -2306,7 +2306,7 @@ func krPadrightSize() { emit 122 }
 func emitKrFLoad1Code() {
     let c = ""
     c = c + hexByte(0x48) + hexByte(0x81) + hexByte(0xFF) + hexDwordVaddr(0)
-    c = c + hexByte(0x72) + hexByte(0x05)
+    c = c + hexByte(0x7C) + hexByte(0x05)
     c = c + hexByte(0xF2) + hexByte(0x0F) + hexByte(0x10) + hexByte(0x07)
     c = c + hexByte(0xC3)
     c = c + hexByte(0xF2) + hexByte(0x48) + hexByte(0x0F) + hexByte(0x2A) + hexByte(0xC7)
@@ -2318,7 +2318,7 @@ func krFLoad1Size() { emit 20 }
 func emitKrFLoad2Code() {
     let c = ""
     c = c + hexByte(0x48) + hexByte(0x81) + hexByte(0xFE) + hexDwordVaddr(0)
-    c = c + hexByte(0x72) + hexByte(0x05)
+    c = c + hexByte(0x7C) + hexByte(0x05)
     c = c + hexByte(0xF2) + hexByte(0x0F) + hexByte(0x10) + hexByte(0x0E)
     c = c + hexByte(0xC3)
     c = c + hexByte(0xF2) + hexByte(0x48) + hexByte(0x0F) + hexByte(0x2A) + hexByte(0xCE)
@@ -2360,14 +2360,14 @@ func emitKrFFormatCode(thisVAddr, allocVAddr) {
     c = c + hexByte(0)
     c = c + hexByte(0)
     c = c + hexByte(127)
-    c = c + hexByte(114)
-    c = c + hexByte(5)
+    c = c + hexByte(124)
+    c = c + hexByte(6)
     c = c + hexByte(242)
     c = c + hexByte(15)
     c = c + hexByte(16)
     c = c + hexByte(7)
     c = c + hexByte(235)
-    c = c + hexByte(4)
+    c = c + hexByte(5)
     c = c + hexByte(242)
     c = c + hexByte(72)
     c = c + hexByte(15)
@@ -2433,7 +2433,7 @@ func emitKrFFormatCode(thisVAddr, allocVAddr) {
     c = c + hexByte(242)
     c = c + hexByte(73)
     c = c + hexByte(137)
-    c = c + hexByte(199)
+    c = c + hexByte(198)
     c = c + hexByte(242)
     c = c + hexByte(72)
     c = c + hexByte(15)
@@ -2604,7 +2604,7 @@ func krFFormatSize() { emit 260 }
 func emitKrFroundCode(thisVAddr, allocVAddr) {
     let c = ""
     c = c + hexByte(0x48) + hexByte(0x81) + hexByte(0xFF) + hexDwordVaddr(0)
-    c = c + hexByte(0x72) + hexByte(0x06)
+    c = c + hexByte(0x7C) + hexByte(0x06)
     c = c + hexByte(0xF2) + hexByte(0x0F) + hexByte(0x10) + hexByte(0x07)
     c = c + hexByte(0xEB) + hexByte(0x05)
     c = c + hexByte(0xF2) + hexByte(0x48) + hexByte(0x0F) + hexByte(0x2A) + hexByte(0xC7)
@@ -3811,7 +3811,7 @@ func opByteSize(op) {
     if op == "GT"         { emit 44 }
     if op == "LTE"        { emit 44 }
     if op == "GTE"        { emit 44 }
-    if op == "NEG"        { emit 5 }    // POP RAX + NEG RAX + PUSH RAX
+    if op == "NEG"        { emit 41 }   // polymorphic: int neg / float box fneg+rebox
     if op == "NOT"        { emit 10 }   // POP RDI + CALL kr_istruthy + XOR EAX,1 + PUSH RAX
     if op == "RETURN"     { emit 6 }    // POP RAX (1) + MOV RSP,RBP (3) + POP RBP (1) + RET (1)
     if op == "BUILTIN_KP" { emit 25 }   // smart: POP+CMP+JAE+kr_str_int+kr_print+PUSH 0
@@ -3940,6 +3940,7 @@ func opByteSize(op) {
     if op == "BUILTIN_FGT"         { emit 23 }
     if op == "BUILTIN_INTTOFLOAT"  { emit 12 }  // pop rdi, cvtsi2sd, call box, push
     if op == "BUILTIN_FLOATTOINT"  { emit 12 }  // pop rdi, call load1, cvttsd2si, push
+    if op == "BUILTIN_FSQRT"       { emit 16 }  // pop rdi,call load1,sqrtsd,call box,push rax
     if op == "BUILTIN_FFORMAT"     { emit 8 }   // pop rsi,pop rdi,call fformat,push rax
     if op == "BUILTIN_FFLOOR"      { emit 40 }
     if op == "BUILTIN_FCEIL"       { emit 40 }
@@ -4489,6 +4490,8 @@ func parseIR(ir) {
                     opSb = sbAppend(opSb, "BUILTIN_FMUL")
                 } else if bname == "fdiv" {
                     opSb = sbAppend(opSb, "BUILTIN_FDIV")
+                } else if bname == "fsqrt" {
+                    opSb = sbAppend(opSb, "BUILTIN_FSQRT")
                 } else if bname == "feq" {
                     opSb = sbAppend(opSb, "BUILTIN_FEQ")
                 } else if bname == "flt" {
@@ -5057,10 +5060,22 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             c = sbAppend(c, hexByte(0x5D))
             c = sbAppend(c, hexByte(0xC3))
         } else if op == "NEG" {
-            // POP RAX ; NEG RAX ; PUSH RAX (5 bytes)
-            c = sbAppend(c, hexByte(0x58))
-            c = sbAppend(c, hexByte(0x48) + hexByte(0xF7) + hexByte(0xD8))
-            c = sbAppend(c, hexByte(0x50))
+            // Polymorphic negate. A float box is a heap pointer (>= VADDR_BASE),
+            // an int is a small value below it. 41 bytes.
+            c = sbAppend(c, hexByte(0x58))                                      // 0: pop rax
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x81) + hexByte(0xF8) + hexDwordVaddr(0)) // 1: cmp rax,VADDR_BASE (7)
+            c = sbAppend(c, hexByte(0x7C) + hexByte(27))                        // 8: jl +27 -> int (signed: negative ints stay ints)
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xC7))      // 10: mov rdi,rax
+            let dNegLoad = krFLoad1VAddr - (funcStartVAddr + off + 18)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(dNegLoad))                 // 13: call fLoad1
+            c = sbAppend(c, hexByte(0x66) + hexByte(0x0F) + hexByte(0x57) + hexByte(0xC9)) // 18: xorpd xmm1,xmm1
+            c = sbAppend(c, hexByte(0xF2) + hexByte(0x0F) + hexByte(0x5C) + hexByte(0xC8)) // 22: subsd xmm1,xmm0
+            c = sbAppend(c, hexByte(0x66) + hexByte(0x0F) + hexByte(0x28) + hexByte(0xC1)) // 26: movapd xmm0,xmm1
+            let dNegBox = krFBoxVAddr - (funcStartVAddr + off + 35)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(dNegBox))                  // 30: call fBox
+            c = sbAppend(c, hexByte(0xEB) + hexByte(3))                         // 35: jmp +3 -> push
+            c = sbAppend(c, hexByte(0x48) + hexByte(0xF7) + hexByte(0xD8))      // 37: neg rax
+            c = sbAppend(c, hexByte(0x50))                                      // 40: push rax
         } else if op == "NOT" {
             // Use kr_istruthy then negate, so `!"false"` and `!"0"` (which
             // are non-zero string pointers but falsy per Krypton's truthiness
@@ -6493,6 +6508,15 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             let d1 = krFroundVAddr - (funcStartVAddr + off + 6)
             c = sbAppend(c, hexByte(0xE8) + hexDword(d1))                      // call fround
             c = sbAppend(c, hexByte(0x50))                                     // push rax
+        } else if op == "BUILTIN_FSQRT" {
+            // Unary float sqrt: pop a -> load1 -> sqrtsd -> box -> push (16 bytes)
+            c = sbAppend(c, hexByte(0x5F))                                     // 0: pop rdi
+            let dSqrtLoad = krFLoad1VAddr - (funcStartVAddr + off + 6)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(dSqrtLoad))                // 1: call fLoad1
+            c = sbAppend(c, hexByte(0xF2) + hexByte(0x0F) + hexByte(0x51) + hexByte(0xC0)) // 6: sqrtsd xmm0,xmm0
+            let dSqrtBox = krFBoxVAddr - (funcStartVAddr + off + 15)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(dSqrtBox))                 // 10: call fBox
+            c = sbAppend(c, hexByte(0x50))                                      // 15: push rax
         } else if op == "BUILTIN_FFORMAT" {
             c = sbAppend(c, hexByte(0x5E))                                     // pop rsi (prec)
             c = sbAppend(c, hexByte(0x5F))                                     // pop rdi (value)
