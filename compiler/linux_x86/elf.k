@@ -353,22 +353,39 @@ func emitKrPrintCode() {
 }
 func krPrintSize() { emit 60 }
 
-// kr_alloc: bump allocator using R15 (heap_next).
-//   In:  RDI = size in bytes
-//   Out: RAX = pointer to allocated block
-//
-// Layout (7 bytes):
-//   [0]  4C 89 F8         MOV RAX, R15          (3)
-//   [3]  49 01 FF         ADD R15, RDI          (3)
-//   [6]  C3               RET                   (1)
-func emitKrAllocCode() {
+// kr_alloc wrapper — preserves all registers except RAX (payload) and R15.
+// The embedded runtime blob implements rt_alloc (freelist + bump + threshold
+// auto-collect), gc_mark, gc_sweep and gc_collect (macOS/Windows algorithm).
+func emitKrAllocCode(rtAllocVAddr) {
+    let d = rtAllocVAddr - (krAllocVAddr + 16)   // CALL ends at wrapper offset 16
     let c = ""
-    c = c + hexByte(0x4C) + hexByte(0x89) + hexByte(0xF8)
-    c = c + hexByte(0x49) + hexByte(0x01) + hexByte(0xFF)
+    c = c + hexByte(0x51) + hexByte(0x52) + hexByte(0x57)
+    c = c + hexByte(0x41) + hexByte(0x50) + hexByte(0x41) + hexByte(0x51) + hexByte(0x41) + hexByte(0x52) + hexByte(0x41) + hexByte(0x53)
+    c = c + hexByte(0xE8) + hexDword(d)
+    c = c + hexByte(0x41) + hexByte(0x5B) + hexByte(0x41) + hexByte(0x5A) + hexByte(0x41) + hexByte(0x59)
+    c = c + hexByte(0x41) + hexByte(0x58) + hexByte(0x5F) + hexByte(0x5A) + hexByte(0x59)
     c = c + hexByte(0xC3)
     emit c
 }
-func krAllocSize() { emit 7 }
+func krAllocSize() { emit 28 }
+
+// GC runtime blob, generated from tests/gc_runtime.s. Entry offsets:
+//   rt_alloc 0x00  gc_collect 0xf7  gc_mark 0x102  gc_sweep 0x19d
+//   gc_base_slot 0x224  body 0x224 bytes + 8 patched base = 0x22c
+func emitGcRuntimeCode(gcBase) {
+    let b = ""
+    b = b + "x4Cx8Dx1Dx1Dx02x00x00x4Dx8Bx1Bx48x8Dx47x07x48x83xE0xF8x49x89xC2x49xFFx43x08x49x01x03x49x8Bx43x10x48x85xC0x74x11x49x3Bx03x73x0CxB8x3Cx00x00x00xBFx63x00x00x00x0Fx05x49x8Bx43x20x48x85xC0x74x5Ax4Dx31xC9x41xB8x40x00x00x00x48x85xC0x74x4Cx48x8Bx48x08x48x0FxBAxF1x3Fx4Cx39xD1x73x0Dx49x89xC1x48x8Bx00x49xFFxC8x75xE2xEBx31x48x8Bx10x4Dx85xC9x74x05x49x89x11xEBx04x49x89x53"
+    b = b + "x20x49xFFx4Bx58x4Cx89x50x08x49x8Bx4Bx18x48x89x08x49x89x43x18x49xFFx83x80x00x00x00x48x8Dx40x10xEBx38x4Cx89xF8x4Fx8Dx7Cx17x10x4Dx3Bx7Bx50x76x0CxB8x3Cx00x00x00xBFx63x00x00x00x0Fx05x4Cx89x50x08x49x8Bx4Bx18x48x89x08x49x89x43x18x49xFFx83x80x00x00x00x4Dx89x7Bx78x48x8Dx40x10x49xFFx43x38x49x8Bx4Bx30x48x85xC9x74x18x49x8Bx53x38x48x39xCAx72x0Fx50xE8x0Ax00x00x00x58x49xC7"
+    b = b + "x43x38x00x00x00x00xC3xE8x06x00x00x00xE8x9Cx00x00x00xC3x53x51x52x56x57x41x50x41x51x41x52x41x53x41x54x41x55x41x56x4Cx8Dx1Dx08x01x00x00x4Dx8Bx1Bx4Dx31xE4x49x89xE5x4Dx8Bx73x60x4Dx39xF5x73x0Fx49x8Bx45x00xE8x40x00x00x00x49x83xC5x08xEBxECx4Dx8Bx6Bx68x4Dx8Bx73x70x4Dx39xF5x73x0Fx49x8Bx45x00xE8x24x00x00x00x49x83xC5x08xEBxECx4Dx89xA3x88x00x00x00x4Cx89xE0x41x5Ex41x5Dx41"
+    b = b + "x5Cx41x5Bx41x5Ax41x59x41x58x5Fx5Ex5Ax59x5BxC3x49x8Bx4Bx48x48x39xC8x72x1Cx49x8Bx4Bx78x48x39xC8x73x13x48x83xE8x08x48x0FxBAx20x3Fx72x08x48x0FxBAx28x3Fx49xFFxC4xC3x53x51x52x56x57x41x50x41x51x41x52x41x53x41x54x41x55x41x56x4Cx8Dx1Dx6Dx00x00x00x4Dx8Bx1Bx4Dx8Bx6Bx18x4Dx8Dx73x18x4Dx31xE4x4Dx85xEDx74x3Ex49x8Bx45x08x48x85xC0x78x26x4Dx8Bx55x00x4Dx89x16x49x8Bx53x20x49x89"
+    b = b + "x55x00x4Dx89x6Bx20x49xFFx8Bx80x00x00x00x49xFFx43x58x49xFFxC4x4Dx89xD5xEBxCCx49x0FxBAx75x08x3Fx4Dx89xEEx4Dx8Bx6Dx00xEBxBDx4Cx89xE0x41x5Ex41x5Dx41x5Cx41x5Bx41x5Ax41x59x41x58x5Fx5Ex5Ax59x5BxC3x0Fx1Fx44x00x00"
+    emit b + hexQwordVaddr(gcBase)
+}
+func rtAllocSize()    { emit 247 }
+func gcCollectSize()  { emit 11 }
+func gcMarkSize()     { emit 155 }
+func gcSweepSize()    { emit 135 }
+
 
 // kr_strlen: count bytes until NUL.
 //   In:  RDI = string ptr
@@ -3696,8 +3713,8 @@ func krStrIntSize() { emit 91 }
 //   [71-73] 48 89 C7               MOV RDI, RAX                          (3)
 //   [74-78] B8 3C 00 00 00         MOV EAX, 60                           (5)
 //   [79-80] 0F 05                  SYSCALL                               (2)
-func startSize() { emit 90 }
-func emitStartCode(callDisp, atoiDisp) {
+func startSize() { emit 169 }
+func emitStartCode(callDisp, atoiDisp, gcBase, globalsBase, catchBase) {
     let c = ""
     c = c + hexByte(0x4C) + hexByte(0x8B) + hexByte(0x24) + hexByte(0x24)
     c = c + hexByte(0x4C) + hexByte(0x8D) + hexByte(0x6C) + hexByte(0x24) + hexByte(0x08)
@@ -3721,7 +3738,21 @@ func emitStartCode(callDisp, atoiDisp) {
     c = c + hexByte(0x4B) + hexByte(0x8D) + hexByte(0x4C) + hexByte(0xE5) + hexByte(0x08)  // LEA RCX,[R13+R12*8+8]
     c = c + hexByte(0x48) + hexByte(0x89) + hexByte(0x48) + hexByte(0x10)                  // MOV [RAX+16],RCX
     c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0xC6)
-    c = c + hexByte(0x4C) + hexByte(0x8D) + hexByte(0x78) + hexByte(0x18)  // LEA R15,[RAX+24] (heap_next past 3 globals)
+    c = c + hexByte(0x4C) + hexByte(0x8D) + hexByte(0x78) + hexByte(0x18)  // LEA R15,[RAX+24]
+    // GC metadata (46 bytes): heap_base/start/end, stack_base, globals bounds, heap_top.
+    c = c + hexByte(0x49) + hexByte(0xBB) + hexQwordVaddr(gcBase)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x43) + hexByte(0x40)   // heap_base (+64)
+    c = c + hexByte(0x48) + hexByte(0x8D) + hexByte(0x50) + hexByte(0x18)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x53) + hexByte(0x48)
+    c = c + hexByte(0x48) + hexByte(0x8D) + hexByte(0x90) + hexDword(0x70000000)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x53) + hexByte(0x50)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x63) + hexByte(0x60)
+    c = c + hexByte(0x48) + hexByte(0xB9) + hexQwordVaddr(globalsBase)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x8B) + hexByte(0x68) + hexByte(0x00) + hexByte(0x00) + hexByte(0x00)
+    c = c + hexByte(0x48) + hexByte(0xB9) + hexQwordVaddr(catchBase)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x8B) + hexByte(0x70) + hexByte(0x00) + hexByte(0x00) + hexByte(0x00)
+    c = c + hexByte(0x48) + hexByte(0x8D) + hexByte(0x50) + hexByte(0x18)
+    c = c + hexByte(0x49) + hexByte(0x89) + hexByte(0x53) + hexByte(0x78)
     c = c + hexByte(0xE8) + hexDword(callDisp)
     c = c + hexByte(0x48) + hexByte(0x89) + hexByte(0xC7)
     c = c + hexByte(0xE8) + hexDword(atoiDisp)
@@ -3945,6 +3976,23 @@ func opByteSize(op) {
     if op == "BUILTIN_FFLOOR"      { emit 40 }
     if op == "BUILTIN_FCEIL"       { emit 40 }
     if op == "BUILTIN_FROUND"      { emit 7 }   // pop rdi,call fround,push rax
+    if op == "BUILTIN_GCALLOCATED"     { emit 8 }
+    if op == "BUILTIN_GCLIMIT"         { emit 8 }
+    if op == "BUILTIN_GCALLOCCOUNT"    { emit 8 }
+    if op == "BUILTIN_GCWALKALLOCS"    { emit 8 }
+    if op == "BUILTIN_GCFREELISTCOUNT" { emit 8 }
+    if op == "BUILTIN_GCSHADOWCOUNT"   { emit 8 }
+    if op == "BUILTIN_GCCHECKPOINT"    { emit 8 }
+    if op == "BUILTIN_GCMARK"          { emit 6 }
+    if op == "BUILTIN_GCSWEEP"         { emit 6 }
+    if op == "BUILTIN_GCCOLLECT"       { emit 6 }
+    if op == "BUILTIN_GCSTUB0"         { emit 2 }
+    if op == "BUILTIN_GCSETLIMIT"      { emit 14 }
+    if op == "BUILTIN_GCSETTHRESHOLD"  { emit 14 }
+    if op == "BUILTIN_GCSHADOWPUSH"    { emit 10 }
+    if op == "BUILTIN_GCSHADOWPOP"     { emit 10 }
+    if op == "BUILTIN_GCRESTORE"       { emit 10 }
+    if op == "BUILTIN_GCRESET"         { emit 67 }
     if op == "POP"        { emit 1 }
     if op == "LABEL"      { emit 0 }
     if op == "JUMP"       { emit 5 }    // E9 + d32
@@ -4389,23 +4437,6 @@ func parseIR(ir) {
                     opSb = sbAppend(opSb, "BUILTIN_HASFIELD")
                 } else if bname == "structFields" {
                     opSb = sbAppend(opSb, "BUILTIN_STRUCTFIELDS")
-                } else if bname == "gcShadowCount" || bname == "gcAllocCount"
-                       || bname == "gcFreelistCount" || bname == "gcWalkAllocs"
-                       || bname == "gcCollect" || bname == "gcLiveCount" {
-                    // GC diagnostic ops emitted by the 2.x front-end. This backend
-                    // uses a bump arena (no precise GC), so stub them — but with the
-                    // CORRECT stack effect or the eval stack desyncs (the unsupported
-                    // no-op left the following STORE/POP popping a never-pushed
-                    // value → crash). All take 0 args and PUSH a value → push a
-                    // dummy 0. (Makes counts read 0, fine for a no-op collector;
-                    // fixes v20_long_running.k's gcCollect/gcAllocCount loop.)
-                    opSb = sbAppend(opSb, "PUSH_INT 0")
-                } else if bname == "gcShadowPush" || bname == "gcShadowPop" {
-                    // 1 arg, returns a value (the arg is the GC root / pop-count,
-                    // which we ignore). Consume the arg, push a dummy result so
-                    // the surrounding LOAD…POP stays balanced.
-                    opSb = sbAppend(opSb, "POP\nPUSH_INT 0")
-                    opCount += 1
                 } else if bname == "sockMake" {
                     opSb = sbAppend(opSb, "BUILTIN_SOCKMAKE")
                 } else if bname == "sockBind" {
@@ -4510,6 +4541,40 @@ func parseIR(ir) {
                     opSb = sbAppend(opSb, "BUILTIN_FCEIL")
                 } else if bname == "fround" {
                     opSb = sbAppend(opSb, "BUILTIN_FROUND")
+                } else if bname == "gcAllocated" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCALLOCATED")
+                } else if bname == "gcLimit" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCLIMIT")
+                } else if bname == "gcSetLimit" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSETLIMIT")
+                } else if bname == "gcAllocCount" || bname == "gcLiveCount" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCALLOCCOUNT")
+                } else if bname == "gcWalkAllocs" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCWALKALLOCS")
+                } else if bname == "gcFreelistCount" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCFREELISTCOUNT")
+                } else if bname == "gcShadowCount" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSHADOWCOUNT")
+                } else if bname == "gcShadowPush" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSHADOWPUSH")
+                } else if bname == "gcShadowPop" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSHADOWPOP")
+                } else if bname == "gcCheckpoint" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCCHECKPOINT")
+                } else if bname == "gcRestore" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCRESTORE")
+                } else if bname == "gcSetThreshold" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSETTHRESHOLD")
+                } else if bname == "gcCollect" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCCOLLECT")
+                } else if bname == "gcMark" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCMARK")
+                } else if bname == "gcSweep" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSWEEP")
+                } else if bname == "gcReset" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCRESET")
+                } else if bname == "gcSlabCount" || bname == "gcSlabBytes" {
+                    opSb = sbAppend(opSb, "BUILTIN_GCSTUB0")
                 } else {
                     // Unknown builtin: emit a marker and leave the stack
                     // alone. Programs that hit this are already incorrect;
@@ -4615,7 +4680,7 @@ func computeLayout(opList, localCount) {
 // funcStartVAddr: virtual address of THIS function's first byte (for CALL disp calc)
 // krPrintVAddr/krStrIntVAddr: vaddrs of runtime helpers, used by BUILTIN_KP/BUILTIN_TOSTR
 
-func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, funcStartVAddr, krPrintVAddr, krStrIntVAddr, krConcatVAddr, krAtoiVAddr, krLengthVAddr, krStrlenVAddr, krSplitVAddr, krRangeVAddr, krIndexVAddr, krArgVAddr, krArgcountVAddr, krSubstringVAddr, krAllocVAddr, krReadfileVAddr, krWritefileVAddr, krPrinterrVAddr, krCharcodeVAddr, krFromcharcodeVAddr, krExitVAddr, krIsdigitVAddr, krIsalphaVAddr, krAbsVAddr, krStartswithVAddr, krIstruthyVAddr, krLinecountVAddr, krGetlineVAddr, krTrimVAddr, krToupperVAddr, krTolowerVAddr, krPowVAddr, krRepeatVAddr, krPlusVAddr, krSubiVAddr, krMuliVAddr, krDiviVAddr, krModiVAddr, krCmpiVAddr, krContainsVAddr, krIndexofVAddr, krEndswithVAddr, krReplaceVAddr, krStrcmpVAddr, krReverseVAddr, krSbnewVAddr, krSbappendVAddr, krSbtostringVAddr, krMinVAddr, krMaxVAddr, krBitandVAddr, krBitorVAddr, krBitxorVAddr, krBitnotVAddr, krShlVAddr, krShrVAddr, krHexVAddr, krBinVAddr, krPadleftVAddr, krPadrightVAddr, krFLoad1VAddr, krFLoad2VAddr, krFBoxVAddr, krFFormatVAddr, krFroundVAddr, globalsBase, catchBase) {
+func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, funcStartVAddr, krPrintVAddr, krStrIntVAddr, krConcatVAddr, krAtoiVAddr, krLengthVAddr, krStrlenVAddr, krSplitVAddr, krRangeVAddr, krIndexVAddr, krArgVAddr, krArgcountVAddr, krSubstringVAddr, krAllocVAddr, krReadfileVAddr, krWritefileVAddr, krPrinterrVAddr, krCharcodeVAddr, krFromcharcodeVAddr, krExitVAddr, krIsdigitVAddr, krIsalphaVAddr, krAbsVAddr, krStartswithVAddr, krIstruthyVAddr, krLinecountVAddr, krGetlineVAddr, krTrimVAddr, krToupperVAddr, krTolowerVAddr, krPowVAddr, krRepeatVAddr, krPlusVAddr, krSubiVAddr, krMuliVAddr, krDiviVAddr, krModiVAddr, krCmpiVAddr, krContainsVAddr, krIndexofVAddr, krEndswithVAddr, krReplaceVAddr, krStrcmpVAddr, krReverseVAddr, krSbnewVAddr, krSbappendVAddr, krSbtostringVAddr, krMinVAddr, krMaxVAddr, krBitandVAddr, krBitorVAddr, krBitxorVAddr, krBitnotVAddr, krShlVAddr, krShrVAddr, krHexVAddr, krBinVAddr, krPadleftVAddr, krPadrightVAddr, krFLoad1VAddr, krFLoad2VAddr, krFBoxVAddr, krFFormatVAddr, krFroundVAddr, globalsBase, catchBase, gcBase, gcMarkVAddr, gcSweepVAddr, gcCollectVAddr) {
     let c = sbNew()
     c = sbAppend(c, hexByte(0x55))  // [+0] PUSH RBP
     c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xE5))  // [+1] MOV RBP, RSP
@@ -6601,6 +6666,76 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             c = sbAppend(c, hexByte(0x0F) + hexByte(0x05))                  // syscall -> rax=nbytes
             c = sbAppend(c, hexByte(0x48) + hexByte(0x83) + hexByte(0xC4) + hexByte(0x60)) // add rsp,96
             c = sbAppend(c, hexByte(0x50))                                  // push rax (nbytes)
+        } else if op == "BUILTIN_GCALLOCATED" || op == "BUILTIN_GCLIMIT" ||
+                  op == "BUILTIN_GCALLOCCOUNT" || op == "BUILTIN_GCWALKALLOCS" ||
+                  op == "BUILTIN_GCFREELISTCOUNT" || op == "BUILTIN_GCSHADOWCOUNT" ||
+                  op == "BUILTIN_GCCHECKPOINT" {
+            let fld = 0
+            if op == "BUILTIN_GCLIMIT"         { fld = 48 }
+            if op == "BUILTIN_GCALLOCCOUNT"    { fld = 128 }
+            if op == "BUILTIN_GCWALKALLOCS"    { fld = 128 }
+            if op == "BUILTIN_GCFREELISTCOUNT" { fld = 88 }
+            if op == "BUILTIN_GCSHADOWCOUNT"   { fld = 40 }
+            if op == "BUILTIN_GCCHECKPOINT"    { fld = 40 }
+            let d0 = gcBase + fld - (funcStartVAddr + off + 7)
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x8B) + hexByte(0x05) + hexDword(d0))
+            c = sbAppend(c, hexByte(0x50))
+        } else if op == "BUILTIN_GCMARK" || op == "BUILTIN_GCSWEEP" ||
+                  op == "BUILTIN_GCCOLLECT" || op == "BUILTIN_GCSTUB0" {
+            let hv = 0
+            if op == "BUILTIN_GCMARK"    { hv = gcMarkVAddr }
+            if op == "BUILTIN_GCSWEEP"   { hv = gcSweepVAddr }
+            if op == "BUILTIN_GCCOLLECT" { hv = gcCollectVAddr }
+            if hv == 0 {
+                c = sbAppend(c, hexByte(0x6A) + hexByte(0x00))
+            } else {
+                let dh = hv - (funcStartVAddr + off + 5)
+                c = sbAppend(c, hexByte(0xE8) + hexDword(dh))
+                c = sbAppend(c, hexByte(0x50))
+            }
+        } else if op == "BUILTIN_GCSETLIMIT" || op == "BUILTIN_GCSETTHRESHOLD" {
+            let fld = 48   // frontend aliases gcSetThreshold to gcSetLimit
+            c = sbAppend(c, hexByte(0x5F))
+            let da = krAtoiVAddr - (funcStartVAddr + off + 6)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(da))
+            let ds = gcBase + fld - (funcStartVAddr + off + 13)
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(ds))
+            c = sbAppend(c, hexByte(0x50))
+        } else if op == "BUILTIN_GCSHADOWPUSH" || op == "BUILTIN_GCSHADOWPOP" {
+            c = sbAppend(c, hexByte(0x58))
+            let dsh = gcBase + 40 - (funcStartVAddr + off + 8)
+            if op == "BUILTIN_GCSHADOWPUSH" {
+                c = sbAppend(c, hexByte(0x48) + hexByte(0xFF) + hexByte(0x05) + hexDword(dsh)) // INC count
+            } else {
+                c = sbAppend(c, hexByte(0x48) + hexByte(0x29) + hexByte(0x05) + hexDword(dsh))
+            }
+            c = sbAppend(c, hexByte(0x6A) + hexByte(0x00))
+        } else if op == "BUILTIN_GCRESTORE" {
+            c = sbAppend(c, hexByte(0x58))
+            let dr = gcBase + 40 - (funcStartVAddr + off + 8)
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(dr))
+            c = sbAppend(c, hexByte(0x6A) + hexByte(0x00))
+        } else if op == "BUILTIN_GCRESET" {
+            c = sbAppend(c, hexByte(0x31) + hexByte(0xC0))
+            let d1 = gcBase + 0   - (funcStartVAddr + off + 9)
+            let d2 = gcBase + 24  - (funcStartVAddr + off + 16)
+            let d3 = gcBase + 32  - (funcStartVAddr + off + 23)
+            let d4 = gcBase + 40  - (funcStartVAddr + off + 30)
+            let d5 = gcBase + 56  - (funcStartVAddr + off + 37)
+            let d6 = gcBase + 88  - (funcStartVAddr + off + 44)
+            let d7 = gcBase + 128 - (funcStartVAddr + off + 51)
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d1))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d2))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d3))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d4))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d5))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d6))
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x05) + hexDword(d7))
+            let dh = gcBase + 72 - (funcStartVAddr + off + 58)
+            c = sbAppend(c, hexByte(0x4C) + hexByte(0x8B) + hexByte(0x3D) + hexDword(dh))
+            let dt = gcBase + 120 - (funcStartVAddr + off + 65)
+            c = sbAppend(c, hexByte(0x4C) + hexByte(0x89) + hexByte(0x3D) + hexDword(dt))
+            c = sbAppend(c, hexByte(0x6A) + hexByte(0x00))
         } else if op == "POP" {
             c = sbAppend(c, hexByte(0x5F))
         } else if op == "END_FUNC" {
@@ -6958,7 +7093,11 @@ just run {
     let krPrintVAddr  = SEG_BASE_VADDR + startSz + totalCodeSize
     let krStrIntVAddr = krPrintVAddr + krpSz
     let krAllocVAddr  = krStrIntVAddr + krSiSz
-    let krStrlenVAddr = krAllocVAddr + krAlSz
+    let rtAllocVAddr  = krAllocVAddr + krAlSz
+    let gcCollectVAddr = rtAllocVAddr + rtAllocSize()
+    let gcMarkVAddr   = gcCollectVAddr + gcCollectSize()
+    let gcSweepVAddr  = gcMarkVAddr + gcMarkSize()
+    let krStrlenVAddr = gcSweepVAddr + gcSweepSize() + 8
     let krConcatVAddr = krStrlenVAddr + krSlSz
     let krAtoiVAddr   = krConcatVAddr + krCcSz
     let krLengthVAddr = krAtoiVAddr + krAiSz
@@ -7042,6 +7181,7 @@ just run {
     // read/written at runtime (PT_LOAD is RWX).
     globalsBase = stringsBase + curOff
     let catchBase = globalsBase + nGlobals * 8
+    let gcBase = catchBase + 8224
 
     // ── Emit pass: for each function in order, emit code with resolved CALL targets ──
     let allFuncCode = ""
@@ -7072,7 +7212,7 @@ just run {
         let nm2 = substring(hh, ss1 + 1, ss2)
         let funcStartV2 = toInt(funcVAddr(funcVAddrs, nm2))
 
-        let codeI = emitFuncCode(opStr2, strVAddrs, argc2, lcCount2, lab2, funcVAddrs, funcStartV2, krPrintVAddr, krStrIntVAddr, krConcatVAddr, krAtoiVAddr, krLengthVAddr, krStrlenVAddr, krSplitVAddr, krRangeVAddr, krIndexVAddr, krArgVAddr, krArgcountVAddr, krSubstringVAddr, krAllocVAddr, krReadfileVAddr, krWritefileVAddr, krPrinterrVAddr, krCharcodeVAddr, krFromcharcodeVAddr, krExitVAddr, krIsdigitVAddr, krIsalphaVAddr, krAbsVAddr, krStartswithVAddr, krIstruthyVAddr, krLinecountVAddr, krGetlineVAddr, krTrimVAddr, krToupperVAddr, krTolowerVAddr, krPowVAddr, krRepeatVAddr, krPlusVAddr, krSubiVAddr, krMuliVAddr, krDiviVAddr, krModiVAddr, krCmpiVAddr, krContainsVAddr, krIndexofVAddr, krEndswithVAddr, krReplaceVAddr, krStrcmpVAddr, krReverseVAddr, krSbnewVAddr, krSbappendVAddr, krSbtostringVAddr, krMinVAddr, krMaxVAddr, krBitandVAddr, krBitorVAddr, krBitxorVAddr, krBitnotVAddr, krShlVAddr, krShrVAddr, krHexVAddr, krBinVAddr, krPadleftVAddr, krPadrightVAddr, krFLoad1VAddr, krFLoad2VAddr, krFBoxVAddr, krFFormatVAddr, krFroundVAddr, globalsBase, catchBase)
+        let codeI = emitFuncCode(opStr2, strVAddrs, argc2, lcCount2, lab2, funcVAddrs, funcStartV2, krPrintVAddr, krStrIntVAddr, krConcatVAddr, krAtoiVAddr, krLengthVAddr, krStrlenVAddr, krSplitVAddr, krRangeVAddr, krIndexVAddr, krArgVAddr, krArgcountVAddr, krSubstringVAddr, krAllocVAddr, krReadfileVAddr, krWritefileVAddr, krPrinterrVAddr, krCharcodeVAddr, krFromcharcodeVAddr, krExitVAddr, krIsdigitVAddr, krIsalphaVAddr, krAbsVAddr, krStartswithVAddr, krIstruthyVAddr, krLinecountVAddr, krGetlineVAddr, krTrimVAddr, krToupperVAddr, krTolowerVAddr, krPowVAddr, krRepeatVAddr, krPlusVAddr, krSubiVAddr, krMuliVAddr, krDiviVAddr, krModiVAddr, krCmpiVAddr, krContainsVAddr, krIndexofVAddr, krEndswithVAddr, krReplaceVAddr, krStrcmpVAddr, krReverseVAddr, krSbnewVAddr, krSbappendVAddr, krSbtostringVAddr, krMinVAddr, krMaxVAddr, krBitandVAddr, krBitorVAddr, krBitxorVAddr, krBitnotVAddr, krShlVAddr, krShrVAddr, krHexVAddr, krBinVAddr, krPadleftVAddr, krPadrightVAddr, krFLoad1VAddr, krFLoad2VAddr, krFBoxVAddr, krFFormatVAddr, krFroundVAddr, globalsBase, catchBase, gcBase, gcMarkVAddr, gcSweepVAddr, gcCollectVAddr)
         allFuncCode = allFuncCode + codeI
         oIdx2 += 1
     }
@@ -7081,19 +7221,20 @@ just run {
     let startVAddr = SEG_BASE_VADDR
     let mainVAddr = toInt(funcVAddr(funcVAddrs, "__main__"))
     // CALL __main__ ends at start-code offset 72 (was 63; +9 for the envp save).
-    let startCallDisp = mainVAddr - (startVAddr + 72)
+    let startCallDisp = mainVAddr - (startVAddr + 151)
     // A source file with no `just run` (e.g. a pure library of func defs) has no
     // __main__. mainVAddr is then garbage and _start would CALL into hyperspace
     // and SIGSEGV. Make the CALL target the very next instruction (disp 0) so it
     // falls straight through to SYS_exit(0) — running a library is a clean no-op.
     if mainIdx < 0 { startCallDisp = 0 }
     // CALL kr_atoi ends at start-code offset 80 (was 71).
-    let startAtoiDisp = krAtoiVAddr - (startVAddr + 80)
-    let startCode = emitStartCode(startCallDisp, startAtoiDisp)
+    let startAtoiDisp = krAtoiVAddr - (startVAddr + 159)
+    let startCode = emitStartCode(startCallDisp, startAtoiDisp, gcBase, globalsBase, catchBase)
 
     let krPrintCode  = emitKrPrintCode()
     let krStrIntCode = emitKrStrIntCodeFinal(krStrIntVAddr, krAllocVAddr)
-    let krAllocCode  = emitKrAllocCode()
+    let krAllocCode  = emitKrAllocCode(rtAllocVAddr)
+    let gcRuntimeCode = emitGcRuntimeCode(gcBase)
     let krStrlenCode = emitKrStrlenCode()
     let krConcatCode = emitKrConcatCodeFinal(krConcatVAddr, krStrIntVAddr, krStrlenVAddr, krAllocVAddr)
     let krAtoiCode   = emitKrAtoiCode()
@@ -7158,7 +7299,7 @@ just run {
     let krFBoxCode   = emitKrFBoxCode(krFBoxVAddr, krAllocVAddr)
     let krFFormatCode = emitKrFFormatCode(krFFormatVAddr, krAllocVAddr)
     let krFroundCode  = emitKrFroundCode(krFroundVAddr, krAllocVAddr)
-    let segment = startCode + allFuncCode + krPrintCode + krStrIntCode + krAllocCode + krStrlenCode + krConcatCode + krAtoiCode + krLengthCode + krSplitCode + krRangeCode + krIndexCode + krArgCode + krArgcountCode + krSubstringCode + krReadfileCode + krWritefileCode + krWritebytesCode + krSbnewCode + krSbappendCode + krSbtostringCode + krPrinterrCode + krCharcodeCode + krFromcharcodeCode + krExitCode + krIsdigitCode + krIsalphaCode + krAbsCode + krStartswithCode + krIstruthyCode + krLinecountCode + krGetlineCode + krTrimCode + krToupperCode + krTolowerCode + krPowCode + krRepeatCode + krIsnumCode + krPlusCode + krAtoi2Code + krSubiCode + krMuliCode + krDiviCode + krModiCode + krStrcmpCode + krCmpiCode + krStrstrCode + krContainsCode + krIndexofCode + krEndswithCode + krReplaceCode2 + krReverseCode + krMinCode + krMaxCode + krBitandCode + krBitorCode + krBitxorCode + krBitnotCode + krShlCode + krShrCode + krHexCode + krBinCode + krPadleftCode + krPadrightCode + krFLoad1Code + krFLoad2Code + krFBoxCode + krFFormatCode + krFroundCode + strData + hexPad(nGlobals * 8 + 8224)
+    let segment = startCode + allFuncCode + krPrintCode + krStrIntCode + krAllocCode + gcRuntimeCode + krStrlenCode + krConcatCode + krAtoiCode + krLengthCode + krSplitCode + krRangeCode + krIndexCode + krArgCode + krArgcountCode + krSubstringCode + krReadfileCode + krWritefileCode + krWritebytesCode + krSbnewCode + krSbappendCode + krSbtostringCode + krPrinterrCode + krCharcodeCode + krFromcharcodeCode + krExitCode + krIsdigitCode + krIsalphaCode + krAbsCode + krStartswithCode + krIstruthyCode + krLinecountCode + krGetlineCode + krTrimCode + krToupperCode + krTolowerCode + krPowCode + krRepeatCode + krIsnumCode + krPlusCode + krAtoi2Code + krSubiCode + krMuliCode + krDiviCode + krModiCode + krStrcmpCode + krCmpiCode + krStrstrCode + krContainsCode + krIndexofCode + krEndswithCode + krReplaceCode2 + krReverseCode + krMinCode + krMaxCode + krBitandCode + krBitorCode + krBitxorCode + krBitnotCode + krShlCode + krShrCode + krHexCode + krBinCode + krPadleftCode + krPadrightCode + krFLoad1Code + krFLoad2Code + krFBoxCode + krFFormatCode + krFroundCode + strData + hexPad(nGlobals * 8 + 8224 + 256)
     let segSize = hexBytesLen(segment)
     let fileSize = HDR_SIZE + segSize
 
