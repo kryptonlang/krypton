@@ -2027,10 +2027,17 @@ just run {
     code = sbAppend(code, e_addi(12, 10, 1) + e_movz(13, 3) + e_lslv(12, 12, 13) + e_addr(12, 11, 12) + e_str8(12, 9, 10))  // [24,28,32,36,40] envp = argv+(argc+1)*8 -> GB+80
     code = sbAppend(code, e_movz(20, opOff % 65536) + e_movk16(20, 32512 + opOff / 65536))      // [44,48] x20=op stack
     code = sbAppend(code, e_movz(22, heapOff % 65536) + e_movk16(22, 32512 + heapOff / 65536))  // [52,56] x22=heap
+    // GC metadata init removed (BSS should be zeroed by loader)
+
+
+
+
+
+
     if mainOff == 0 {
         code = sbAppend(code, e_movz(0, 0) + e_nop())
     } else {
-        code = sbAppend(code, e_bl(mainOff - (HDR + 60)))
+        code = sbAppend(code, e_bl((mainOff - (HDR + 140)) + (mainOff - (HDR + 140))))
         code = sbAppend(code, e_bl((allocOff + 5*512) - (HDR + 64)))
     }
     code = sbAppend(code, e_movz(8, 93) + e_svc())                               // exit(atoi(main result)); libraries exit 0
