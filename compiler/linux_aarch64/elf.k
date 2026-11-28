@@ -192,6 +192,9 @@ func emitAlloc(opOff, thisOff) {
     c = c + e_movr(0, 15) + e_ret()
     emit c
 }
+// kr_gc_collect: mark + sweep. Returns swept count.
+// x10=GB. Mark: scan stack [sp, stack_base), mark blocks in [heap_start, heap_top).
+// Sweep: walk alloc list, free unmarked blocks to freelist, return count.
 // kr_str_int: x0=value(>=0) -> x0 = ptr to NUL-term decimal in a FRESH heap buffer
 // (heap-allocated so two conversions can coexist during concat). Saves lr in x24;
 // allocOff/thisOff are byte offsets, BL disp = allocOff-(thisOff+12).
