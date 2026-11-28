@@ -73,6 +73,15 @@ func e_strwO(wt, xn, off) { let p = (off / 4) * 1024 + xn * 32 + wt  emit wordHL
 func e_strhR(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(30752 + xm + p / 65536, p % 65536) } // strh Wt,[Xn,Xm] (u16)
 func e_str8(rt, rn, off8) { let p = off8 * 1024 + rn * 32 + rt  emit wordHL(63744 + p / 65536, p % 65536) } // str Xt,[Xn,#off8*8]
 func e_ldr8(rt, rn, off8) { let p = off8 * 1024 + rn * 32 + rt  emit wordHL(63808 + p / 65536, p % 65536) } // ldr Xt,[Xn,#off8*8]
+// GC ABI helpers
+func e_ldur(rt, rn, imm9) { let i = imm9  if i < 0 { i = i + 512 }  let p = i * 4096 + rn * 32 + rt  emit wordHL(63552 + p / 65536, p % 65536) }
+func e_stur(rt, rn, imm9) { let i = imm9  if i < 0 { i = i + 512 }  let p = i * 4096 + rn * 32 + rt  emit wordHL(63488 + p / 65536, p % 65536) }
+func e_lslImm(rd, rn, sh) { let immr = (64 - sh) % 64  let imms = 63 - sh  let p = immr * 65536 + imms * 1024 + rn * 32 + rd  emit wordHL(54080 + p / 65536, p % 65536) }
+func e_lsrImm(rd, rn, sh) { let p = sh * 65536 + 63 * 1024 + rn * 32 + rd  emit wordHL(54080 + p / 65536, p % 65536) }
+func e_bls(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 9  emit wordHL(21504 + p / 65536, p % 65536) }
+func e_blo(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 3  emit wordHL(21504 + p / 65536, p % 65536) }
+func e_ldp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43456 + p / 65536, p % 65536) }
+func e_stp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43424 + p / 65536, p % 65536) }
 func e_ret() { emit wordHL(54879, 960) }
 func e_svc() { emit wordHL(54272, 1) }
 func e_rev16(rd, rn) { let p = rn * 32 + rd  emit wordHL(23232, 1024 + p) }
@@ -171,8 +180,17 @@ func padTo(code, bytes) {
 // ── runtime helpers (ported from the validated prototype) ────────────────────
 // Heap = BSS above the file; x22 = bump pointer (set in the prologue).
 // kr_alloc: x0=size -> x0=ptr, bumps x22. Leaf (uses x15).
-func emitAlloc() {
-    emit e_movr(15, 22) + e_addr(22, 22, 0) + e_movr(0, 15) + e_ret()
+func emitAlloc(opOff, thisOff) {
+    // bump allocator: x0=size -> x0=ptr. Updates gcGlobals[bytes]+=size, [count]+=1.
+    // x10=GB, x15=old ptr (return), x22=bump.
+    let c = e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536)  // x10=GB
+    c = c + e_movr(15, 22) + e_addr(22, 22, 0)  // x15=old ptr; x22 += size
+    // update alloc_total (GB+16) += size
+    c = c + e_ldr8(11, 10, 2) + e_addr(11, 11, 0) + e_str8(11, 10, 2)
+    // update alloc_count (GB+24) += 1
+    c = c + e_ldr8(11, 10, 3) + e_addi(11, 11, 1) + e_str8(11, 10, 3)
+    c = c + e_movr(0, 15) + e_ret()
+    emit c
 }
 // kr_str_int: x0=value(>=0) -> x0 = ptr to NUL-term decimal in a FRESH heap buffer
 // (heap-allocated so two conversions can coexist during concat). Saves lr in x24;
@@ -2450,9 +2468,9 @@ just run {
             if startsWith(b, "gcShadowPop") { code = sbAppend(code, e_addi(20, 20, 16) + e_movz(0, 0) + c_push())  off = off + 16 }
             // GC builtins: no-op for a bump allocator (no GC). Push 0.
             if startsWith(b, "gcCollect")    { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcAllocCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 3) + c_push())  off = off + 20 }
-            if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 2) + c_push())  off = off + 20 }
-            if startsWith(b, "gcLimit")      { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 4) + c_push())  off = off + 20 }
+            if startsWith(b, "gcAllocCount") { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 3) + c_push())  off = off + 20 }
+            if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 2) + c_push())  off = off + 20 }
+            if startsWith(b, "gcLimit")      { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 4) + c_push())  off = off + 20 }
             if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 5*512) - (off + 8)) + e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_str8(0, 10, 4) + e_movz(0, 0) + c_push())  off = off + 36 }
             if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(1, 10, 1) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + c_push())  off = off + 40 }  // [8]head;[12]cnt;[16].loop cbz->done(32);[20]cnt++;[24]cur=[cur];[28]->loop
             if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
@@ -2586,7 +2604,7 @@ just run {
     // long concat chains in this position and silently drops a term.
     let bb = sbNew()
     bb = sbAppend(bb, sbToString(code))
-    bb = sbAppend(bb, padTo(emitAlloc(), 512))
+    bb = sbAppend(bb, padTo(emitAlloc(opOff, allocOff), 512))
     bb = sbAppend(bb, padTo(emitStrInt(allocOff, (allocOff + 1*512)), 512))
     bb = sbAppend(bb, padTo(emitPlus((allocOff + 1*512), allocOff, (allocOff + 5*512), (allocOff + 37*512), (allocOff + 2*512)), 512))
     bb = sbAppend(bb, padTo(emitPrint((allocOff + 88*512)), 512))
