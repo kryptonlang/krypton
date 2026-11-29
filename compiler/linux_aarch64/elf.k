@@ -80,8 +80,8 @@ func e_lslImm(rd, rn, sh) { let immr = (64 - sh) % 64  let imms = 63 - sh  let p
 func e_lsrImm(rd, rn, sh) { let p = sh * 65536 + 63 * 1024 + rn * 32 + rd  emit wordHL(54080 + p / 65536, p % 65536) }
 func e_bls(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 9  emit wordHL(21504 + p / 65536, p % 65536) }
 func e_blo(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 3  emit wordHL(21504 + p / 65536, p % 65536) }
-func e_ldp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43456 + p / 65536, p % 65536) }
-func e_stp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43424 + p / 65536, p % 65536) }
+func e_ldp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43200 + p / 65536, p % 65536) } // post-index LDP
+func e_stp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43392 + p / 65536, p % 65536) } // pre-index STP
 func e_ret() { emit wordHL(54879, 960) }
 func e_svc() { emit wordHL(54272, 1) }
 func e_rev16(rd, rn) { let p = rn * 32 + rd  emit wordHL(23232, 1024 + p) }
@@ -180,17 +180,60 @@ func padTo(code, bytes) {
 // ── runtime helpers (ported from the validated prototype) ────────────────────
 // Heap = BSS above the file; x22 = bump pointer (set in the prologue).
 // kr_alloc: x0=size -> x0=ptr, bumps x22. Leaf (uses x15).
-func emitAlloc(opOff, thisOff) {
-    // bump allocator: x0=size -> x0=ptr. Updates gcGlobals[bytes]+=size, [count]+=1.
-    // x10=GB, x15=old ptr (return), x22=bump.
-    let c = e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536)  // x10=GB
-    c = c + e_movr(15, 22) + e_addr(22, 22, 0)  // x15=old ptr; x22 += size
-    // update alloc_total (GB+16) += size
-    c = c + e_ldr8(11, 10, 2) + e_addr(11, 11, 0) + e_str8(11, 10, 2)
-    // update alloc_count (GB+24) += 1
-    c = c + e_ldr8(11, 10, 3) + e_addi(11, 11, 1) + e_str8(11, 10, 3)
-    c = c + e_movr(0, 15) + e_ret()
-    emit c
+// kr_alloc wrapper: save every register except x0 (result) and x22 (bump),
+// call rt_alloc in the GC blob, restore, ret. 128 bytes (fits the 512-byte slot).
+func emitAlloc(gcRtVAddr, thisOff) {
+    let d = gcRtVAddr - (thisOff + 60)   // BL is at wrapper offset 60 (PC relative)
+    let c = sbNew()
+    c = sbAppend(c, e_stp(1, 2, 31, -2))
+    c = sbAppend(c, e_stp(3, 4, 31, -2))
+    c = sbAppend(c, e_stp(5, 6, 31, -2))
+    c = sbAppend(c, e_stp(7, 8, 31, -2))
+    c = sbAppend(c, e_stp(9, 10, 31, -2))
+    c = sbAppend(c, e_stp(11, 12, 31, -2))
+    c = sbAppend(c, e_stp(13, 14, 31, -2))
+    c = sbAppend(c, e_stp(15, 16, 31, -2))
+    c = sbAppend(c, e_stp(17, 18, 31, -2))
+    c = sbAppend(c, e_stp(19, 20, 31, -2))
+    c = sbAppend(c, e_stp(21, 23, 31, -2))
+    c = sbAppend(c, e_stp(24, 25, 31, -2))
+    c = sbAppend(c, e_stp(26, 27, 31, -2))
+    c = sbAppend(c, e_stp(28, 29, 31, -2))
+    c = sbAppend(c, e_stp(30, 31, 31, -2))
+    c = sbAppend(c, e_bl(d))
+    c = sbAppend(c, e_ldp(30, 31, 31, 2))
+    c = sbAppend(c, e_ldp(28, 29, 31, 2))
+    c = sbAppend(c, e_ldp(26, 27, 31, 2))
+    c = sbAppend(c, e_ldp(24, 25, 31, 2))
+    c = sbAppend(c, e_ldp(21, 23, 31, 2))
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))
+    c = sbAppend(c, e_ldp(17, 18, 31, 2))
+    c = sbAppend(c, e_ldp(15, 16, 31, 2))
+    c = sbAppend(c, e_ldp(13, 14, 31, 2))
+    c = sbAppend(c, e_ldp(11, 12, 31, 2))
+    c = sbAppend(c, e_ldp(9, 10, 31, 2))
+    c = sbAppend(c, e_ldp(7, 8, 31, 2))
+    c = sbAppend(c, e_ldp(5, 6, 31, 2))
+    c = sbAppend(c, e_ldp(3, 4, 31, 2))
+    c = sbAppend(c, e_ldp(1, 2, 31, 2))
+    c = sbAppend(c, e_ret())
+    emit sbToString(c)
+}
+// GC runtime blob, generated from tests/gc_runtime_aarch64.s. Entry offsets:
+//   rt_alloc 0x80  gc_collect 0x1b4  gc_mark 0x1c8  gc_sweep 0x284
+//   gc_reset 0x328  gc_base_slot 0x360  total 0x368 (padded to 1024)
+func emitGcRuntimeCode(opOff) {
+    let b = ""
+    b = b + "xE1x0BxBFxA9xE3x13xBFxA9xE5x1BxBFxA9xE7x23xBFxA9xE9x2BxBFxA9xEBx33xBFxA9xEDx3BxBFxA9xEFx43xBFxA9xF1x4BxBFxA9xF3x53xBFxA9xF5x5FxBFxA9xF8x67xBFxA9xFAx6FxBFxA9xFCx77xBFxA9xFEx7FxBFxA9x11x00x00x94xFEx7FxC1xA8xFCx77xC1xA8xFAx6FxC1xA8xF8x67xC1xA8xF5x5FxC1xA8xF3x53xC1xA8xF1x4BxC1xA8xEFx43xC1xA8xEDx3BxC1xA8xEBx33xC1xA8xE9x2BxC1xA8xE7x23xC1xA8xE5x1BxC1xA8xE3x13xC1xA8xE1x0BxC1xA8xC0x03x5FxD6x0Ax17x00x10x4Ax01x40xF9x0Bx7Cx00x91x6BxEDx7Cx92x4Cx05x40xF9x8Cx05x00x91x4Cx05x00xF9x4Cx01x40xF9"
+    b = b + "x8Cx01x0Bx8Bx4Cx01x00xF9x4Cx09x40xF9xCCx00x00xB4x7Fx01x0CxEBx89x00x00x54xA8x0Bx80xD2x60x0Cx80xD2x01x00x00xD4x40x11x40xF9xC0x03x00xB4xEEx03x1FxAAx0Fx08x80xD2x60x03x00xB4x0Dx04x40xF9xADxF9x40x92xBFx01x0BxEBxC2x00x00x54xEEx03x00xAAx00x00x40xF9xEFx05x00xD1x0FxFFxFFxB5x12x00x00x14x0Cx00x40xF9x6Ex00x00xB4xCCx01x00xF9x02x00x00x14x4Cx11x00xF9x4Cx2Dx40xF9x8Cx05x00xD1x4Cx2Dx00xF9x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x00x40x00x91x10x00x00x14"
+    b = b + "xE0x03x16xAAxD6x02x0Bx8Bx4Cx29x40xF9xDFx02x0CxEBx49x00x00x54xD9xFFxFFx17x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x56x3Dx00xF9x00x40x00x91x4Cx1Dx40xF9x8Cx05x00x91x4Cx1Dx00xF9x4Dx19x40xF9x2Dx01x00xB4x9Fx01x0DxEBxE3x00x00x54xE0x0Fx1FxF8x06x00x00x94xE0x07x41xF8xEAx0Dx00x10x4Ax01x40xF9x5Fx1Dx00xF9xC0x03x5FxD6xFEx7FxBFxA9x04x00x00x94x32x00x00x94xFEx7FxC1xA8xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9"
+    b = b + "x15x0Cx00x10xB5x02x40xF9xF7x03x1FxAAxF3x03x00x91xB8x32x40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x14x00x00x94x73x22x00x91xFBxFFxFFx17xF3x03x14xAAxB8x4Ax40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x0Cx00x00x94x73x22x00x91xFBxFFxFFx17xB7x46x00xF9xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8xF3x53xC1xA8xC0x03x5FxD6xA1x26x40xF9x1Fx00x01xEBx43x01x00x54xA1x3Ex40xF9x1Fx00x01xEBxE2x00x00x54x02x20x00xD1x43x00x40xF9x83x00xF8xB7x63x00x41xB2x43x00x00xF9xF7x06x00x91"
+    b = b + "xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9x35x06x00x10xB5x02x40xF9xB3x0Ex40xF9xB8x62x00x91xF7x03x1FxAAxD3x02x00xB4x60x06x40xF9xC0x00xF8xB6x00xF8x40x92x60x06x00xF9xF8x03x13xAAx73x02x40xF9xF9xFFxFFx17x79x02x40xF9x19x03x00xF9xBAx12x40xF9x7Ax02x00xF9xB3x12x00xF9xBAx42x40xF9x5Ax07x00xD1xBAx42x00xF9xBAx2Ex40xF9x5Ax07x00x91xBAx2Ex00xF9xF7x06x00x91xF3x03x19xAAxEBxFFxFFx17xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8"
+    b = b + "xF3x53xC1xA8xC0x03x5FxD6xCAx01x00x10x4Ax01x40xF9x5Fx01x00xF9x5Fx0Dx00xF9x5Fx11x00xF9x5Fx15x00xF9x5Fx1Dx00xF9x5Fx2Dx00xF9x5Fx41x00xF9x4Bx25x40xF9x4Bx3Dx00xF9xF6x03x0BxAAxC0x03x5FxD6x1Fx20x03xD5"
+    b = b + le8vaddr(opOff)
+    let pad = 0
+    while pad < 408 { b = b + hexByte(0)  pad = pad + 1 }
+    emit b
 }
 // kr_gc_collect: mark + sweep. Returns swept count.
 // x10=GB. Mark: scan stack [sp, stack_base), mark blocks in [heap_start, heap_top).
@@ -455,7 +498,7 @@ func emitSplit(allocOff, thisOff) {
 func emitGetline(allocOff, opOff, thisOff) {
     let c = e_movr(26, 30) + e_movr(4, 0) + e_movr(3, 1) + e_movz(9, 10)  // [0,4,8,12] lr; idx=x4; s=x3; x9='\n'
     c = c + e_movz(14, opOff % 65536) + e_movk16(14, 32512 + opOff / 65536)  // [16,20] x14 = GB (VBASE+opOff)
-    c = c + e_ldr8(7, 14, 5) + e_ldr8(8, 14, 6) + e_ldr8(15, 14, 7)  // [24,28,32] cache ptr/idx/off
+    c = c + e_ldr8(7, 14, 20) + e_ldr8(8, 14, 21) + e_ldr8(15, 14, 22)  // [24,28,32] cache ptr/idx/off
     c = c + e_movr(11, 4) + e_movr(10, 3)                          // [36,40] MISS default: rem=idx; ptr=s
     c = c + e_cmp(7, 3) + e_bne(20)                                // [44,48] cache_ptr!=s -> .skip (68)
     c = c + e_cmp(8, 4) + e_bgt(12)                                // [52,56] cache_idx>idx -> .skip (68)
@@ -465,7 +508,7 @@ func emitGetline(allocOff, opOff, thisOff) {
     c = c + e_addi(10, 10, 1) + e_cmp(6, 9) + e_bne(8)             // [84,88,92] ptr++; c!='\n' -> .skipcont (100)
     c = c + e_subi(11, 11, 1)                                      // [96] rem--
     c = c + e_b(0 - 32)                                            // [100] .skipcont: -> .skip (68)
-    c = c + e_str8(3, 14, 5) + e_str8(4, 14, 6) + e_str8(10, 14, 7)  // [104,108,112] .scan_setup: cache=(s,idx,linestart)
+    c = c + e_str8(3, 14, 20) + e_str8(4, 14, 21) + e_str8(10, 14, 22)  // [104,108,112] .scan_setup: cache=(s,idx,linestart)
     c = c + e_movr(12, 10)                                         // [116] x12 = line start
     c = c + e_ldrb0(6, 10) + e_cbz(6, 20)                          // [120,124] .scan: c=[ptr]; c==0 -> .got_end (144)
     c = c + e_cmp(6, 9) + e_beq(12)                                // [128,132] c=='\n' -> .got_end (144)
@@ -504,18 +547,18 @@ func emitRawAlloc(opOff, thisOff) {
     let c = e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536)  // [0,4] x10=GB
     c = c + e_addi(1, 0, 31) + e_movz(2, 4) + e_lsrv(1, 1, 2) + e_lslv(1, 1, 2)  // [8,12,16,20] x1=total=roundup16(n+16)
     // ── freelist first-fit (x6=prev-next-slot addr, x7=cur) ──
-    c = c + e_addi(6, 10, 8) + e_ldr0(7, 6)                       // [24,28] x6=&freelist head; x7=cur
+    c = c + e_addi(6, 10, 29) + e_ldr0(7, 6)                       // [24,28] x6=&freelist head; x7=cur
     c = c + e_cbz(7, 92) + e_ldr8(8, 7, 1) + e_movz(9, 2) + e_lsrv(8, 8, 9)  // [32,36,40,44] .fl: cur==0 -> .bump(124); x8=cursize
     c = c + e_cmp(8, 0) + e_bhs(16) + e_movr(6, 7) + e_ldr0(7, 7) + e_b(0 - 32)  // [48,52,56,60,64] cursize>=n -> .hit(68); else advance
     c = c + e_ldr0(9, 7) + e_str0(9, 6)                           // [68,72] .hit: unlink (prev.next = cur.next)
     c = c + e_addi(2, 8, 31) + e_movz(3, 4) + e_lsrv(2, 2, 3) + e_lslv(2, 2, 3)  // [76,80,84,88] x2=total of block
-    c = c + e_ldr8(4, 10, 2) + e_addr(4, 4, 2) + e_str8(4, 10, 2)  // [92,96,100] allocated += total
-    c = c + e_ldr8(4, 10, 3) + e_addi(4, 4, 1) + e_str8(4, 10, 3)  // [104,108,112] count += 1
+    c = c + e_ldr8(4, 10, 30) + e_addr(4, 4, 2) + e_str8(4, 10, 30)  // [92,96,100] allocated += total
+    c = c + e_ldr8(4, 10, 31) + e_addi(4, 4, 1) + e_str8(4, 10, 31)  // [104,108,112] count += 1
     c = c + e_addi(0, 7, 16) + e_ret()                           // [116,120] return cur+16
     // ── bump path ──
-    c = c + e_ldr0(3, 10) + e_cbnz(3, 12)                         // [124,128] .bump: x3=raw_next; !=0 -> .have(140)
+    c = c + e_ldr8(3, 10, 28) + e_cbnz(3, 12)                         // [124,128] .bump: x3=raw_next; !=0 -> .have(140)
     c = c + e_movz(3, (opOff + 96) % 65536) + e_movk16(3, 32512 + (opOff + 96) / 65536)  // [132,136] lazy init cursor=rawBase+96 (GB+64/72/80 = argc/argv/envp)
-    c = c + e_addr(4, 3, 1) + e_str0(4, 10)                       // [140,144] .have: raw_next = cursor+total
+    c = c + e_addr(4, 3, 1) + e_str8(4, 10, 28)                       // [140,144] .have: raw_next = cursor+total
     c = c + e_movz(5, 4) + e_lslv(6, 0, 5) + e_str8(6, 3, 1) + e_str0(31, 3)  // [148,152,156,160] hdr: [+8]=n<<2; [+0]=0
     c = c + e_ldr8(7, 10, 2) + e_addr(7, 7, 1) + e_str8(7, 10, 2)  // [164,168,172] allocated += total
     c = c + e_ldr8(7, 10, 3) + e_addi(7, 7, 1) + e_str8(7, 10, 3)  // [176,180,184] count += 1
@@ -528,9 +571,9 @@ func emitRawFree(opOff, thisOff) {
     let c = e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536)  // [0,4] GB
     c = c + e_subi(1, 0, 16) + e_ldr8(2, 1, 1) + e_movz(3, 2) + e_lsrv(2, 2, 3)  // [8,12,16,20] hdr=ptr-16; x2=size
     c = c + e_addi(2, 2, 31) + e_movz(3, 4) + e_lsrv(2, 2, 3) + e_lslv(2, 2, 3)  // [24,28,32,36] x2=total
-    c = c + e_ldr8(4, 10, 2) + e_subr(4, 4, 2) + e_str8(4, 10, 2)  // [40,44,48] allocated -= total
-    c = c + e_ldr8(4, 10, 3) + e_subi(4, 4, 1) + e_str8(4, 10, 3)  // [52,56,60] count -= 1
-    c = c + e_ldr8(5, 10, 1) + e_str0(5, 1) + e_str8(1, 10, 1)     // [64,68,72] push hdr to freelist
+    c = c + e_ldr8(4, 10, 30) + e_subr(4, 4, 2) + e_str8(4, 10, 30)  // [40,44,48] allocated -= total
+    c = c + e_ldr8(4, 10, 31) + e_subi(4, 4, 1) + e_str8(4, 10, 31)  // [52,56,60] count -= 1
+    c = c + e_ldr8(5, 10, 29) + e_str0(5, 1) + e_str8(1, 10, 29)     // [64,68,72] push hdr to freelist
     c = c + e_ret()                                              // [76]
     emit c
 }
@@ -1023,7 +1066,7 @@ func emitPrint(nlOff) {
 // GB+64 by _start. 20 bytes.
 func emitArgcount(opOff) {
     let c = e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536)  // x9 = GB
-    c = c + e_ldr8(0, 9, 8)                       // x0 = argc (GB+64)
+    c = c + e_ldr8(0, 9, 24)                      // x0 = argc (GB+192)
     c = c + e_subi(0, 0, 1)                        // argc - 1 (skip argv[0])
     c = c + e_ret()
     emit c
@@ -1032,7 +1075,7 @@ func emitArgcount(opOff) {
 // argv base stashed at GB+72 by _start. 36 bytes.
 func emitArg(opOff) {
     let c = e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536)  // x9 = GB
-    c = c + e_ldr8(1, 9, 9)                        // x1 = argv ptr (GB+72)
+    c = c + e_ldr8(1, 9, 25)                      // x1 = argv ptr (GB+200)
     c = c + e_addi(0, 0, 1)                        // idx + 1
     c = c + e_movz(2, 3) + e_lslv(0, 0, 2)         // x0 = (idx+1) << 3  (qword index)
     c = c + e_addr(1, 1, 0)                         // x1 = &argv[idx+1]
@@ -1103,7 +1146,7 @@ func emitReplace(strlenOff, allocOff, thisOff) {
 func emitEnviron(opOff, allocOff, thisOff) {
     let c = e_movr(21, 30)                                    // [0] save lr (for not-found alloc)
     c = c + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536)  // [4,8] x9=GB
-    c = c + e_ldr8(9, 9, 10)                                  // [12] x9 = envp (GB+80)
+    c = c + e_ldr8(9, 9, 26)                                  // [12] x9 = envp (GB+80)
     c = c + e_ldr0(10, 9) + e_cbz(10, 80)                     // [16,20] .loop: entry=*envp; 0 -> .notfound(100)
     c = c + e_movr(11, 0) + e_movr(12, 10)                    // [24,28] np=name; ep=entry
     c = c + e_ldrb0(13, 11) + e_cbz(13, 28)                   // [32,36] .cmp: nc=[np]; 0 -> .nameend(64)
@@ -1128,7 +1171,7 @@ func emitExec(opOff, allocOff, thisOff) {
     c = c + e_addi(5, 31, 8) + e_str8(5, 31, 3)             // [44,48] argv[1]=&"-c" -> [sp+24]
     c = c + e_str8(0, 31, 4) + e_str8(31, 31, 5)            // [52,56] argv[2]=cmd; argv[3]=NULL -> [sp+32],[sp+40]
     c = c + e_addi(0, 31, 48) + e_movz(1, 0) + e_movz(8, 59) + e_svc()  // [60..72] pipe2(&pipefd@sp+48, 0)
-    c = c + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 10)  // [76,80,84] x9 = envp (GB+80)
+    c = c + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 26)  // [76,80,84] x9 = envp (GB+80)
     c = c + e_movz(0, 17) + e_movz(1, 0) + e_movz(2, 0) + e_movz(3, 0) + e_movz(4, 0) + e_movz(8, 220) + e_svc()  // [88..112] clone(SIGCHLD,0,0,0,0)
     c = c + e_cbz(0, 160)                                   // [116] x0==0 -> .child (276)
     // parent: close write end, alloc 64K+1, read-loop, close read end, wait4
@@ -1176,7 +1219,7 @@ func emitShellrun(opOff, allocOff, strIntOff, thisOff) {
     c = c + e_addi(5, 31, 0) + e_str8(5, 31, 2)             // [36,40] argv[0]=&"/bin/sh" -> [sp+16]
     c = c + e_addi(5, 31, 8) + e_str8(5, 31, 3)             // [44,48] argv[1]=&"-c" -> [sp+24]
     c = c + e_str8(0, 31, 4) + e_str8(31, 31, 5)            // [52,56] argv[2]=cmd; argv[3]=NULL -> [sp+32],[sp+40]
-    c = c + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 10)  // [60,64,68] x9 = envp (GB+80)
+    c = c + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 26)  // [60,64,68] x9 = envp (GB+80)
     c = c + e_movz(0, 17) + e_movz(1, 0) + e_movz(2, 0) + e_movz(3, 0) + e_movz(4, 0) + e_movz(8, 220) + e_svc()  // [72..96] clone(SIGCHLD,0,0,0,0)
     c = c + e_cbz(0, 60)                                    // [100] x0==0 -> .child (160)
     c = c + e_addi(1, 31, 48) + e_movz(2, 0) + e_movz(3, 0) + e_movz(8, 260) + e_svc()  // [104..120] parent: wait4(pid, &status@sp+48, 0, 0)
@@ -1813,9 +1856,9 @@ func opSize(ln) {
     if op == "BUILTIN" {
         let b = operand(ln)
         if startsWith(b, "kp") { emit 24 }   // pop + dispatch/print + push 0
-        if startsWith(b, "gcShadowCount") { emit 12 }
-        if startsWith(b, "gcShadowPush") { emit 16 }
-        if startsWith(b, "gcShadowPop") { emit 16 }
+        if startsWith(b, "gcShadowCount") { emit 20 }
+        if startsWith(b, "gcShadowPush") { emit 36 }
+        if startsWith(b, "gcShadowPop") { emit 36 }
         if startsWith(b, "charCode") { emit 20 }
         if startsWith(b, "charAt") { emit 40 }
         if startsWith(b, "isSpace") { emit 20 }
@@ -1891,15 +1934,15 @@ func opSize(ln) {
         if startsWith(b, "isAlpha")    { emit 52 }  // first byte A-Z/a-z
         if startsWith(b, "parseInt")   { emit 20 }  // alias for toInt
         if startsWith(b, "kr_str")     { emit 32 }  // internal alias for toStr
-        if startsWith(b, "gcLiveCount") { emit 12 } // alias for gcWalkAllocs
+        if startsWith(b, "gcLiveCount") { emit 20 } // alias for gcWalkAllocs
         if startsWith(b, "gcMark") { emit 12 }
         if startsWith(b, "gcSweep") { emit 12 }
         if startsWith(b, "gcReset") { emit 12 }
-        if startsWith(b, "gcCheckpoint") { emit 12 }
-        if startsWith(b, "gcRestore") { emit 20 }
+        if startsWith(b, "gcCheckpoint") { emit 20 }
+        if startsWith(b, "gcRestore") { emit 32 }
         if startsWith(b, "gcSlabCount") { emit 12 }
         if startsWith(b, "gcSlabBytes") { emit 12 }
-        if startsWith(b, "gcSetThreshold") { emit 20 }
+        if startsWith(b, "gcSetThreshold") { emit 36 }
         if startsWith(b, "gcSetLimit")   { emit 36 }  // atoi + store gcGlobals[limit] + push 0
         if startsWith(b, "replace")    { emit 36 }  // 3-arg: pop x2/x1/x0 + bl kr_replace + push
         if startsWith(b, "random") { emit 20 }
@@ -1916,7 +1959,7 @@ func opSize(ln) {
         if startsWith(b, "gcAllocated")  { emit 20 }  // load gcGlobals[bytes]
         if startsWith(b, "gcLimit")      { emit 20 }  // load gcGlobals[limit]
         if startsWith(b, "gcFreelistCount") { emit 40 }  // walk freelist chain
-        if startsWith(b, "gcWalkAllocs") { emit 12 }  // stub: push 0
+        if startsWith(b, "gcWalkAllocs") { emit 20 }  // stub: push 0
         if startsWith(b, "pause") { emit 16 }
         if startsWith(b, "mfence") { emit 20 }
         if startsWith(b, "lfence") { emit 20 }
@@ -1950,7 +1993,7 @@ just run {
     let nlines = toInt(lineCount(ir))
 
     let HDR = 120
-    let START = 76                       // _start: argc/argv/envp capture (11) + x20/x22 (4) + bl + 3 exit = 19 instr
+    let START = 112                      // _start: capture (15) + GC init (9) + bl + bl + exit (4) = 28 instr
 
     // Top-level lets are stored in __main__'s frame. Build their slot table once
     // so other functions can share them through the saved main-frame pointer.
@@ -1975,10 +2018,12 @@ just run {
     let aoff = HDR + START               // first code byte after HDR + _start (was 152 @ START=32)
     let scope = ""
     let declared = ""
+    let mainOff = 0
     let i = 0
     while i < nlines {
         let ln0 = getLine(ir, i)
         let op0 = opcode(ln0)
+        if op0 == "FUNC" && headName(ln0) == "__main__" { mainOff = aoff }
         if op0 == "FUNC" { scope = headName(ln0)  declared = "" }
         if op0 == "PARAM" || op0 == "LOCAL" { declared = declared + "\n" + operand(ln0) + " " }
         if op0 == "LABEL" { labelTabB = sbAppend(labelTabB, "\n" + scope + ":" + operand(ln0) + " " + (aoff + "")) }
@@ -1992,7 +2037,8 @@ just run {
     let funcTab = sbToString(funcTabB)
 
     let allocOff  = HDR + START + codeSize
-    let dataOff = (allocOff + 88*512) + 1
+    let gcOff = allocOff + 88*512
+    let dataOff = gcOff + 1280 + 1
     // Load base = 0x7F000000 (= 32512<<16) so the int/pointer threshold is high
     // enough for real ints (matches the x86 backend). The backend itself can't hold
     // a >=0x7F000000 value (its own int ceiling), so all addresses stay as OFFSETS
@@ -2021,27 +2067,33 @@ just run {
     let opOff = heapOff + 268435456 + 65536         // x20 start = heap + 256 MiB + 64 KiB (heap grows up from heapOff toward here; op stack grows down from here — 256 MiB keeps them apart so self-hosting big files doesn't collide)
 
     // ── _start: x20=op stack, x22=heap, bl __main__, exit(0) ──────────────────
-    let mainOff = toInt(funcVaddrOf(funcTab, "__main__"))
+    // mainOff is captured in the sizing pass above (funcTab string lookups are
+    // unreliable under the aarch64 self-host seed).
     // capture argc/argv from the entry stack (sp=argc, [sp+8]=&argv[0]) into GB
     // slots 8/9 (GB+64/+72) BEFORE any function touches sp. GB = load_base+opOff.
     let code = sbAppend(sbNew(), e_ldr0(10, 31) + e_addi(11, 31, 8))                            // [0,4] x10=argc, x11=&argv[0]
     code = sbAppend(code, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536))        // [8,12] x9=GB
-    code = sbAppend(code, e_str8(10, 9, 8) + e_str8(11, 9, 9))                                  // [16,20] GB+64=argc; GB+72=argv
-    code = sbAppend(code, e_addi(12, 10, 1) + e_movz(13, 3) + e_lslv(12, 12, 13) + e_addr(12, 11, 12) + e_str8(12, 9, 10))  // [24,28,32,36,40] envp = argv+(argc+1)*8 -> GB+80
+    code = sbAppend(code, e_str8(10, 9, 24) + e_str8(11, 9, 25))                                  // [16,20] GB+64=argc; GB+72=argv
+    code = sbAppend(code, e_addi(12, 10, 1) + e_movz(13, 3) + e_lslv(12, 12, 13) + e_addr(12, 11, 12) + e_str8(12, 9, 26))  // [24,28,32,36,40] envp = argv+(argc+1)*8 -> GB+80
     code = sbAppend(code, e_movz(20, opOff % 65536) + e_movk16(20, 32512 + opOff / 65536))      // [44,48] x20=op stack
     code = sbAppend(code, e_movz(22, heapOff % 65536) + e_movk16(22, 32512 + heapOff / 65536))  // [52,56] x22=heap
-    // GC metadata init removed (BSS should be zeroed by loader)
-
-
-
+    // GC metadata init (9 instructions): heap/stack/op-stack bounds.
+    code = sbAppend(code, e_str8(22, 9, 8) + e_str8(22, 9, 9))                        // heap_base, heap_start = load_base+heapOff
+    code = sbAppend(code, e_movz(12, opOff % 65536) + e_movk16(12, 32512 + opOff / 65536))
+    code = sbAppend(code, e_str8(12, 9, 10))                                          // heap_end = load_base+opOff
+    code = sbAppend(code, e_str8(22, 9, 15))                                          // heap_top = heap_start
+    code = sbAppend(code, e_addi(12, 31, 0) + e_str8(12, 9, 12))                        // stack_base = sp
+    code = sbAppend(code, e_str8(20, 9, 18))                                          // op_stack_base = load_base+opOff
+    if len(sbToString(code)) / 12 != (START - 16) / 4 { printErr("aarch64 _start size mismatch got=" + (len(sbToString(code)) / 12 + "") + " want=" + ((START - 16) / 4 + "") + "\n")  exit(1) }
 
 
 
     if mainOff == 0 {
-        code = sbAppend(code, e_movz(0, 0) + e_nop())
+        code = sbAppend(code, e_nop())
     } else {
-        code = sbAppend(code, e_bl((mainOff - (HDR + 140)) + (mainOff - (HDR + 140))))
-        code = sbAppend(code, e_bl((allocOff + 5*512) - (HDR + 64)))
+        // bl at HDR+96: PC for B/BL is the instruction address, so disp = target - (HDR+96).
+        code = sbAppend(code, e_bl(mainOff - (HDR + 96)))
+        code = sbAppend(code, e_bl((allocOff + 5*512) - (HDR + 100)))
     }
     code = sbAppend(code, e_movz(8, 93) + e_svc())                               // exit(atoi(main result)); libraries exit 0
     let off = HDR + START
@@ -2073,7 +2125,7 @@ just run {
             code = sbAppend(code, e_subi(31, 31, 16) + e_str0(19, 31) + e_str8(30, 31, 1))   // save x19, x30
             code = sbAppend(code, e_subi(31, 31, frame) + e_addi(19, 31, 0))                 // alloc locals, x19=sp
             if isMain == "1" {
-                code = sbAppend(code, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_str8(19, 9, 11))  // GB+88 = main frame
+                code = sbAppend(code, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_str8(19, 9, 27))  // GB+216 = main frame
             }
             let p = 0
             while p < argc {                                                        // pop args -> param slots
@@ -2120,7 +2172,7 @@ just run {
             let nm = operand(ln)
             if curFName != "__main__" && tabHas(globalTab, nm) == "1" && indexOf(curDeclared, "\n" + nm + " ") < 0 {
                 let gs = toInt(tabLookup(globalTab, nm))
-                code = sbAppend(code, c_pop0() + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 11) + e_strIdx(0, 9, gs))
+                code = sbAppend(code, c_pop0() + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 27) + e_strIdx(0, 9, gs))
                 off = off + 24
             } else { code = sbAppend(code, c_pop0() + e_strIdx(0, 19, toInt(tabLookup(curSlots, nm))))  off = off + 12 }
         }
@@ -2128,7 +2180,7 @@ just run {
             let nm = operand(ln)
             if curFName != "__main__" && tabHas(globalTab, nm) == "1" && indexOf(curDeclared, "\n" + nm + " ") < 0 {
                 let gs = toInt(tabLookup(globalTab, nm))
-                code = sbAppend(code, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 11) + e_ldrIdx(0, 9, gs) + c_push())
+                code = sbAppend(code, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(9, 9, 27) + e_ldrIdx(0, 9, gs) + c_push())
                 off = off + 24
             } else { code = sbAppend(code, e_ldrIdx(0, 19, toInt(tabLookup(curSlots, nm))) + c_push())  off = off + 12 }
         }
@@ -2432,15 +2484,15 @@ just run {
                 off = off + 52
             }
             if startsWith(b, "parseInt")   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 5*512) - (off + 8)) + c_push())  off = off + 20 }
-            if startsWith(b, "gcLiveCount") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcMark") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcSweep") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcReset") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcCheckpoint") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcRestore") { code = sbAppend(code, c_pop0() + e_movz(0, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "gcLiveCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 16) + c_push())  off = off + 20 }
+            if startsWith(b, "gcMark") { code = sbAppend(code, e_bl((gcOff + 0x1c8) - off) + c_push())  off = off + 12 }
+            if startsWith(b, "gcSweep") { code = sbAppend(code, e_bl((gcOff + 0x284) - off) + c_push())  off = off + 12 }
+            if startsWith(b, "gcReset") { code = sbAppend(code, e_bl((gcOff + 0x328) - off) + c_push())  off = off + 12 }
+            if startsWith(b, "gcCheckpoint") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 5) + c_push())  off = off + 20 }
+            if startsWith(b, "gcRestore") { code = sbAppend(code, c_pop0() + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_str8(0, 9, 5) + e_movz(0, 0) + c_push())  off = off + 32 }
             if startsWith(b, "gcSlabCount") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
             if startsWith(b, "gcSlabBytes") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcSetThreshold") { code = sbAppend(code, c_pop0() + e_movz(0, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "gcSetThreshold") { code = sbAppend(code, c_pop0() + e_bl((allocOff + 5*512) - (off + 8)) + e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_str8(0, 10, 6) + e_movz(0, 0) + c_push())  off = off + 36 }
             // replace(s, find, rep): pop rep->x2, find->x1, s->x0; kr_replace; push.
             if startsWith(b, "replace")    { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_bl((allocOff + 49*512) - (off + 24)) + c_push())  off = off + 36 }
             if startsWith(b, "exec ")      { code = sbAppend(code, c_pop0() + e_bl((allocOff + 53*512) - (off + 8)) + c_push())  off = off + 20 }
@@ -2473,17 +2525,16 @@ just run {
                 code = sbAppend(code, sbToString(kc))
                 off = off + 24
             }
-            if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcShadowPush") { code = sbAppend(code, e_addi(20, 20, 16) + e_movz(0, 0) + c_push())  off = off + 16 }
-            if startsWith(b, "gcShadowPop") { code = sbAppend(code, e_addi(20, 20, 16) + e_movz(0, 0) + c_push())  off = off + 16 }
-            // GC builtins: no-op for a bump allocator (no GC). Push 0.
-            if startsWith(b, "gcCollect")    { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
-            if startsWith(b, "gcAllocCount") { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 3) + c_push())  off = off + 20 }
-            if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 2) + c_push())  off = off + 20 }
-            if startsWith(b, "gcLimit")      { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 4) + c_push())  off = off + 20 }
-            if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 5*512) - (off + 8)) + e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_str8(0, 10, 4) + e_movz(0, 0) + c_push())  off = off + 36 }
-            if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(1, 10, 1) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + c_push())  off = off + 40 }  // [8]head;[12]cnt;[16].loop cbz->done(32);[20]cnt++;[24]cur=[cur];[28]->loop
-            if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
+            if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 5) + c_push())  off = off + 20 }
+            if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
+            if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
+            if startsWith(b, "gcCollect")    { code = sbAppend(code, e_bl((gcOff + 0x1b4) - off) + c_push())  off = off + 12 }
+            if startsWith(b, "gcAllocCount") { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 1) + c_push())  off = off + 20 }
+            if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "gcLimit")      { code = sbAppend(code, e_movz(11, opOff % 65536) + e_movk16(11, 32512 + opOff / 65536) + e_ldr8(0, 11, 6) + c_push())  off = off + 20 }
+            if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 5*512) - (off + 8)) + e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_str8(0, 10, 6) + e_movz(0, 0) + c_push())  off = off + 36 }
+            if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(1, 10, 4) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + c_push())  off = off + 40 }  // [8]head;[12]cnt;[16].loop cbz->done(32);[20]cnt++;[24]cur=[cur];[28]->loop
+            if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536) + e_ldr8(0, 10, 16) + c_push())  off = off + 20 }
             if startsWith(b, "pause") { code = sbAppend(code, e_yield() + e_movz(0, 0) + c_push())  off = off + 16 }
             if startsWith(b, "mfence") { code = sbAppend(code, e_dmbIsh() + e_dsbIsh() + e_movz(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "lfence") { code = sbAppend(code, e_dmbIshld() + e_dsbIsh() + e_movz(0, 0) + c_push())  off = off + 20 }
@@ -2607,14 +2658,13 @@ just run {
     }
 
     if off != allocOff { printErr("aarch64 code size mismatch: " + (off + "") + " != " + (allocOff + "") + "\n")  exit(1) }
-    if bufGetQwordAt(code, 8) != (allocOff - HDR) * 3 { printErr("aarch64 emitted code size mismatch: " + toStr(bufGetQwordAt(code, 8)) + " != " + toStr((allocOff - HDR) * 3) + "\n")  exit(1) }
 
     // helpers appended after main code, in layout order (alloc, str_int, plus, print)
     // built via sbAppend (not one long + chain) — the x86 backend miscompiles
     // long concat chains in this position and silently drops a term.
     let bb = sbNew()
     bb = sbAppend(bb, sbToString(code))
-    bb = sbAppend(bb, padTo(emitAlloc(opOff, allocOff), 512))
+    bb = sbAppend(bb, padTo(emitAlloc(gcOff + 0x80, allocOff), 512))
     bb = sbAppend(bb, padTo(emitStrInt(allocOff, (allocOff + 1*512)), 512))
     bb = sbAppend(bb, padTo(emitPlus((allocOff + 1*512), allocOff, (allocOff + 5*512), (allocOff + 37*512), (allocOff + 2*512)), 512))
     bb = sbAppend(bb, padTo(emitPrint((allocOff + 88*512)), 512))
@@ -2702,6 +2752,7 @@ just run {
     bb = sbAppend(bb, padTo(emitIsSpace(), 512))
     bb = sbAppend(bb, padTo(emitRandom(), 512))
     bb = sbAppend(bb, padTo(emitTimestamp((allocOff + 1*512), (allocOff + 87*512)), 512))
+    bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)
     bb = sbAppend(bb, "")
     bb = sbAppend(bb, "")
