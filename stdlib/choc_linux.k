@@ -306,6 +306,9 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
     }
     else if obj == getField(win, "kb") && op == 3 {
         let st = wlU32(eb, off + 20)
+        win = setField(win, "lastKey", wlU32(eb, off + 16))
+        win = setField(win, "lastKeyState", st)
+        win = setField(win, "lastKeyMods", wlU32(eb, off + 24))
         let cb = getField(win, "onKey")
         if st == 1 && cb != 0 {
             callPtr(cb, wlU32(eb, off + 16), wlU32(eb, off + 24))
@@ -316,8 +319,14 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         let fy = wlU32(eb, off + 24)
         win = setField(win, "pointerX", fx / 256)
         win = setField(win, "pointerY", fy / 256)
+        win = setField(win, "pointerDirty", 1)
         let cb = getField(win, "onPointer")
         if cb != 0 { callPtr(cb, fx / 256, fy / 256) }
+    }
+    else if obj == getField(win, "ptr") && op == 2 {
+        win = setField(win, "lastButton", wlU32(eb, off + 16))
+        win = setField(win, "lastButtonState", wlU32(eb, off + 20))
+        win = setField(win, "pointerDirty", 1)
     }
     else if obj == 1 && op == 0 { print("wl error code=" + wlU32(eb, off + 12)) }
     emit win
