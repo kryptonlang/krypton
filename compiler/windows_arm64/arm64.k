@@ -7,18 +7,21 @@
 // or Linux seed, runs on the build host, emits Windows ARM64 PE. Reads
 // Krypton IR (arg 0), writes PE (arg 1).
 //
-// STATUS: Milestones 0+1 COMPLETE. M0: PE container + import thunk
-// proven by execution in a Windows 11 ARM64 guest (exit code 42). M1:
-// real IR pipeline (arm64_host in.kir out.exe) lowering a subset of
-// elf.k's IR (integers, locals/params/globals, user calls, branches,
-// comparisons, strings, kernel32 imports ExitProcess/GetStdHandle/
-// WriteFile, BUILTIN print/exit) — hello-world prints and exits 42
-// natively in the guest (tests/t*.kir). Loader quirks are documented
-// in README.md (SizeOfCode>=SizeOfHeaders, MSVC-default security-cookie
-// placeholder, null-terminated ILT/IAT). Next: M2 IR parity with elf.k
-// (boxed f64, structs, GC allocator), then krypton_rt.dll, driver
-// wiring, kr.exe. Goal: native Windows ARM64 toolchain (Objective-K
-// on Windows ARM rides on top).
+// STATUS: Milestones 0+1 COMPLETE, M2a (GC + polymorphic ops) done.
+// M0: PE container + import thunk proven by execution in a Windows 11
+// ARM64 guest (exit code 42). M1: real IR pipeline (arm64_host in.kir
+// out.exe) lowering a subset of elf.k's IR (integers, locals/params/
+// globals, user calls, branches, comparisons, strings, kernel32 imports
+// ExitProcess/GetStdHandle/WriteFile, BUILTIN print/exit) — hello-world
+// prints and exits 42 natively in the guest (tests/t*.kir). M2a adds
+// the GC allocator blob, kr_plus/kr_eq/kr_cmp/kr_concat/kr_atoi/
+// kr_isnum/kr_str_int/kr_isTruthy helpers, numeric coerce, and
+// bufNew/bufSetQwordAt/bufGetQwordAt (tests t7-t10). Loader quirks are
+// documented in README.md (SizeOfCode>=SizeOfHeaders, MSVC-default
+// security-cookie placeholder, null-terminated ILT/IAT). Next: rest of
+// M2 (boxed f64, structs, string BUILTINs, exceptions), then
+// krypton_rt.dll, driver wiring, kr.exe. Goal: native Windows ARM64
+// toolchain (Objective-K on Windows ARM rides on top).
 // Memory management + GC MUST match the Linux/macOS stage-6 model
 // (16B headers [next][size|mark63], bump arena + alloc list, freelist
 // first-fit reuse, conservative mark-sweep over stack/globals/shadow
@@ -461,14 +464,16 @@ func opBytes1(ir, i, scope, globalTab, declared) {
     }
     if op == "FUNCPTR" { emit "16" }
     if op == "POP" { emit "4" }
-    if op == "ADD" || op == "SUB" || op == "MUL" || op == "DIV" { emit "28" }
-    if op == "MOD" { emit "32" }
-    if op == "LT" || op == "GT" || op == "LTE" || op == "GTE" || op == "EQ" || op == "NEQ" { emit "32" }
-    if op == "NOT" { emit "24" }
+    if op == "ADD" || op == "CAT" { emit "28" }
+    if op == "SUB" || op == "MUL" || op == "DIV" { emit "52" }
+    if op == "MOD" { emit "56" }
+    if op == "LT" || op == "GT" || op == "LTE" || op == "GTE" || op == "NEQ" { emit "36" }
+    if op == "EQ" { emit "28" }
+    if op == "NOT" { emit "28" }
     if op == "NEG" { emit "20" }
     if op == "STRUCTNEW" { emit "12" }
     if op == "JUMP" { emit "4" }
-    if op == "JUMPIF" || op == "JUMPIFNOT" { emit "12" }
+    if op == "JUMPIF" || op == "JUMPIFNOT" { emit "16" }
     if op == "RETURN" { emit "20" }
     if op == "END" { emit "32" }
     if op == "CALL" {
@@ -478,13 +483,263 @@ func opBytes1(ir, i, scope, globalTab, declared) {
         emit "4"
     }
     if op == "BUILTIN" {
-        if startsWith(operand(ln), "exit") { emit "12" }
-        if startsWith(operand(ln), "print ") { emit "128" }
+        let bop = operand(ln)
+        if startsWith(bop, "exit") { emit "12" }
+        if startsWith(bop, "print ") { emit "128" }
+        if startsWith(bop, "bufNew ") { emit "20" }
+        if startsWith(bop, "bufSetQwordAt ") { emit "44" }
+        if startsWith(bop, "bufGetQwordAt ") { emit "32" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
 
 func roundUpN(n, m) { let r = n % m  if r > 0 { emit n + (m - r) }  emit n }
+
+// ── M2 runtime helpers (verbatim from elf.k; slot layout is local to
+// the PE backend: 0=alloc 1=strInt 2=plus 3=atoi 4=isnum 5=eq 6=cmp
+// 7=concat 8=isTruthy, then the GC blob). Threshold checks use elf's
+// movzHi VBASE (0x7F000000): all PE VAs are >= 0x140000000, so the
+// int/pointer discrimination carries over unchanged.
+func e_movzHi(rd, imm) { let p = imm * 32 + rd  emit wordHL(53920 + p / 65536, p % 65536) }
+func e_udiv(rd, rn, rm) { let p = 2048 + rn * 32 + rd   emit wordHL(39616 + rm + p / 65536, p % 65536) }
+func e_strb(wt, xn)  { let p = xn * 32 + wt  emit wordHL(14592, p) }
+func e_ldrbO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(14432 + xm + p / 65536, p % 65536) }
+func e_ldrb0(wt, xn) { let p = xn * 32 + wt  emit wordHL(14656, p) }
+func e_strbO(wt, xn, off) { let p = off * 1024 + xn * 32 + wt  emit wordHL(14592 + p / 65536, p % 65536) }
+func e_ldp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43200 + p / 65536, p % 65536) }
+func e_stp(rt, rt2, rn, imm7) { let i = imm7  if i < 0 { i = i + 128 }  let p = i * 32768 + rt2 * 1024 + rn * 32 + rt  emit wordHL(43392 + p / 65536, p % 65536) }
+func e_bhs(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 2  emit wordHL(21504 + p / 65536, p % 65536) }
+func e_bge(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 10 emit wordHL(21504 + p / 65536, p % 65536) }
+func e_blt(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 11 emit wordHL(21504 + p / 65536, p % 65536) }
+func e_ble(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 13 emit wordHL(21504 + p / 65536, p % 65536) }
+func e_bne(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 1  emit wordHL(21504 + p / 65536, p % 65536) }
+func e_beq(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 0  emit wordHL(21504 + p / 65536, p % 65536) }
+func padTo(code, bytes) {
+    let have = len(code) / 3
+    if have > bytes { printErr("windows_arm64 helper exceeds slot\n")  exit(1) }
+    emit code + zeros(bytes - have)
+}
+
+func emitAlloc(gcRtVAddr, thisOff) {
+    let d = gcRtVAddr - (thisOff + 60)   // BL is at wrapper offset 60 (PC relative)
+    let c = sbNew()
+    c = sbAppend(c, e_stp(1, 2, 31, -2))
+    c = sbAppend(c, e_stp(3, 4, 31, -2))
+    c = sbAppend(c, e_stp(5, 6, 31, -2))
+    c = sbAppend(c, e_stp(7, 8, 31, -2))
+    c = sbAppend(c, e_stp(9, 10, 31, -2))
+    c = sbAppend(c, e_stp(11, 12, 31, -2))
+    c = sbAppend(c, e_stp(13, 14, 31, -2))
+    c = sbAppend(c, e_stp(15, 16, 31, -2))
+    c = sbAppend(c, e_stp(17, 18, 31, -2))
+    c = sbAppend(c, e_stp(19, 20, 31, -2))
+    c = sbAppend(c, e_stp(21, 23, 31, -2))
+    c = sbAppend(c, e_stp(24, 25, 31, -2))
+    c = sbAppend(c, e_stp(26, 27, 31, -2))
+    c = sbAppend(c, e_stp(28, 29, 31, -2))
+    c = sbAppend(c, e_stp(30, 31, 31, -2))
+    c = sbAppend(c, e_bl(d))
+    c = sbAppend(c, e_ldp(30, 31, 31, 2))
+    c = sbAppend(c, e_ldp(28, 29, 31, 2))
+    c = sbAppend(c, e_ldp(26, 27, 31, 2))
+    c = sbAppend(c, e_ldp(24, 25, 31, 2))
+    c = sbAppend(c, e_ldp(21, 23, 31, 2))
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))
+    c = sbAppend(c, e_ldp(17, 18, 31, 2))
+    c = sbAppend(c, e_ldp(15, 16, 31, 2))
+    c = sbAppend(c, e_ldp(13, 14, 31, 2))
+    c = sbAppend(c, e_ldp(11, 12, 31, 2))
+    c = sbAppend(c, e_ldp(9, 10, 31, 2))
+    c = sbAppend(c, e_ldp(7, 8, 31, 2))
+    c = sbAppend(c, e_ldp(5, 6, 31, 2))
+    c = sbAppend(c, e_ldp(3, 4, 31, 2))
+    c = sbAppend(c, e_ldp(1, 2, 31, 2))
+    c = sbAppend(c, e_ret())
+    emit sbToString(c)
+}
+func emitStrInt(allocOff, thisOff) {
+    let c = e_movr(24, 30) + e_movr(10, 0) + e_movz(0, 24)            // [0]  x24=lr; x10=val; x0=24 (size)
+    c = c + e_bl(allocOff - (thisOff + 12))                          // [12] bl kr_alloc -> x0=buf
+    c = c + e_addi(1, 0, 23) + e_movr(0, 10) + e_movz(4, 10) + e_strb(31, 1)  // [16] x1=buf+23; x0=val; x4=10; *x1=NUL
+    c = c + e_movz(6, 0) + e_cmpi0(0) + e_bge(12) + e_subr(0, 31, 0) + e_movz(6, 1)  // [32] x6=0; if val<0: neg x0, x6=1
+    c = c + e_cbz(0, 36)                                             // [52] x0==0 -> .zero (88)
+    c = c + e_udiv(3, 0, 4) + e_msub(5, 3, 4, 0) + e_addi(5, 5, 48) + e_subi(1, 1, 1)  // [56] .loop
+    c = c + e_strb(5, 1) + e_movr(0, 3) + e_cbnz(0, 0 - 24)          // [72] *x1=dig; x0=q; x0!=0 -> .loop (56)
+    c = c + e_b(16)                                                  // [84] -> .signcheck (100)
+    c = c + e_subi(1, 1, 1) + e_movz(2, 48) + e_strb(2, 1)           // [88] .zero: x1--; *x1='0'
+    c = c + e_cbz(6, 16)                                             // [100] .signcheck: x6==0 -> .done (116)
+    c = c + e_subi(1, 1, 1) + e_movz(2, 45) + e_strb(2, 1)           // [104] x1--; *x1='-'
+    c = c + e_movr(0, 1) + e_movr(30, 24) + e_ret()                  // [116] .done: x0=x1; restore lr; ret
+    emit c
+}
+func emitAtoi() {
+    let c = e_movzHi(9, 32512) + e_cmp(0, 9) + e_bge(8)
+    c = c + e_ret() + e_movzHi(7, 38656) + e_cmp(0, 7) + e_blt(8)
+    c = c + e_ret() + e_movr(1, 0) + e_ldrb0(2, 1)
+    c = c + e_subi(3, 2, 45) + e_cmpi0(3) + e_cset(6, 1)
+    c = c + e_cbz(6, 8) + e_addi(1, 1, 1)
+    c = c + e_movz(0, 0) + e_movz(4, 10)
+    c = c + e_ldrb0(2, 1) + e_cbz(2, 36)
+    c = c + e_subi(3, 2, 48) + e_cmp(3, 4) + e_bhs(24)
+    c = c + e_mul(0, 0, 4) + e_subi(2, 2, 48) + e_addr(0, 0, 2)
+    c = c + e_addi(1, 1, 1) + e_b(0 - 36)
+    c = c + e_cbz(6, 8) + e_subr(0, 31, 0) + e_ret()
+    emit c
+}
+func emitIsnum() {
+    let c = e_movzHi(9, 32512) + e_cmp(0, 9) + e_blt(88)
+    c = c + e_movzHi(7, 38656) + e_cmp(0, 7) + e_bge(76)
+    c = c + e_movr(2, 0) + e_ldrb0(3, 2) + e_cbz(3, 64)
+    c = c + e_subi(3, 3, 45) + e_cbnz(3, 16)
+    c = c + e_addi(2, 2, 1) + e_ldrb0(3, 2) + e_cbz(3, 44)
+    c = c + e_movz(4, 10)
+    c = c + e_ldrb0(3, 2) + e_cbz(3, 24)
+    c = c + e_subi(3, 3, 48) + e_cmp(3, 4) + e_bhs(20)
+    c = c + e_addi(2, 2, 1) + e_b(0 - 24)
+    c = c + e_movz(0, 1) + e_ret()
+    c = c + e_movz(0, 0) + e_ret()
+    emit c
+}
+func emitEq(atoiOff, isnumOff, thisOff) {
+    let c = e_movr(23, 30) + e_movzHi(9, 32512)                   // [0,4] lr; x9=VBASE
+    c = c + e_movr(24, 0) + e_movr(25, 1)                         // [8,12] x24=a x25=b
+    c = c + e_cmp(24, 9) + e_blt(16)                              // [16,20] a<VBASE int -> .a_num (36)
+    c = c + e_movr(0, 24) + e_bl(isnumOff - (thisOff + 28)) + e_cbz(0, 88)  // [24,28,32] isnum(a)? no -> .fallback (120)
+    c = c + e_cmp(25, 9) + e_blt(16)                              // [36,40] .a_num: b<VBASE -> .both_num (56)
+    c = c + e_movr(0, 25) + e_bl(isnumOff - (thisOff + 48)) + e_cbz(0, 68)  // [44,48,52] isnum(b)? no -> .fallback (120)
+    c = c + e_movr(0, 24) + e_cmp(0, 9) + e_blt(8)                // [56,60,64] .both_num: a int -> .av (72)
+    c = c + e_bl(atoiOff - (thisOff + 68))                        // [68] x0=atoi(a)
+    c = c + e_movr(10, 0) + e_movr(0, 25)                         // [72,76] .av: x10=aval; x0=b
+    c = c + e_cmp(0, 9) + e_blt(8)                                // [80,84] b int -> .bv (92)
+    c = c + e_bl(atoiOff - (thisOff + 88))                        // [88] x0=atoi(b)
+    c = c + e_movr(30, 23) + e_cmp(10, 0) + e_beq(12)             // [92,96,100] .bv: lr; aval==bval -> .eq (112)
+    c = c + e_movz(0, 0) + e_ret()                                // [104,108] not equal
+    c = c + e_movz(0, 1) + e_ret()                                // [112,116] .eq
+    c = c + e_movr(0, 24) + e_movr(1, 25) + e_movr(30, 23)        // [120,124,128] .fallback: restore a,b,lr
+    // ── original byte-compare body (self-relative branches, unchanged) ──
+    c = c + e_movzHi(9, 32512)                                    // [132] x9=VBASE
+    c = c + e_cmp(0, 9) + e_blt(44)                               // a<VBASE -> .numeric
+    c = c + e_cmp(1, 9) + e_blt(36)                               // b<VBASE -> .numeric
+    c = c + e_movz(2, 0)                                          // i=0
+    c = c + e_ldrbO(3, 0, 2) + e_ldrbO(4, 1, 2) + e_cmp(3, 4) + e_bne(24)  // .sl: a[i] vs b[i]; differ -> .ne
+    c = c + e_cbz(3, 28)                                          // a[i]==0 (both, equal) -> .eq
+    c = c + e_addi(2, 2, 1) + e_b(0 - 24)                         // i++; -> .sl
+    c = c + e_cmp(0, 1) + e_beq(12)                               // .numeric: a==b -> .eq
+    c = c + e_movz(0, 0) + e_ret()                                // .ne: x0=0
+    c = c + e_movz(0, 1) + e_ret()                                // .eq: x0=1
+    emit c
+}
+func emitCmp(atoiOff, isnumOff, thisOff) {
+    let c = e_movr(23, 30) + e_movzHi(9, 32512)                  // [0,4] lr; x9=VBASE
+    c = c + e_movr(24, 0) + e_movr(25, 1)                        // [8,12] x24=a x25=b
+    c = c + e_cmp(24, 9) + e_blt(16)                             // [16,20] a<VBASE int -> .a_ok (36)
+    c = c + e_movr(0, 24) + e_bl(isnumOff - (thisOff + 28)) + e_cbz(0, 72)  // [24,28,32] isnum(a)? no -> .strcmp (104)
+    c = c + e_cmp(25, 9) + e_blt(16)                             // [36,40] .a_ok: b<VBASE -> .b_ok (56)
+    c = c + e_movr(0, 25) + e_bl(isnumOff - (thisOff + 48)) + e_cbz(0, 52)  // [44,48,52] isnum(b)? no -> .strcmp (104)
+    c = c + e_movr(0, 24) + e_cmp(0, 9) + e_blt(8)               // [56,60,64] .b_ok: a int -> .av (72)
+    c = c + e_bl(atoiOff - (thisOff + 68))                       // [68] x0=atoi(a)
+    c = c + e_movr(10, 0) + e_movr(0, 25)                        // [72,76] .av: x10=aval; x0=b
+    c = c + e_cmp(0, 9) + e_blt(8)                               // [80,84] b int -> .bv (92)
+    c = c + e_bl(atoiOff - (thisOff + 88))                       // [88] x0=atoi(b)
+    c = c + e_movr(30, 23) + e_subr(0, 10, 0) + e_ret()          // [92,96,100] .bv: lr; aval-bval; ret
+    c = c + e_cmp(24, 9) + e_blt(52)                             // [104,108] .strcmp: mixed guard
+    c = c + e_cmp(25, 9) + e_blt(44)                             // [112,116]
+    c = c + e_movr(30, 23) + e_movz(2, 0)                        // [120,124] lr; i=0
+    c = c + e_ldrbO(3, 24, 2) + e_ldrbO(4, 25, 2) + e_subr(0, 3, 4)  // [128,132,136] .sl
+    c = c + e_cbnz(0, 16) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 24)  // [140,144,148,152]
+    c = c + e_ret()                                             // [156] .ret
+    c = c + e_movr(0, 24) + e_subr(0, 0, 25) + e_movr(30, 23) + e_ret() // [160..176] .mixed
+    emit c
+}
+func emitPlus(strIntOff, allocOff, atoiOff, isnumOff, thisOff) {
+    let c = e_movr(23, 30) + e_movzHi(9, 32512)                                   // [0,4] lr; x9=VBASE
+    c = c + e_movr(24, 0) + e_movr(25, 1)                                         // [8,12] x24=a x25=b
+    c = c + e_cmp(24, 9) + e_blt(16)                                              // [16,20] a<VBASE int -> .a_ok(36)
+    c = c + e_movr(0, 24) + e_bl(isnumOff - (thisOff + 28)) + e_cbz(0, 72)        // [24,28,32] isnum(a)? no -> .concat(104)
+    c = c + e_cmp(25, 9) + e_blt(16)                                              // [36,40] .a_ok: b<VBASE -> .b_ok(56)
+    c = c + e_movr(0, 25) + e_bl(isnumOff - (thisOff + 48)) + e_cbz(0, 52)        // [44,48,52] isnum(b)? no -> .concat(104)
+    c = c + e_movr(0, 24) + e_cmp(0, 9) + e_blt(8)                                // [56,60,64] .b_ok: a int -> .av(72)
+    c = c + e_bl(atoiOff - (thisOff + 68))                                        // [68] x0=atoi(a)
+    c = c + e_movr(10, 0) + e_movr(0, 25)                                         // [72,76] .av: x10=aval; x0=b
+    c = c + e_cmp(0, 9) + e_blt(8)                                                // [80,84] b int -> .bv(92)
+    c = c + e_bl(atoiOff - (thisOff + 88))                                        // [88] x0=atoi(b)
+    c = c + e_addr(0, 10, 0) + e_movr(30, 23) + e_ret()                           // [92,96,100] .bv: aval+bval; ret
+    c = c + e_movr(0, 24) + e_movr(1, 25)                                         // [104,108] .concat: restore a,b
+    c = c + e_movr(13, 1)                                                          // [112] x13=b
+    c = c + e_cmp(0, 9) + e_bge(8) + e_bl(strIntOff - (thisOff + 124))            // conv a (int side only)
+    c = c + e_movr(11, 0)                                                          // [as] sa
+    c = c + e_movr(0, 13) + e_cmp(0, 9) + e_bge(8) + e_bl(strIntOff - (thisOff + 144))  // conv b (int side only)
+    c = c + e_movr(12, 0)                                                          // [bs] sb
+    c = c + e_movz(14, 0) + e_ldrbO(3, 11, 14) + e_cbz(3, 12) + e_addi(14, 14, 1) + e_b(0 - 12)  // strlen sa
+    c = c + e_movz(16, 0) + e_ldrbO(3, 12, 16) + e_cbz(3, 12) + e_addi(16, 16, 1) + e_b(0 - 12)  // strlen sb
+    c = c + e_addr(0, 14, 16) + e_addi(0, 0, 1) + e_bl(allocOff - (thisOff + 200)) + e_movr(17, 0)  // dst=alloc(lenA+lenB+1)
+    c = c + e_movz(2, 0) + e_cmp(2, 14) + e_bhs(24) + e_ldrbO(3, 11, 2) + e_strb(3, 0) + e_addi(0, 0, 1) + e_addi(2, 2, 1) + e_b(0 - 24)  // copy sa
+    c = c + e_movz(2, 0) + e_cmp(2, 16) + e_bhs(24) + e_ldrbO(3, 12, 2) + e_strb(3, 0) + e_addi(0, 0, 1) + e_addi(2, 2, 1) + e_b(0 - 24)  // copy sb
+    c = c + e_strb(31, 0) + e_movr(0, 17) + e_movr(30, 23) + e_ret()              // NUL; return dst
+    emit c
+}
+func emitCoerce2(atoiOff, thisOff) {
+    let c = e_movr(10, 0) + e_movr(11, 1)
+    c = c + e_bl(atoiOff - (thisOff + 8))
+    c = c + e_movr(10, 0) + e_movr(0, 11)
+    c = c + e_bl(atoiOff - (thisOff + 20))
+    emit c
+}
+func emitConcat(strIntOff, allocOff, thisOff) {
+    let c = e_movr(23, 30) + e_movzHi(9, 32512) + e_movr(13, 1)
+    c = c + e_cmp(0, 9) + e_bge(8) + e_bl(strIntOff - (thisOff + 20))
+    c = c + e_movr(11, 0) + e_movr(0, 13) + e_cmp(0, 9)
+    c = c + e_bge(8) + e_bl(strIntOff - (thisOff + 40)) + e_movr(12, 0)
+    c = c + e_movz(14, 0) + e_ldrbO(3, 11, 14) + e_cbz(3, 12)
+    c = c + e_addi(14, 14, 1) + e_b(0 - 12)
+    c = c + e_movz(16, 0) + e_ldrbO(3, 12, 16) + e_cbz(3, 12)
+    c = c + e_addi(16, 16, 1) + e_b(0 - 12)
+    c = c + e_addr(0, 14, 16) + e_addi(0, 0, 1)
+    c = c + e_bl(allocOff - (thisOff + 96)) + e_movr(17, 0)
+    c = c + e_movz(2, 0) + e_cmp(2, 14) + e_bhs(24)
+    c = c + e_ldrbO(3, 11, 2) + e_strb(3, 0) + e_addi(0, 0, 1)
+    c = c + e_addi(2, 2, 1) + e_b(0 - 24)
+    c = c + e_movz(2, 0) + e_cmp(2, 16) + e_bhs(24)
+    c = c + e_ldrbO(3, 12, 2) + e_strb(3, 0) + e_addi(0, 0, 1)
+    c = c + e_addi(2, 2, 1) + e_b(0 - 24)
+    c = c + e_strb(31, 0) + e_movr(0, 17) + e_movr(30, 23) + e_ret()
+    emit c
+}
+func emitIsTruthy() {
+    let c = e_movzHi(9, 32512)                                    // [0]   x9 = VBASE
+    c = c + e_cmp(0, 9) + e_blt(120)                              // [4,8] v<VBASE -> .int (128)
+    c = c + e_movr(10, 0) + e_ldrb0(2, 10) + e_cbz(2, 124)        // [12,16,20] x10=ptr; b0=s[0]; ""->.falsy (144)
+    c = c + e_addi(10, 10, 1) + e_subi(3, 2, 48) + e_cbnz(3, 12)  // [24,28,32] x10->s[1]; b0!='0' -> .notzero (44)
+    c = c + e_ldrb0(3, 10) + e_cbz(3, 104)                        // [36,40] s[1]==0 -> "0" -> .falsy (144)
+    c = c + e_subi(3, 2, 102) + e_cbnz(3, 88)                     // [44,48] .notzero: b0!='f' -> .truthy (136)
+    c = c + e_ldrb0(3, 10) + e_subi(3, 3, 97) + e_cbnz(3, 76)     // [52,56,60] s[1]!='a' -> .truthy (136)
+    c = c + e_addi(10, 10, 1) + e_ldrb0(3, 10) + e_subi(3, 3, 108) // [64,68,72] x10->s[2]; s[2]
+    c = c + e_cbnz(3, 60)                                         // [76] !='l' -> .truthy (136)
+    c = c + e_addi(10, 10, 1) + e_ldrb0(3, 10) + e_subi(3, 3, 115) // [80,84,88] s[3]
+    c = c + e_cbnz(3, 44)                                         // [92] !='s' -> .truthy (136)
+    c = c + e_addi(10, 10, 1) + e_ldrb0(3, 10) + e_subi(3, 3, 101) // [96,100,104] s[4]
+    c = c + e_cbnz(3, 28)                                         // [108] !='e' -> .truthy (136)
+    c = c + e_addi(10, 10, 1) + e_ldrb0(3, 10) + e_cbnz(3, 16)    // [112,116,120] s[5]!=0 -> .truthy (136)
+    c = c + e_b(20)                                               // [124] "false" -> .falsy (144)
+    c = c + e_cbz(0, 16)                                          // [128] .int: v==0 -> .falsy (144)
+    c = c + e_b(4)                                                // [132] -> .truthy (136)
+    c = c + e_movz(0, 1) + e_ret()                                // [136,140] .truthy
+    c = c + e_movz(0, 0) + e_ret()                                // [144,148] .falsy
+    emit c
+}
+func emitGcBlob() {
+    let b = ""
+    b = b + "xE1x0BxBFxA9xE3x13xBFxA9xE5x1BxBFxA9xE7x23xBFxA9xE9x2BxBFxA9xEBx33xBFxA9xEDx3BxBFxA9xEFx43xBFxA9xF1x4BxBFxA9xF3x53xBFxA9xF5x5FxBFxA9xF8x67xBFxA9xFAx6FxBFxA9xFCx77xBFxA9xFEx7FxBFxA9x11x00x00x94xFEx7FxC1xA8xFCx77xC1xA8xFAx6FxC1xA8xF8x67xC1xA8xF5x5FxC1xA8xF3x53xC1xA8xF1x4BxC1xA8xEFx43xC1xA8xEDx3BxC1xA8xEBx33xC1xA8xE9x2BxC1xA8xE7x23xC1xA8xE5x1BxC1xA8xE3x13xC1xA8xE1x0BxC1xA8xC0x03x5FxD6x0Ax17x00x10x4Ax01x40xF9x0Bx7Cx00x91x6BxEDx7Cx92x4Cx05x40xF9x8Cx05x00x91x4Cx05x00xF9x4Cx01x40xF9"
+    b = b + "x8Cx01x0Bx8Bx4Cx01x00xF9x4Cx09x40xF9xCCx00x00xB4x7Fx01x0CxEBx89x00x00x54xA8x0Bx80xD2x60x0Cx80xD2x01x00x00xD4x40x11x40xF9xC0x03x00xB4xEEx03x1FxAAx0Fx08x80xD2x60x03x00xB4x0Dx04x40xF9xADxF9x40x92xBFx01x0BxEBxC2x00x00x54xEEx03x00xAAx00x00x40xF9xEFx05x00xD1x0FxFFxFFxB5x12x00x00x14x0Cx00x40xF9x6Ex00x00xB4xCCx01x00xF9x02x00x00x14x4Cx11x00xF9x4Cx2Dx40xF9x8Cx05x00xD1x4Cx2Dx00xF9x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x00x40x00x91x10x00x00x14"
+    b = b + "xE0x03x16xAAxD6x02x0Bx8Bx4Cx29x40xF9xDFx02x0CxEBx49x00x00x54xD9xFFxFFx17x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x56x3Dx00xF9x00x40x00x91x4Cx1Dx40xF9x8Cx05x00x91x4Cx1Dx00xF9x4Dx19x40xF9x2Dx01x00xB4x9Fx01x0DxEBxE3x00x00x54xE0x0Fx1FxF8x06x00x00x94xE0x07x41xF8xEAx0Dx00x10x4Ax01x40xF9x5Fx1Dx00xF9xC0x03x5FxD6xFEx7FxBFxA9x04x00x00x94x32x00x00x94xFEx7FxC1xA8xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9"
+    b = b + "x15x0Cx00x10xB5x02x40xF9xF7x03x1FxAAxF3x03x00x91xB8x32x40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x14x00x00x94x73x22x00x91xFBxFFxFFx17xF3x03x14xAAxB8x4Ax40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x0Cx00x00x94x73x22x00x91xFBxFFxFFx17xB7x46x00xF9xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8xF3x53xC1xA8xC0x03x5FxD6xA1x26x40xF9x1Fx00x01xEBx43x01x00x54xA1x3Ex40xF9x1Fx00x01xEBxE2x00x00x54x02x20x00xD1x43x00x40xF9x83x00xF8xB7x63x00x41xB2x43x00x00xF9xF7x06x00x91"
+    b = b + "xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9x35x06x00x10xB5x02x40xF9xB3x0Ex40xF9xB8x62x00x91xF7x03x1FxAAxD3x02x00xB4x60x06x40xF9xC0x00xF8xB6x00xF8x40x92x60x06x00xF9xF8x03x13xAAx73x02x40xF9xF9xFFxFFx17x79x02x40xF9x19x03x00xF9xBAx12x40xF9x7Ax02x00xF9xB3x12x00xF9xBAx42x40xF9x5Ax07x00xD1xBAx42x00xF9xBAx2Ex40xF9x5Ax07x00x91xBAx2Ex00xF9xF7x06x00x91xF3x03x19xAAxEBxFFxFFx17xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8"
+    b = b + "xF3x53xC1xA8xC0x03x5FxD6xCAx01x00x10x4Ax01x40xF9x5Fx01x00xF9x5Fx0Dx00xF9x5Fx11x00xF9x5Fx15x00xF9x5Fx1Dx00xF9x5Fx2Dx00xF9x5Fx41x00xF9x4Bx25x40xF9x4Bx3Dx00xF9xF6x03x0BxAAxC0x03x5FxD6x1Fx20x03xD5"
+    b = b + zeros(8)
+    let pad = 0
+    while pad < 408 { b = b + hb(0)  pad = pad + 1 }
+    emit b
+}
 
 // Generalized PE writer for IR mode (M0's emitPE is the fixed-layout special case).
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2) {
@@ -529,7 +784,7 @@ func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, d
         + zeros(5 * 8)
     let sText = asc(".text") + zeros(3)
         + w32le(textRaw) + w32le(textVa) + w32le(textRaw) + w32le(textPtr)
-        + w32le(0) + w32le(0) + w16le(0) + w16le(0) + w32le(0x60000020)
+        + w32le(0) + w32le(0) + w16le(0) + w16le(0) + w32le(7 * 536870912 + 32)
     let sRdata = asc(".rdata") + zeros(2)
         + w32le(rdataRaw) + w32le(rdataVa) + w32le(rdataRaw) + w32le(rdataPtr)
         + w32le(0) + w32le(0) + w16le(0) + w16le(0) + w32le(0x40000040)
@@ -561,7 +816,7 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 56
+    let STUB = 112
     let DATA_VSIZE = 135168
     let OPTOP_OFF = 131328
 
@@ -610,7 +865,19 @@ func runIR(inFile, outFile) {
     }
 
     // Section RVAs (must match emitPE1's layout math).
-    let textRaw = roundUpN(STUB + codeSize, 512)
+    let helperBaseRVA = RVA_TEXT + STUB + codeSize
+    let gcRva = helperBaseRVA + 4608
+    let sAlloc = helperBaseRVA
+    let sStrInt = helperBaseRVA + 512
+    let sPlus = helperBaseRVA + 1024
+    let sAtoi = helperBaseRVA + 1536
+    let sIsnum = helperBaseRVA + 2048
+    let sEq = helperBaseRVA + 2560
+    let sCmp = helperBaseRVA + 3072
+    let sConcat = helperBaseRVA + 3584
+    let sIsTruthy = helperBaseRVA + 4096
+    let gcSlotRva = gcRva + 864
+    let textRaw = roundUpN(STUB + codeSize + 4608 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let impOff = strBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
@@ -692,24 +959,25 @@ func runIR(inFile, outFile) {
                 off = off + 24
             } else { code = sbAppend(code, e_ldrIdx(0, 19, toInt(tabLookup(curSlots, nm))) + c_push())  off = off + 12 }
         }
-        if op == "ADD" { code = sbAppend(code, c_pop1() + c_pop0() + e_addr(0, 0, 1) + c_push())  off = off + 28 }
-        if op == "SUB" { code = sbAppend(code, c_pop1() + c_pop0() + e_subr(0, 0, 1) + c_push())  off = off + 28 }
-        if op == "MUL" { code = sbAppend(code, c_pop1() + c_pop0() + e_mul(0, 0, 1) + c_push())  off = off + 28 }
-        if op == "DIV" { code = sbAppend(code, c_pop1() + c_pop0() + e_sdiv(0, 0, 1) + c_push())  off = off + 28 }
-        if op == "MOD" { code = sbAppend(code, c_pop1() + c_pop0() + e_sdiv(2, 0, 1) + e_msub(0, 2, 1, 0) + c_push())  off = off + 32 }
-        if op == "LT"  { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 10) + c_push())  off = off + 32 }
-        if op == "GT"  { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 13) + c_push())  off = off + 32 }
-        if op == "LTE" { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 12) + c_push())  off = off + 32 }
-        if op == "GTE" { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 11) + c_push())  off = off + 32 }
-        if op == "EQ"  { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 1) + c_push())  off = off + 32 }
-        if op == "NEQ" { code = sbAppend(code, c_pop1() + c_pop0() + e_cmp(0, 1) + e_cset(0, 0) + c_push())  off = off + 32 }
-        if op == "NOT" { code = sbAppend(code, c_pop0() + e_cmpi0(0) + e_cset(0, 1) + c_push())  off = off + 24 }
+        if op == "ADD" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sPlus - (off + 16)) + c_push())  off = off + 28 }
+        if op == "CAT" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sConcat - (off + 16)) + c_push())  off = off + 28 }
+        if op == "SUB" { code = sbAppend(code, c_pop1() + c_pop0() + emitCoerce2(sAtoi, off + 16) + e_subr(0, 10, 0) + c_push())  off = off + 52 }
+        if op == "MUL" { code = sbAppend(code, c_pop1() + c_pop0() + emitCoerce2(sAtoi, off + 16) + e_mul(0, 10, 0) + c_push())   off = off + 52 }
+        if op == "DIV" { code = sbAppend(code, c_pop1() + c_pop0() + emitCoerce2(sAtoi, off + 16) + e_sdiv(0, 10, 0) + c_push())  off = off + 52 }
+        if op == "MOD" { code = sbAppend(code, c_pop1() + c_pop0() + emitCoerce2(sAtoi, off + 16) + e_sdiv(2, 10, 0) + e_msub(0, 2, 0, 10) + c_push())  off = off + 56 }
+        if op == "LT"  { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sCmp - (off + 16)) + e_cmpi0(0) + e_cset(0, 10) + c_push())  off = off + 36 }
+        if op == "GT"  { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sCmp - (off + 16)) + e_cmpi0(0) + e_cset(0, 13) + c_push())  off = off + 36 }
+        if op == "LTE" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sCmp - (off + 16)) + e_cmpi0(0) + e_cset(0, 12) + c_push())  off = off + 36 }
+        if op == "GTE" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sCmp - (off + 16)) + e_cmpi0(0) + e_cset(0, 11) + c_push())  off = off + 36 }
+        if op == "EQ"  { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sEq - (off + 16)) + c_push())  off = off + 28 }
+        if op == "NEQ" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sEq - (off + 16)) + e_cmpi0(0) + e_cset(0, 1) + c_push())  off = off + 36 }
+        if op == "NOT" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_movz(1, 1) + e_eor(0, 0, 1) + c_push())  off = off + 28 }
         if op == "NEG" { code = sbAppend(code, c_pop0() + e_subr(0, 31, 0) + c_push())  off = off + 20 }
         if op == "STRUCTNEW" { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
         if op == "POP" { code = sbAppend(code, e_addi(20, 20, 16))  off = off + 4 }
         if op == "JUMP" { code = sbAppend(code, e_b(toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - off))  off = off + 4 }
-        if op == "JUMPIFNOT" { code = sbAppend(code, c_pop0() + e_cbz(0, toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - (off + 8)))  off = off + 12 }
-        if op == "JUMPIF" { code = sbAppend(code, c_pop0() + e_cbnz(0, toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - (off + 8)))  off = off + 12 }
+        if op == "JUMPIFNOT" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_cbz(0, toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - (off + 12)))  off = off + 16 }
+        if op == "JUMPIF" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_cbnz(0, toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - (off + 12)))  off = off + 16 }
         if op == "CALL" {
             let cn = headName(ln)
             if cn == "bitAnd" { code = sbAppend(code, c_pop1() + c_pop0() + e_and(0, 0, 1) + c_push())  off = off + 28 }
@@ -725,7 +993,14 @@ func runIR(inFile, outFile) {
         }
         if op == "BUILTIN" {
             let b = operand(ln)
-            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 20) - (off + 8)))  off = off + 12 }
+            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 76) - (off + 8)))  off = off + 12 }
+            if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_bl(sAlloc - (off + 8)) + c_push())  off = off + 20 }
+            if startsWith(b, "bufSetQwordAt ") {
+                code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16))
+                code = sbAppend(code, e_addr(0, 0, 1) + e_str0(2, 0) + e_movr(0, 2) + c_push())
+                off = off + 44
+            }
+            if startsWith(b, "bufGetQwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_addr(0, 1, 0) + e_ldr0(0, 0) + c_push())  off = off + 32 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
@@ -733,16 +1008,16 @@ func runIR(inFile, outFile) {
                 let kc = sbNew()
                 kc = sbAppend(kc, c_pop0() + e_movr(12, 0))
                 kc = sbAppend(kc, e_movz(0, 65525) + e_movk16(0, 65535))
-                kc = sbAppend(kc, e_bl((RVA_TEXT + 32) - (off + 20)))
+                kc = sbAppend(kc, e_bl((RVA_TEXT + 88) - (off + 20)))
                 kc = sbAppend(kc, e_movr(13, 0) + e_movz(2, 0))
                 kc = sbAppend(kc, e_ldrbO(3, 12, 2) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 12))
                 kc = sbAppend(kc, e_movr(14, 2) + e_movr(0, 13) + e_movr(1, 12))
                 kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
-                kc = sbAppend(kc, e_bl((RVA_TEXT + 44) - (off + 72)))
+                kc = sbAppend(kc, e_bl((RVA_TEXT + 100) - (off + 72)))
                 kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 13))
                 kc = sbAppend(kc, e_loadAbs(1, off + 84, nlRva) + e_movz(2, 1))
                 kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
-                kc = sbAppend(kc, e_bl((RVA_TEXT + 44) - (off + 108)))
+                kc = sbAppend(kc, e_bl((RVA_TEXT + 100) - (off + 108)))
                 kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 14) + c_push())
                 code = sbAppend(code, sbToString(kc))
                 off = off + 128
@@ -755,19 +1030,34 @@ func runIR(inFile, outFile) {
     if off != RVA_TEXT + STUB + codeSize { printErr("windows_arm64 code size mismatch: " + (off + "") + " != " + ((RVA_TEXT + STUB + codeSize) + "") + "\n")  exit(1) }
     let codeHx = sbToString(code)
 
-    // Entry stub (56B): x20=&opTop; bl __main__; w0=[x20]; bl thunk0(ExitProcess);
-    // thunk0/1/2: adrp x16,.rdata; ldr x16,[x16,#iatOff]; br x16 (ExitProcess,
-    // GetStdHandle, WriteFile thunks).
+    // Entry stub (112B): x20=&opTop; GC/heap init (GB slots + gc_base_slot);
+    // bl __main__; w0=[x20]; bl thunk0(ExitProcess); thunks 0/1/2 at +76/+88/+100.
     let stub = e_adrp(20, RVA_TEXT, opTopRva) + e_addi(20, 20, opTopRva % 4096)
+    stub = stub + e_loadAbs(22, RVA_TEXT + 8, RVA_DATA + 256)
+    stub = stub + e_loadAbs(9, RVA_TEXT + 16, RVA_DATA)
+    stub = stub + e_str8(22, 9, 8) + e_str8(22, 9, 9) + e_str8(20, 9, 10) + e_str8(22, 9, 15)
+    stub = stub + e_addi(12, 31, 0) + e_str8(12, 9, 12) + e_str8(20, 9, 18)
+    stub = stub + e_loadAbs(10, RVA_TEXT + 52, gcSlotRva) + e_str0(9, 10)
     if mainRVA > 0 {
-        stub = stub + e_bl(mainRVA - (RVA_TEXT + 8)) + e_ldrw0(0, 20)
+        stub = stub + e_bl(mainRVA - (RVA_TEXT + 64)) + e_ldrw0(0, 20)
     } else {
         stub = stub + e_movz(0, 0) + e_nop()
     }
-    stub = stub + e_bl(4) + e_adrp(16, RVA_TEXT + 20, iatRva) + e_ldrOff(16, iatRva % 4096) + e_br(16)
-    stub = stub + e_adrp(16, RVA_TEXT + 32, iatRva) + e_ldrOff(16, (iatRva % 4096) + 8) + e_br(16)
-    stub = stub + e_adrp(16, RVA_TEXT + 44, iatRva) + e_ldrOff(16, (iatRva % 4096) + 16) + e_br(16)
-    let textHx = stub + codeHx
+    stub = stub + e_bl(4) + e_adrp(16, RVA_TEXT + 76, iatRva) + e_ldrOff(16, iatRva % 4096) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 88, iatRva) + e_ldrOff(16, (iatRva % 4096) + 8) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 100, iatRva) + e_ldrOff(16, (iatRva % 4096) + 16) + e_br(16)
+
+    // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
+    let helpersHx = padTo(emitAlloc(gcRva + 128, sAlloc), 512)
+    helpersHx = helpersHx + padTo(emitStrInt(sAlloc, sStrInt), 512)
+    helpersHx = helpersHx + padTo(emitPlus(sStrInt, sAlloc, sAtoi, sIsnum, sPlus), 512)
+    helpersHx = helpersHx + padTo(emitAtoi(), 512)
+    helpersHx = helpersHx + padTo(emitIsnum(), 512)
+    helpersHx = helpersHx + padTo(emitEq(sAtoi, sIsnum, sEq), 512)
+    helpersHx = helpersHx + padTo(emitCmp(sAtoi, sIsnum, sCmp), 512)
+    helpersHx = helpersHx + padTo(emitConcat(sStrInt, sAlloc, sConcat), 512)
+    helpersHx = helpersHx + padTo(emitIsTruthy(), 512)
+    let textHx = stub + codeHx + helpersHx + emitGcBlob()
 
     // .rdata: strings, imports block (104B), load config (160B emitted, 152 declared).
     let strHx = ""

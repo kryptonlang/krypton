@@ -89,6 +89,15 @@ observable semantics must not:
   addresses become ADRP+ADD. Unsupported ops fail loudly at sizing.
 - [ ] **M2 — IR lowering parity** with `elf.k` (boxed f64, structs,
   arrays/slices, buffers, closures, exceptions, sockets/PTYs as needed).
+  *Progress:* GC allocator blob + `kr_alloc` wrapper, `kr_str_int`,
+  `kr_atoi`, `kr_isnum`, `kr_plus`, `kr_eq`, `kr_cmp`, `kr_concat`,
+  `kr_isTruthy`, numeric coerce for SUB/MUL/DIV/MOD/bitwise, and
+  `bufNew`/`bufSetQwordAt`/`bufGetQwordAt` are ported and proven
+  (`tests/t7_alloc`, `t8_plus`, `t9_eq`, `t10_cmp`). Stub initializes
+  GB heap slots and fills the GC blob's `gc_base_slot` at runtime
+  (ASLR); `.text` is writable in IR mode for that one store. Remaining:
+  boxed f64 + float BUILTINs, SETFIELD/GETFIELD/INDEX, TRY/THROW,
+  string BUILTINs (len/trim/substr/...), shadow-stack BUILTINs.
 - [ ] **M3 — `krypton_rt.dll` ARM64:** export directory; bootstrap-mode
   raw runtime block ported from `x64.k` to AArch64, then the
   Krypton-written runtime (`runtime/krypton_rt.k`).
