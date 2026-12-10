@@ -103,6 +103,7 @@ func chocWindow(app, title, w, h) {
     let SEAT = 0
     let KB  = 0
     let PTR = 0
+    let TOUCH = 0
     let TI = 0
     wlBind(fd, REG, compName, "wl_compositor", 4, COMP)
     wlBind(fd, REG, shmName, "wl_shm", 1, SHM)
@@ -114,17 +115,12 @@ func chocWindow(app, title, w, h) {
         nextId = nextId + 1
         PTR = nextId
         nextId = nextId + 1
+        TOUCH = nextId
+        nextId = nextId + 1
         wlBind(fd, REG, seatName, "wl_seat", 5, SEAT)
         wlGetKeyboard(fd, SEAT, KB)
         wlGetPointer(fd, SEAT, PTR)
-        // Bind the unstable text-input manager when the compositor exposes it
-        // (Hyprland does). Fall back to plain wl_keyboard ASCII typing.
-        let tiName = wlRegistryFind(rb, rn, "zwp_text_input_manager_v3")
-        if tiName >= 0 {
-            TI = nextId
-            nextId = nextId + 1
-            wlGetTextInput(fd, tiName, TI, SEAT)
-        }
+        wlGetTouch(fd, SEAT, TOUCH)
     }
     let SURF = nextId
     nextId = nextId + 1
@@ -139,6 +135,16 @@ func chocWindow(app, title, w, h) {
     wlSetAppId(fd, TOP, appidOf(title))
     wlCommit(fd, SURF)
 
+    // NOTE: text input intentionally does NOT use zwp_text_input_v3 here.
+    // Hyprland silently refuses to create the text-input object for raw
+    // clients (get_text_input_v3 is a no-op server-side, then enable/pool
+    // calls fail with invalid object/arguments — verified empirically;
+    // libwayland clients like foot are unaffected for reasons unrelated
+    // to wire format). Typing therefore uses the wl_keyboard ASCII
+    // fallback in _chocDispatchEvent (key events -> lastText), which
+    // works on both weston and Hyprland. TI stays 0; chocTextInputEnable
+    // is a no-op. Revisit if Hyprland's TI creation is fixed upstream.
+
     let font = wlFontLoad()
     let smack = smackSurface(w, h)
     let state = structNew()
@@ -152,6 +158,11 @@ func chocWindow(app, title, w, h) {
     state = setField(state, "wm", WM)
     state = setField(state, "kb", KB)
     state = setField(state, "ptr", PTR)
+    state = setField(state, "touch", TOUCH)
+    state = setField(state, "lastTouchType", "")
+    state = setField(state, "lastTouchX", 0)
+    state = setField(state, "lastTouchY", 0)
+    state = setField(state, "lastTouchId", 0)
     state = setField(state, "ti", TI)
     state = setField(state, "closed", 0)
     state = setField(state, "lastText", "")
@@ -165,10 +176,30 @@ func chocWindow(app, title, w, h) {
     state = setField(state, "prevBuf", 0)
     state = setField(state, "prevPool", 0)
     state = setField(state, "prevMfd", 0)
+    state = setField(state, "prev2Buf", 0)
+    state = setField(state, "prev2Pool", 0)
+    state = setField(state, "prev2Mfd", 0)
+    state = setField(state, "mods", 0)
+    state = setField(state, "modsLocked", 0)
     state = setField(state, "dirty", 1)
+    state = setField(state, "acked", 0)
+    state = setField(state, "inPresent", 0)
+    state = setField(state, "presentSeq", 0)
     state = setField(state, "quit", 0)
     state = setField(state, "onKey", 0)
     state = setField(state, "onPointer", 0)
+    // Nonblocking socket: chocPumpEvents polls (with a short sleep), so the
+    // pump-before-attach drain in chocPresent can never block indefinitely
+    // waiting for a configure that only arrives after the attach.
+    fdSetNonblock(fd)
+    // Shared mutable ring/nextId/seq state: win struct copies diverge when
+    // adapter and mainline sessions alternate presents, so ring state must
+    // live in a buf handle (shared by reference across all win copies):
+    // slots 0/8/16 = prev buf/pool/mfd, 24/32/40 = prev2, 48 = nextId,
+    // 56 = presentSeq, 64 = inPresent.
+    let ring = bufNew(72)
+    bufSetQwordAt(ring, 48, nextId)
+    state = setField(state, "ring", ring)
     emit state
 }
 
@@ -192,7 +223,8 @@ func appidOf(title) {
     while i < n {
         let c = title[i]
         let cc = charCode(c)
-        if (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) { out = out + c }
+        if cc >= 65 && cc <= 90 { out = out + fromCharCode(cc + 32) }
+        else if (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) { out = out + c }
         else if cc == 32 || cc == 95 || cc == 45 { out = out + "-" }
         i += 1
     }
@@ -223,7 +255,9 @@ func chocDrawText(win, x, y, text, color) {
     let px = smackSurfaceBuffer(smack)
     let w = smackSurfaceWidth(smack)
     let h = smackSurfaceHeight(smack)
-    if px == "" { emit 0 }
+    // No px == "" guard: buf handles compare equal to "" on the seed ELF
+    // frontends, which silently disabled all text drawing.
+    if w <= 0 || h <= 0 { emit 0 }
     fbDrawText(px, w, h, font, toInt(x), toInt(y), text, color)
     emit 1
 }
@@ -233,25 +267,71 @@ func chocDrawText(win, x, y, text, color) {
 // Fresh ids per frame; previous frame is destroyed (ids never reused).
 func chocPresent(win) {
     if win == "" { emit 0 }
+    // Drain+ack pending events (incl. xdg configure) before attaching, like
+    // a libwayland client dispatching its queue. Reentrancy: the pump may
+    // present via _chocPresentFrame; presentSeq detects that and skips the
+    // outer duplicate present. No acked-gate: Hyprland only sends its
+    // initial configure after the first buffer commit, so gating on acked
+    // would deadlock (weston sends configure on the empty commit instead).
+    let ring = getField(win, "ring")
+    if toInt(bufGetQwordAt(ring, 64)) != 1 {
+        bufSetQwordAt(ring, 64, 1)
+        let seqBefore = bufGetQwordAt(ring, 56)
+        win = chocPumpEvents(win)
+        bufSetQwordAt(ring, 64, 0)
+        if bufGetQwordAt(ring, 56) != seqBefore { emit win }
+    }
     let fd = getField(win, "fd")
     let W = getField(win, "w")
     let H = getField(win, "h")
     let smack = getField(win, "smack")
+    // Compositor-configured size may differ from the SmackSurface size
+    // (Hyprland configures 720x852 for a 480x260 request; weston keeps the
+    // requested size). Reallocate the surface to the configured size,
+    // preserving already-painted pixels, so the blit below stays in bounds.
+    let smackW = smackSurfaceWidth(smack)
+    let smackH = smackSurfaceHeight(smack)
+    if smackW != W || smackH != H {
+        let ns = smackSurface(W, H)
+        let oldBuf = smackSurfaceBuffer(smack)
+        let newBuf = smackSurfaceBuffer(ns)
+        let copyW = W
+        if smackW < copyW { copyW = smackW }
+        let copyH = H
+        if smackH < copyH { copyH = smackH }
+        let row = 0
+        while row < copyH {
+            let col = 0
+            while col < copyW * 4 {
+                bufSetByte(newBuf, row * W * 4 + col, bufGetByte(oldBuf, row * smackW * 4 + col))
+                col += 1
+            }
+            row += 1
+        }
+        win = setField(win, "smack", ns)
+        smack = ns
+    }
     let stride = W * 4
     let sz = stride * H
 
-    // free the previous frame
-    let prevBuf = getField(win, "prevBuf")
-    if prevBuf != 0 {
-        wlBufferDestroy(fd, prevBuf)
-        wlPoolDestroy(fd, getField(win, "prevPool"))
-        sockClose(getField(win, "prevMfd"))
+    // Free the frame from two presents ago (ring deferral): destroying the
+    // immediately previous buffer while it is still the surface's attached
+    // buffer is rejected by Hyprland (weston tolerates it). By the time a
+    // buffer is two frames old it has been replaced and its release event
+    // processed by the pump-before-attach drain above.
+    let prevBuf = bufGetQwordAt(ring, 0)
+    let prev2Buf = bufGetQwordAt(ring, 24)
+    if prev2Buf != 0 {
+        wlBufferDestroy(fd, prev2Buf)
+        wlPoolDestroy(fd, bufGetQwordAt(ring, 32))
+        sockClose(bufGetQwordAt(ring, 40))
+        bufSetQwordAt(ring, 24, 0)
     }
-    let nextId = getField(win, "nextId")
+    let nextId = bufGetQwordAt(ring, 48)
     if nextId == 0 { nextId = 1000 }
     let pool = nextId
     let buf = nextId + 1
-    win = setField(win, "nextId", nextId + 2)
+    bufSetQwordAt(ring, 48, nextId + 2)
 
     let m = memfdCreate(sz)
     if m < 0 { print("choc_linux: memfdCreate failed"); exit("1") }
@@ -269,21 +349,113 @@ func chocPresent(win) {
     wlDamage(fd, getField(win, "surf"), 0, 0, W, H)
     wlCommit(fd, getField(win, "surf"))
 
-    win = setField(win, "prevBuf", buf)
-    win = setField(win, "prevPool", pool)
-    win = setField(win, "prevMfd", m)
+    bufSetQwordAt(ring, 24, prevBuf)
+    bufSetQwordAt(ring, 32, bufGetQwordAt(ring, 8))
+    bufSetQwordAt(ring, 40, bufGetQwordAt(ring, 16))
+    bufSetQwordAt(ring, 0, buf)
+    bufSetQwordAt(ring, 8, pool)
+    bufSetQwordAt(ring, 16, m)
+    bufSetQwordAt(ring, 56, bufGetQwordAt(ring, 56) + 1)
     emit win
 }
 
 func _chocPresentFrame(win) { win = chocPresent(win)  emit win }
 
-// Key events (kb op==3): args at off+16 = keycode, +20 = key state,
-// +24 = modifiers (1=shift, 2=ctrl, 4=alt, 8=super).
+// ASCII fallback for wl_keyboard key events (evdev codes -> char, "" if
+// unmapped). Shift from the key event's mods bit0 or tracked depressed
+// state; caps from the modifiers event's locked mask (bit1). Backspace
+// yields the \b sentinel (charCode 8) which Socam text appenders interpret
+// as delete-last-char. Return/Enter yields "" (single-line fields).
+func _chocShifted(ch) {
+    if ch == "1" { emit "!" }
+    if ch == "2" { emit "@" }
+    if ch == "3" { emit "#" }
+    if ch == "4" { emit "$" }
+    if ch == "5" { emit "%" }
+    if ch == "6" { emit "^" }
+    if ch == "7" { emit "&" }
+    if ch == "8" { emit "*" }
+    if ch == "9" { emit "(" }
+    if ch == "0" { emit ")" }
+    if ch == "-" { emit "_" }
+    if ch == "=" { emit "+" }
+    if ch == "[" { emit "{" }
+    if ch == "]" { emit "}" }
+    if ch == ";" { emit ":" }
+    if ch == "'" { emit "\"" }
+    if ch == "`" { emit "~" }
+    if ch == "\\" { emit "|" }
+    if ch == "," { emit "<" }
+    if ch == "." { emit ">" }
+    if ch == "/" { emit "?" }
+    emit ch
+}
+func _chocKeyChar(code, shift, caps) {
+    let rows = "qwertyuiop"
+    if code >= 16 && code <= 25 {
+        let ch = substring(rows, code - 16, code - 15)
+        if shift + caps == 1 { emit toUpper(ch) }
+        emit ch
+    }
+    let rowA = "asdfghjkl"
+    if code >= 30 && code <= 38 {
+        let ch = substring(rowA, code - 30, code - 29)
+        if shift + caps == 1 { emit toUpper(ch) }
+        emit ch
+    }
+    let rowZ = "zxcvbnm"
+    if code >= 44 && code <= 50 {
+        let ch = substring(rowZ, code - 44, code - 43)
+        if shift + caps == 1 { emit toUpper(ch) }
+        emit ch
+    }
+    let digs = "1234567890"
+    if code >= 2 && code <= 11 {
+        let ch = substring(digs, code - 2, code - 1)
+        if shift == 1 { emit _chocShifted(ch) }
+        emit ch
+    }
+    if code == 12 { if shift == 1 { emit "_" } emit "-" }
+    if code == 13 { if shift == 1 { emit "+" } emit "=" }
+    if code == 26 { if shift == 1 { emit "{" } emit "[" }
+    if code == 27 { if shift == 1 { emit "}" } emit "]" }
+    if code == 39 { if shift == 1 { emit ":" } emit ";" }
+    if code == 40 { if shift == 1 { emit "\"" } emit "'" }
+    if code == 41 { if shift == 1 { emit "~" } emit "`" }
+    if code == 43 { if shift == 1 { emit "|" } emit "\\" }
+    if code == 51 { if shift == 1 { emit "<" } emit "," }
+    if code == 52 { if shift == 1 { emit ">" } emit "." }
+    if code == 53 { if shift == 1 { emit "?" } emit "/" }
+    if code == 57 { emit " " }
+    if code == 15 { emit fromCharCode(9) }
+    if code == 14 { emit fromCharCode(8) }
+    if code == 71 { emit "7" }
+    if code == 72 { emit "8" }
+    if code == 73 { emit "9" }
+    if code == 75 { emit "4" }
+    if code == 76 { emit "5" }
+    if code == 77 { emit "6" }
+    if code == 79 { emit "1" }
+    if code == 80 { emit "2" }
+    if code == 81 { emit "3" }
+    if code == 82 { emit "0" }
+    if code == 83 { emit "." }
+    emit ""
+}
+
+// Key events (kb op==3): wl_keyboard.key args are serial@+8, time@+12,
+// key@+16, state@+20 — there is NO modifiers argument in the event (mods
+// come from the tracked wl_keyboard.modifiers depressed/locked masks).
+// Pointer: motion is op 2 (time@+8, x@+12, y@+16), button is op 3
+// (serial@+8, time@+12, button@+16, state@+20). Touch down/motion:
+// time@+8, id@+12, x@+16, y@+20; up: time@+8, id@+12. (Verified against
+// live Hyprland wire traffic; earlier layouts without the serial/time
+// prefix decoded time counters as key/button codes.)
 func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
     let fd = getField(win, "fd")
     let wm = getField(win, "wm")
     if obj == wm && op == 0 { wlPong(fd, wm, wlU32(eb, off + 8)) }
-    else if obj == getField(win, "xdg") && op == 0 { wlAckConfigure(fd, getField(win, "xdg"), wlU32(eb, off + 8)); win = setField(win, "dirty", 1) }
+    else if obj == getField(win, "xdg") && op == 0 { wlAckConfigure(fd, getField(win, "xdg"), wlU32(eb, off + 8)); win = setField(win, "dirty", 1); win = setField(win, "acked", 1) }
     else if obj == getField(win, "top") && op == 0 {
         let cw = wlU32(eb, off + 8)
         let chh = wlU32(eb, off + 12)
@@ -304,29 +476,97 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         win = setField(win, "lastText", txt)
         if cb != 0 { callPtr(cb, txt) }
     }
+    else if obj == getField(win, "kb") && op == 4 {
+        // wl_keyboard.modifiers: serial@+8 depressed@+12 latched@+16 locked@+20 group@+24
+        win = setField(win, "mods", wlU32(eb, off + 12))
+        win = setField(win, "modsLocked", wlU32(eb, off + 20))
+    }
     else if obj == getField(win, "kb") && op == 3 {
+        // wl_keyboard.key: serial@+8, time@+12, key@+16, state@+20 (1=pressed).
         let st = wlU32(eb, off + 20)
-        win = setField(win, "lastKey", wlU32(eb, off + 16))
-        win = setField(win, "lastKeyState", st)
-        win = setField(win, "lastKeyMods", wlU32(eb, off + 24))
+        let kc = wlU32(eb, off + 16)
+        let tracked = toInt(getField(win, "mods"))
+        // Press priority: a release arriving in the same pump batch as its
+        // press (fast tap) must not overwrite the pending press — the
+        // single-slot lastKey/lastButton fields are consumed once per loop
+        // iteration by kappNextEvent.
+        let keepPress = 0
+        if st != 1 && toInt(getField(win, "lastKeyState")) == 1 && toInt(getField(win, "lastKey")) == kc { keepPress = 1 }
+        if keepPress == 0 {
+            win = setField(win, "lastKey", kc)
+            win = setField(win, "lastKeyState", st)
+            win = setField(win, "lastKeyMods", tracked)
+        }
         let cb = getField(win, "onKey")
         if st == 1 && cb != 0 {
-            callPtr(cb, wlU32(eb, off + 16), wlU32(eb, off + 24))
+            callPtr(cb, kc, tracked)
+        }
+        // ASCII fallback into lastText (consumed like IME commit text).
+        if st == 1 {
+            let shift = 0
+            if tracked - tracked / 2 * 2 == 1 { shift = 1 }
+            let locked = toInt(getField(win, "modsLocked"))
+            let caps = 0
+            if locked / 2 - locked / 4 * 2 == 1 { caps = 1 }
+            let ch = _chocKeyChar(kc, shift, caps)
+            if ch != "" {
+                win = setField(win, "lastText", getField(win, "lastText") + ch)
+            }
         }
     }
-    else if obj == getField(win, "ptr") && op == 1 {
+    else if obj == getField(win, "ptr") && op == 0 {
+        // wl_pointer.enter: serial@+8, surface@+12, x@+16, y@+20.
         let fx = wlU32(eb, off + 16)
-        let fy = wlU32(eb, off + 24)
+        let fy = wlU32(eb, off + 20)
+        win = setField(win, "pointerX", fx / 256)
+        win = setField(win, "pointerY", fy / 256)
+        win = setField(win, "pointerDirty", 1)
+    }
+    else if obj == getField(win, "ptr") && op == 2 {
+        // wl_pointer.motion: time@+8, x@+12, y@+16 (wl_fixed 24.8).
+        let fx = wlU32(eb, off + 12)
+        let fy = wlU32(eb, off + 16)
         win = setField(win, "pointerX", fx / 256)
         win = setField(win, "pointerY", fy / 256)
         win = setField(win, "pointerDirty", 1)
         let cb = getField(win, "onPointer")
         if cb != 0 { callPtr(cb, fx / 256, fy / 256) }
     }
-    else if obj == getField(win, "ptr") && op == 2 {
-        win = setField(win, "lastButton", wlU32(eb, off + 16))
-        win = setField(win, "lastButtonState", wlU32(eb, off + 20))
+    else if obj == getField(win, "ptr") && op == 3 {
+        // wl_pointer.button: serial@+8, time@+12, button@+16, state@+20.
+        // Press priority (see wl_keyboard.key above): a release in the same
+        // pump batch as its press must not clobber the pending press state.
+        let bcode = wlU32(eb, off + 16)
+        let bst = wlU32(eb, off + 20)
+        let keepPress = 0
+        if bst != 1 && toInt(getField(win, "lastButtonState")) == 1 && toInt(getField(win, "lastButton")) == bcode { keepPress = 1 }
+        if keepPress == 0 {
+            win = setField(win, "lastButton", bcode)
+            win = setField(win, "lastButtonState", bst)
+        }
         win = setField(win, "pointerDirty", 1)
+    }
+    else if obj == getField(win, "touch") && op == 0 {
+        // wl_touch.down: time@+8, id@+12, x@+16, y@+20.
+        win = setField(win, "lastTouchType", "down")
+        win = setField(win, "lastTouchId", wlU32(eb, off + 12))
+        win = setField(win, "lastTouchX", wlU32(eb, off + 16) / 256)
+        win = setField(win, "lastTouchY", wlU32(eb, off + 20) / 256)
+    }
+    else if obj == getField(win, "touch") && op == 1 {
+        // wl_touch.up: time@+8, id@+12.
+        win = setField(win, "lastTouchType", "up")
+        win = setField(win, "lastTouchId", wlU32(eb, off + 12))
+    }
+    else if obj == getField(win, "touch") && op == 2 {
+        // wl_touch.motion: time@+8, id@+12, x@+16, y@+20.
+        win = setField(win, "lastTouchType", "move")
+        win = setField(win, "lastTouchId", wlU32(eb, off + 12))
+        win = setField(win, "lastTouchX", wlU32(eb, off + 16) / 256)
+        win = setField(win, "lastTouchY", wlU32(eb, off + 20) / 256)
+    }
+    else if obj == getField(win, "touch") && op == 4 {
+        win = setField(win, "lastTouchType", "cancel")
     }
     else if obj == 1 && op == 0 { print("wl error code=" + wlU32(eb, off + 12)) }
     emit win
@@ -334,18 +574,19 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
 
 func chocOnKey(win, fnPtr) {
     if win == "" { emit 0 }
-    win = setField(win, "onKey", toInt(fnPtr))
+    // Store the raw funcptr: toInt() on a function pointer yields 0.
+    win = setField(win, "onKey", fnPtr)
     emit win
 }
 func chocOnPointer(win, fnPtr) {
     if win == "" { emit 0 }
-    win = setField(win, "onPointer", toInt(fnPtr))
+    win = setField(win, "onPointer", fnPtr)
     emit win
 }
 func chocOnText(win, fnPtr) {
     if win == "" { emit 0 }
-    win = setField(win, "onText", toInt(fnPtr))
-    emit 1
+    win = setField(win, "onText", fnPtr)
+    emit win
 }
 func chocTextInputEnable(win) {
     let ti = getField(win, "ti")
@@ -414,6 +655,9 @@ func chocPumpEvents(win) {
             }
         }
     }
+    // The fd is nonblocking (set in chocWindow): throttle empty polls so
+    // callers looping on chocPumpEvents do not busy-spin.
+    if en <= 0 { sleepUs(0, 4000) }
     if getField(win, "dirty") == 1 { win = setField(win, "dirty", 0); win = _chocPresentFrame(win) }
     emit win
 }

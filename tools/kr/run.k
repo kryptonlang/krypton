@@ -6,6 +6,7 @@
 //
 //   kr                      → interactive REPL (accumulating)
 //   kr script.ks [args...]  → run script; args forwarded; exit code mirrored
+//   kr --help               → show help
 //
 // SWIFT-LIKE TOP-LEVEL CODE: if a script has no `just run { }` block, kr
 // auto-wraps its whole body in one — write statements at the top of the
@@ -22,6 +23,10 @@ just run {
     }
 
     let script = arg("0")
+
+    if script == "--help" { _krHelp() exit(0) }
+    if script == "-h" { _krHelp() exit(0) }
+    if script == "/?" { _krHelp() exit(0) }
 
     // Try to read the file so we can decide whether to wrap. If we can't
     // (missing file, permission, etc.), fall through to a direct pass —
@@ -226,6 +231,25 @@ func _isWordBoundaryBefore(s, i) {
     if i == 0 { emit "1" }
     if _isWordChar(s[i - 1]) == "0" { emit "1" }
     emit "0"
+}
+
+// ─── help ─────────────────────────────────────────────────────────────
+
+func _krHelp() {
+    print("kr — KryptScript runner")
+    print("")
+    print("Usage:")
+    print("  kr                      Interactive REPL (accumulating)")
+    print("  kr script.ks [args...]  Run a KryptScript file; args forwarded to arg(0), arg(1), ...")
+    print("  kr --help               Show this help")
+    print("")
+    print("Scripts compile with kcc to a native binary and run it, mirroring")
+    print("the exit code. Bare top-level code is auto-wrapped in `just run { }`;")
+    print("files with an explicit `just run` block or a `module` declaration run as-is.")
+    print("Double-clicking a .ks file in Explorer also runs it (installer association).")
+    print("Import \"k:script\" for bash-grade helpers (args, env, process, files, JSON).")
+    print("")
+    print("Example:  kr hello.ks world")
 }
 
 // ─── REPL ─────────────────────────────────────────────────────────────

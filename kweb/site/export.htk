@@ -205,6 +205,13 @@ func siteCSS() {
         ".run-out{background:#0f0f17;color:#cdd6f4;padding:16px;border-radius:10px;border:1px solid #2a2a3a;font-family:'Cascadia Code','Fira Code',Consolas,monospace;font-size:0.88rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;min-height:48px;margin:0 0 18px;border-left:3px solid var(--primary)}" +
         ".run-out.ok{border-left-color:#a6e3a1}" +
         ".run-out.err{border-left-color:#f38ba8;color:#f5c2c7}" +
+        ".play-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px;padding:5px;background:var(--card-bg);border:1px solid var(--card-border);border-radius:8px}" +
+        ".play-tab{border:0;background:transparent;color:var(--text-light);padding:10px 18px;border-radius:6px;font-weight:700;cursor:pointer}" +
+        ".play-tab.active{background:var(--primary);color:#fff}" +
+        ".play-panel{display:none}.play-panel.active{display:block}" +
+        ".play-group{padding:24px 0;border-bottom:1px solid var(--card-border)}.play-group:last-child{border-bottom:0}" +
+        ".play-group h2{font-size:1.45rem;margin-bottom:8px}.play-meta{color:var(--text-light);margin-bottom:12px}" +
+        ".play-command{margin-top:10px}.play-command code{display:inline-block}" +
         ".nav-toggle{display:none;background:transparent;border:1px solid rgba(255,255,255,0.18);border-radius:8px;width:42px;height:42px;color:#fff;font-size:1.25rem;cursor:pointer;padding:0;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;transition:border-color 0.2s,background 0.2s}" +
         ".nav-toggle:hover{border-color:rgba(255,255,255,0.45);background:rgba(255,255,255,0.04)}" +
         kcssOnTablet(
@@ -253,7 +260,9 @@ func siteCSS() {
             ".privacy-content{padding:30px 14px 48px}" +
             ".privacy-facts{grid-template-columns:1fr}" +
             ".privacy-fact{border-right:0;border-bottom:1px solid var(--card-border);padding:14px 0}" +
-            ".privacy-fact:last-child{border-bottom:0}"
+            ".privacy-fact:last-child{border-bottom:0}" +
+            ".play-tabs{display:grid;grid-template-columns:1fr}.play-tab{width:100%}" +
+            ".play-group{padding:18px 0}"
         ) +
         kcssReducedMotion(
             "*,*::before,*::after{animation-duration:0.001s!important;animation-iteration-count:1!important;transition-duration:0.001s!important}" +
@@ -424,7 +433,7 @@ func sitePage(title, content) {
         htVoid("meta", htAttr("name", "theme-color") + htAttr("content", "#5d16da")) +
         htVoid("meta", htAttr("name", "apple-mobile-web-app-capable") + htAttr("content", "yes")) +
         htVoid("meta", htAttr("name", "apple-mobile-web-app-status-bar-style") + htAttr("content", "black-translucent")) +
-        htVoid("meta", htAttr("name", "generator") + htAttr("content", "Krypton 2.4.5")) +
+        htVoid("meta", htAttr("name", "generator") + htAttr("content", "Krypton kweb")) +
         htVoid("meta", htAttr("name", "author") + htAttr("content", "KryptonBytes")) +
         // Open Graph (Facebook, LinkedIn, Slack, Discord previews).
         htVoid("meta", htAttr("property", "og:title")       + htAttr("content", fullTitle)) +
@@ -481,8 +490,8 @@ func pageHome() {
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Self-Hosting") + htP("The compiler is written in Krypton itself and compiles itself. No bootstrap gap.") + "</div>" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("No C in the Loop") + htP("Native backends emit ELF, PE, and Mach-O directly. No LLVM, no GCC, no linker.") + "</div>" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Cross-Platform") + htP("Linux x86_64, Windows x86_64, and macOS arm64 " + DASH() + " all with native backends.") + "</div>" +
-        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Small Surface") + htP("The entire language spec fits on one EBNF page. Compiler under 5,000 lines.") + "</div>" +
-        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("150+ Builtins") + htP("Strings, lists, maps, I/O, math, structs, JSON, HTTP " + DASH() + " batteries included.") + "</div>" +
+        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Readable Core") + htP("A compact grammar and direct native backends keep the language and compiler approachable.") + "</div>" +
+        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Builtins + Stdlib") + htP("Strings, lists, maps, I/O, math, structs, JSON, HTTP, native buffers, and platform APIs are included.") + "</div>" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Familiar Syntax") + htP("Functions, loops, conditionals, match, try/catch, lambdas. If you know any language, you know Krypton.") + "</div>" +
         "</div></div></section>"
 
@@ -491,10 +500,10 @@ func pageHome() {
         "<div class=" + DQ() + "grid" + DQ() + ">" +
         statCard("84", "Example Programs") +
         statCard("35", "Textbook Algorithms") +
-        statCard("25", "Tutorial Lessons") +
-        statCard("36", "Stdlib Modules") +
-        statCard("150", "Built-in Functions") +
-        statCard("3", "Native Backends") +
+        statCard("34", "Tutorial Lessons") +
+        statCard("131", "Stdlib Source Modules") +
+        statCard("2", "Source Extensions") +
+        statCard("4", "Target Backends") +
         "</div></div></section>"
 
     emit sitePage("Home", hero + intro + diff + explore)
@@ -514,8 +523,8 @@ func pageAbout() {
         "<div class=" + DQ() + "grid" + DQ() + ">" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("No C in the Loop") + htP("Each platform has its own native backend written in Krypton that generates machine code directly.") + "</div>" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Self-Hosting First") + htP("The compiler compiles itself. Language changes that break self-compilation cannot be released.") + "</div>" +
-        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("One Value Type") + htP("All values are strings at runtime, with numeric operations handled through smart-int dispatch.") + "</div>" +
-        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Small Surface") + htP("The entire language specification fits on a single EBNF page, with the compiler under 5,000 lines.") + "</div>" +
+        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Native Values") + htP("The runtime supports tagged integers and strings alongside floats, buffers, pointers, function pointers, structs, collections, and native framework handles.") + "</div>" +
+        "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Readable Surface") + htP("The grammar stays compact while platform modules expose native capabilities without a C source layer.") + "</div>" +
         "</div>" +
         htH2("Current Status") +
         htP("Krypton reached macOS version 2.4.9 in November 2026. Native Windows, macOS, and Linux backends, a self-hosting compiler, Objective-K UI work, and kweb powering this site.") +
@@ -537,7 +546,8 @@ func pageFeatures() {
         "<div class=" + DQ() + "table-wrap" + DQ() + "><table><tr>" + htTh("Platform") + htTh("Backend") + htTh("Output") + "</tr>" +
         "<tr>" + htTd("Linux x86_64") + htTd("elf.k") + htTd("Static ELF, direct syscalls, no libc") + "</tr>" +
         "<tr>" + htTd("Windows x86_64") + htTd("x64.k") + htTd("PE/COFF, kernel32 via krypton_rt.dll") + "</tr>" +
-        "<tr>" + htTd("macOS arm64") + htTd("macho.k") + htTd("Mach-O with ad-hoc code signing") + "</tr>" +
+        "<tr>" + htTd("Linux aarch64") + htTd("linux_aarch64/elf.k") + htTd("Static ELF, native AArch64 backend") + "</tr>" +
+        "<tr>" + htTd("macOS arm64") + htTd("macho_arm64_self.k") + htTd("Mach-O with native Apple ABI and code signing") + "</tr>" +
         "</table></div>" +
         htH2("Language Features") +
         "<div class=" + DQ() + "grid" + DQ() + ">" +
@@ -548,8 +558,20 @@ func pageFeatures() {
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Try/Catch") + htPre(htCode("try {" + NL() + "    throw " + DQ() + "oops" + DQ() + NL() + "} catch e { print(e) }")) + "</div>" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("String Interpolation") + htPre(htCode("print(`Hello, {name}!`)")) + "</div>" +
         "</div>" +
+        htH2("Core Syntax") +
+        htP("Use " + htCode("let") + " for bindings, " + htCode("func") + " for functions, " + htCode("emit") + " for returned values, and " + htCode("do") + " for no-result function and callback signatures. Control flow includes " + htCode("if/else") + ", " + htCode("while") + ", " + htCode("for") + ", " + htCode("match") + ", and " + htCode("try/catch") + ". KryptScript adds the executable " + htCode("just run { ... }") + " entry block without changing the language.") +
+        htH2("Common Builtins") +
+        "<div class=" + DQ() + "table-wrap" + DQ() + "><table><tr>" + htTh("Builtin") + htTh("Purpose") + "</tr>" +
+        "<tr>" + htTd(htCode("print(value)")) + htTd("Write a value followed by a newline. " + htCode("kp(value)") + " remains a compatibility alias.") + "</tr>" +
+        "<tr>" + htTd(htCode("scan(prompt)")) + htTd("Read a full line of input after an optional prompt.") + "</tr>" +
+        "<tr>" + htTd(htCode("get()") + " / " + htCode("getEcho()")) + htTd("Read one key without Enter, with echo disabled or enabled.") + "</tr>" +
+        "<tr>" + htTd(htCode("readFile(path)") + " / " + htCode("writeFile(path, data)")) + htTd("Read and write complete files.") + "</tr>" +
+        "<tr>" + htTd(htCode("argCount()") + " / " + htCode("arg(index)")) + htTd("Read command-line arguments.") + "</tr>" +
+        "<tr>" + htTd(htCode("len(value)") + " / " + htCode("toInt(value)") + " / " + htCode("toString(value)")) + htTd("Inspect and convert common values.") + "</tr>" +
+        "</table></div>" +
+        htP("The complete builtin contract is maintained in " + htA("https://github.com/t3m3d/krypton/blob/main/docs/spec/functions.md", "docs/spec/functions.md") + ". Platform modules add Objective-K, Socam, SmackUI, networking, filesystem, and native ABI support where available.") +
         htH2("Standard Library") +
-        htP("~150 built-in functions plus 36 stdlib modules covering I/O, strings, numbers, lists, maps, structs, JSON, CSV, math, sorting, and more.") +
+        htP("Builtins and Krypton modules cover I/O, strings, native integers, floats, lists, maps, structs, buffers, pointers, JSON, CSV, math, sorting, networking, UI, and platform integration. Availability is target-specific where an operating-system API is required.") +
         htH2("Native Performance") +
         "<div class=" + DQ() + "grid" + DQ() + ">" +
         "<div class=" + DQ() + "card" + DQ() + ">" + htH3("Direct Syscalls") + htP("Linux: hello.k compiles to a 2.6 KB static ELF.") + "</div>" +
@@ -712,7 +734,7 @@ func pageKryptScript() {
 
         htH2("Tooling support") +
         htUl(
-            htLi(htStrong("kcc") + " " + DASH() + " accepts " + htCode(".ks") + " as a source file in every mode (" + htCode("-r") + ", " + htCode("-o") + ", " + htCode("--ir") + ", " + htCode("--c") + ", " + htCode("-e") + "). Output basenames strip " + htCode(".ks") + " before " + htCode(".k") + ".") +
+            htLi(htStrong("kcc") + " " + DASH() + " accepts " + htCode(".ks") + " anywhere it accepts Krypton source, including " + htCode("-r") + ", " + htCode("-o") + ", " + htCode("--ir") + ", and " + htCode("-e") + ". The removed " + htCode("--c") + ", " + htCode("--gcc") + ", and " + htCode("--llvm") + " paths are not part of KryptScript.") +
             htLi(htStrong("Windows installer") + " " + DASH() + " registers both " + htCode(".k") + " and " + htCode(".ks") + " under the same " + htCode("Krypton.Source") + " ProgID, so the icon and double-click action match.") +
             htLi(htStrong("VS Code &amp; Antigravity extension") + " " + DASH() + " syntax highlighting, " + htCode("kls") + "-powered diagnostics, " + htCode("KryptScript") + " alias in the language picker.") +
             htLi(htStrong("GitHub") + " " + DASH() + htCode(".gitattributes") + " paints " + htCode(".ks") + " as Krypton via linguist " + DASH() + " your script directory stops looking like shell.") +
@@ -986,7 +1008,7 @@ func pageContact() {
         htH2("Documentation") +
         htUl(
             htLi(htA("https://github.com/t3m3d/krypton/blob/main/docs/spec/Spec.md", "Language Specification")) +
-            htLi(htA("https://github.com/t3m3d/krypton/tree/main/tutorial", "25 Tutorial Lessons")) +
+            htLi(htA("https://github.com/t3m3d/krypton/tree/main/tutorial", "34 Tutorial Lessons")) +
             htLi(htA("https://github.com/t3m3d/krypton/tree/main/examples", "84 Example Programs"))
         ) +
         htP(htEm("Krypton is developed by a small team. Expect a response within a few days.")) +
@@ -1121,25 +1143,109 @@ func pagePlayground() {
         "    }" + NL() +
         "}" + NL()
 
+    let macObjk =
+        "#!/usr/bin/env kr" + NL() +
+        "import \"k:okui\"" + NL() + NL() +
+        "func greet(self, command, sender) {" + NL() +
+        "    doText(get(sender, \"status\"), \"Hello from Objective-K\")" + NL() +
+        "    emit done()" + NL() +
+        "}" + NL() + NL() +
+        "just run {" + NL() +
+        "    app(\"Objective-K Playground\")" + NL() +
+        "    let win = window(\"Objective-K Playground\", 520, 260)" + NL() +
+        "    let root = page(520, 260, 24)" + NL() +
+        "    title(win, \"Native Krypton on macOS\", top(root, 34))" + NL() +
+        "    let status = label(win, \"Ready\", row(root, 2, 26, 12))" + NL() +
+        "    let go = button(win, \"Greet\", right(row(root, 3, 32, 12), 100))" + NL() +
+        "    doSet(go, \"status\", status)" + NL() +
+        "    doClick(go, \"playground.greet\", funcptr(greet))" + NL() +
+        "    doShow(win)" + NL() +
+        "    doRun()" + NL() +
+        "}" + NL()
+
+    let macSocam =
+        "import \"k:socam/app\"" + NL() +
+        "import \"k:socam/window\"" + NL() + NL() +
+        "just run {" + NL() +
+        "    let app = socamAppShared()" + NL() +
+        "    app = socamAppSetPolicy(app, 0)" + NL() +
+        "    app = socamAppFinishLaunching(app)" + NL() +
+        "    let win = socamWindowCreate(180, 180, 640, 420, \"Socam Playground\")" + NL() +
+        "    socamWindowTransparentTitlebar(win)" + NL() +
+        "    socamWindowShow(win, getField(app, \"ptr\"))" + NL() +
+        "    socamAppRun(app)" + NL() +
+        "}" + NL()
+
+    let macSmack =
+        "import \"k:smack/geometry\"" + NL() +
+        "import \"k:smack/view\"" + NL() +
+        "import \"k:smack/compositor\"" + NL() + NL() +
+        "just run {" + NL() +
+        "    let root = smackView(0, 0, 320, 200, colorRGB(30, 24, 52))" + NL() +
+        "    root = smackAddSubview(root, smackView(30, 30, 260, 140, colorRGB(119, 34, 255)))" + NL() +
+        "    let surface = smackSurface(320, 200)" + NL() +
+        "    smackViewDisplayRect(root, surface, 0, 0)" + NL() +
+        "    print(\"SmackUI rendered \" + smackSurfaceWidth(surface) + \"x\" + smackSurfaceHeight(surface))" + NL() +
+        "}" + NL()
+
+    let linuxObjk =
+        "import \"k:objk_runtime\"" + NL() + NL() +
+        "just run {" + NL() +
+        "    let runtime = okKRuntime(4096)" + NL() +
+        "    let object = okKAllocate(runtime, 32)" + NL() +
+        "    okKWrite(runtime, object, 0, 42)" + NL() +
+        "    print(\"Objective-K value: \" + okKRead(runtime, object, 0))" + NL() +
+        "}" + NL()
+
+    let linuxSocam =
+        "import \"k:socam_linux/app\"" + NL() +
+        "import \"k:socam_linux/window\"" + NL() +
+        "import \"k:smack/compositor\"" + NL() +
+        "import \"k:smack/geometry\"" + NL() + NL() +
+        "just run {" + NL() +
+        "    let app = socamLinuxAppConnect()" + NL() +
+        "    if app == 0 { print(\"Wayland connection failed\")  exit(1) }" + NL() +
+        "    let win = socamLinuxWindowCreate(app, 480, 320, \"KryptOS Playground\")" + NL() +
+        "    let surface = smackSurface(480, 320)" + NL() +
+        "    smackSurfaceClear(surface, colorRGB(24, 18, 44))" + NL() +
+        "    smackSurfaceFillRect(surface, 60, 60, 360, 200, colorRGB(119, 34, 255))" + NL() +
+        "    if socamLinuxAppDrain(app, win) == 0 { exit(1) }" + NL() +
+        "    win = socamLinuxAppRepaint(app, win, surface)" + NL() +
+        "    while socamLinuxAppPump(app) != 0 { }" + NL() +
+        "}" + NL()
+
     let hero = "<div class=" + DQ() + "hero" + DQ() + ">" +
         "<canvas id=" + DQ() + "heroCanvas" + DQ() + "></canvas>" +
-        "<span class=" + DQ() + "tag" + DQ() + ">Live in your browser</span>" +
+        "<span class=" + DQ() + "tag" + DQ() + ">Browser + native platforms</span>" +
         htH1("Krypton Playground") +
-        htP("Write Krypton, hit Run, see output " + DASH() +
-            " no install, no signup. The full lang subset that runs in-browser today.") +
+        htP("Run Krypton in the browser, then take the same language into native macOS and KryptOS Linux apps.") +
         "</div>"
 
     let body = "<section><div class=" + DQ() + "wrap" + DQ() + ">" +
-        htP(htEm("Tip: edit the code below. Drop in your own functions, try the stdlib helpers (print, len, listNew, mapNew, htmk, kcss). Lessons covering match/struct/try, file I/O, HTTP, JSON need the real local kcc " + DASH() + " try " + htCode("kcc -r yourfile.k") + ".")) +
+        "<div class=" + DQ() + "play-tabs" + DQ() + " role=" + DQ() + "tablist" + DQ() + ">" +
+        "<button class=" + DQ() + "play-tab active" + DQ() + " onclick=" + DQ() + "showPlayground('browser',this)" + DQ() + ">Browser</button>" +
+        "<button class=" + DQ() + "play-tab" + DQ() + " onclick=" + DQ() + "showPlayground('macos',this)" + DQ() + ">macOS</button>" +
+        "<button class=" + DQ() + "play-tab" + DQ() + " onclick=" + DQ() + "showPlayground('linux',this)" + DQ() + ">KryptOS Linux</button>" +
+        "</div>" +
+        "<div id=" + DQ() + "play-browser" + DQ() + " class=" + DQ() + "play-panel active" + DQ() + ">" +
+        htP(htEm("Edit and run the browser-supported Krypton subset here. Native UI, files, networking, and full compiler features use local kcc.")) +
         "<pre><code class=" + DQ() + "k" + DQ() +
             " contenteditable=" + DQ() + "true" + DQ() +
             " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(starterCode) + "</code></pre>" +
         "<button class=" + DQ() + "run-btn" + DQ() +
             " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button>" +
-        "<pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run to execute.</pre>" +
+        "<pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run to execute.</pre></div>" +
+        "<div id=" + DQ() + "play-macos" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K") + htP("Native AppKit application code written in Krypton through the Objective-K UI layer.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macObjk) + "</code></pre>" + htP("Run: " + htCode("kcc -r objective_k_playground.ks")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam") + htP("A native macOS window through Socam's Objective-K adapter.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macSocam) + "</code></pre>" + htP("Run: " + htCode("kcc -r socam_playground.k")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("SmackUI") + htP("Build a pure Krypton view tree and render it to a software surface.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macSmack) + "</code></pre>" + htP("Run: " + htCode("kcc -r smack_playground.k")) + "</div></div>" +
+        "<div id=" + DQ() + "play-linux" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K runtime") + htP("K-owned Objective-K objects on KryptOS Linux through libobjk.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(linuxObjk) + "</code></pre>" + htP("Run: " + htCode("kcc -r objk_linux_playground.k")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam + SmackUI") + htP("Wayland windowing through Socam with a SmackUI software surface.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(linuxSocam) + "</code></pre>" + htP("Run: " + htCode("kcc -r socam_linux_playground.k")) + "</div></div>" +
         htP("Want guided lessons instead? Start at " + htA("/learn.html", "Learn Krypton") + ".") +
         "</div></section>" +
-        "<script src=" + DQ() + "/runner.js?v=5" + DQ() + "></script>"
+        "<script src=" + DQ() + "/runner.js?v=5" + DQ() + "></script>" +
+        "<script>function showPlayground(name,button){document.querySelectorAll('.play-panel').forEach(function(panel){panel.classList.remove('active')});document.querySelectorAll('.play-tab').forEach(function(tab){tab.classList.remove('active')});document.getElementById('play-'+name).classList.add('active');button.classList.add('active')}</script>"
 
     emit sitePage("Playground", hero + body)
 }

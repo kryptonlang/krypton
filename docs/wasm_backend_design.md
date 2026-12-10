@@ -213,7 +213,8 @@ For a richer set (WASI compatibility), import `wasi_snapshot_preview1`:
 (import "wasi_snapshot_preview1" "proc_exit" (func (param i32)))
 ```
 
-`kp(x)` (Krypton print) lowers to whichever import is wired up.
+`print(x)` lowers to whichever import is wired up. `kp(x)` remains a
+compatibility alias for older Krypton source.
 
 ---
 

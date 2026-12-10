@@ -168,6 +168,7 @@ func wlBind(fd, registryId, name, iface, version, newId) {
 // wl_seat.get_pointer (opcode 0) / get_keyboard (opcode 1): new_id.
 func wlGetPointer(fd, seatId, ptrId)  { emit _wlSend1(fd, seatId, 0, ptrId) }
 func wlGetKeyboard(fd, seatId, kbId)  { emit _wlSend1(fd, seatId, 1, kbId) }
+func wlGetTouch(fd, seatId, touchId) { emit _wlSend1(fd, seatId, 2, touchId) }
 // NOTE: wl_keyboard.keymap (event op 0) carries an xkb-keymap fd via SCM_RIGHTS.
 // cortex doesn't need it: Wayland `key` events deliver raw evdev codes, and
 // X11 keycodes (what cortex's keymap uses) are just evdev+8 -> see wlKeyToKc.
@@ -368,6 +369,142 @@ func fbFillRect(px, fbW, x, y, w, h, color) {
     }
 }
 
+// Alpha-blend a solid rect over the destination (0..255 alpha).
+func fbGlassBlend(px, fbW, x, y, w, h, color, alpha) {
+    let b = color - color / 256 * 256
+    let g = color / 256 - color / 65536 * 256
+    let r = color / 65536 - color / 16777216 * 256
+    let a = alpha
+    if a < 0 { a = 0 }
+    if a > 255 { a = 255 }
+    let ia = 255 - a
+    let row = 0
+    while row < h {
+        let base = ((y + row) * fbW + x) * 4
+        let col = 0
+        while col < w {
+            let o = base + col * 4
+            let db = bufGetByte(px, o)
+            let dg = bufGetByte(px, o + 1)
+            let dr = bufGetByte(px, o + 2)
+            bufSetByte(px, o, (b * a + db * ia) / 255)
+            bufSetByte(px, o + 1, (g * a + dg * ia) / 255)
+            bufSetByte(px, o + 2, (r * a + dr * ia) / 255)
+            col += 1
+        }
+        row += 1
+    }
+}
+
+// Alpha-blend a rounded rect. r is the corner radius in pixels.
+func fbBlendRoundRect(px, fbW, fbH, x, y, w, h, r, color, alpha) {
+    let b = color - color / 256 * 256
+    let g = color / 256 - color / 65536 * 256
+    let rr = color / 65536 - color / 16777216 * 256
+    let a = alpha
+    if a < 0 { a = 0 }
+    if a > 255 { a = 255 }
+    let ia = 255 - a
+    let rad = r
+    if rad > w / 2 { rad = w / 2 }
+    if rad > h / 2 { rad = h / 2 }
+    let row = 0
+    while row < h {
+        let py = y + row
+        if py >= 0 && py < fbH {
+            let col = 0
+            while col < w {
+                let pxx = x + col
+                let inside = 1
+                if rad > 0 {
+                    let dx = 0
+                    let dy = 0
+                    if col < rad && row < rad { dx = rad - col  dy = rad - row }
+                    else if col >= w - rad && row < rad { dx = col - (w - rad - 1)  dy = rad - row }
+                    else if col < rad && row >= h - rad { dx = rad - col  dy = row - (h - rad - 1) }
+                    else if col >= w - rad && row >= h - rad { dx = col - (w - rad - 1)  dy = row - (h - rad - 1) }
+                    if dx * dx + dy * dy > rad * rad { inside = 0 }
+                }
+                if inside == 1 && pxx >= 0 && pxx < fbW {
+                    let o = (py * fbW + pxx) * 4
+                    bufSetByte(px, o, (b * a + bufGetByte(px, o) * ia) / 255)
+                    bufSetByte(px, o + 1, (g * a + bufGetByte(px, o + 1) * ia) / 255)
+                    bufSetByte(px, o + 2, (rr * a + bufGetByte(px, o + 2) * ia) / 255)
+                }
+                col += 1
+            }
+        }
+        row += 1
+    }
+}
+
+func _fbLerp(c1, c2, t) {
+    let a = c1 / 65536
+    let b = c2 / 65536
+    let g1 = (c1 / 256) % 256
+    let g2 = (c2 / 256) % 256
+    let b1 = c1 % 256
+    let b2 = c2 % 256
+    let r = a + (b - a) * t / 255
+    let g = g1 + (g2 - g1) * t / 255
+    let bl = b1 + (b2 - b1) * t / 255
+    emit r * 65536 + g * 256 + bl
+}
+
+// Linear gradient. horizontal=0 top→bottom, horizontal=1 left→right.
+func fbGradientRect(px, fbW, x, y, w, h, c1, c2, horizontal) {
+    let row = 0
+    while row < h {
+        let t = 0
+        if horizontal == 1 { t = row * 255 / w } else { t = row * 255 / h }
+        let col = 0
+        while col < w {
+            let tt = t
+            if horizontal == 1 { tt = col * 255 / w }
+            let c = _fbLerp(c1, c2, tt)
+            let o = ((y + row) * fbW + x + col) * 4
+            bufSetByte(px, o, c % 256)
+            bufSetByte(px, o + 1, (c / 256) % 256)
+            bufSetByte(px, o + 2, (c / 65536) % 256)
+            col += 1
+        }
+        row += 1
+    }
+}
+
+// Soft rectangular shadow: layered translucent rings outside the rect.
+func fbShadowRect(px, fbW, fbH, x, y, w, h, color, alpha) {
+    let spread = 4
+    let b = color - color / 256 * 256
+    let g = color / 256 - color / 65536 * 256
+    let r = color / 65536 - color / 16777216 * 256
+    let i = spread
+    while i > 0 {
+        let a = alpha * (spread - i + 1) / spread / 4
+        let ia = 255 - a
+        let row = 0
+        while row < h + i * 2 {
+            let py = y - i + row
+            if py >= 0 && py < fbH {
+                let base = (py * fbW + x - i) * 4
+                let col = 0
+                while col < w + i * 2 {
+                    let pxx = x - i + col
+                    if pxx >= 0 && pxx < fbW {
+                        let o = base + col * 4
+                        bufSetByte(px, o, (b * a + bufGetByte(px, o) * ia) / 255)
+                        bufSetByte(px, o + 1, (g * a + bufGetByte(px, o + 1) * ia) / 255)
+                        bufSetByte(px, o + 2, (r * a + bufGetByte(px, o + 2) * ia) / 255)
+                    }
+                    col += 1
+                }
+            }
+            row += 1
+        }
+        i = i - 1
+    }
+}
+
 // blit a BGRA source image (4 bytes/px, same layout as cortex's icon rasters)
 // to (dx,dy), clipped to the fb. Source alpha is ignored (opaque copy) — pre-
 // composite against the destination bg first if you need transparency.
@@ -535,22 +672,27 @@ func fbTextWidth(s) { emit len(s) * 8 }
 // Bind the manager if the compositor exposes it (Hyprland does); without it,
 // fall back to a plain ASCII keymap (degraded but functional).
 //
-// zwp_text_input_v3 request opcodes:
-//   0 destroy  1 enable  2 disable  3 set_surrounding_text  4 set_text_change_cause
-//   5 set_content_type  6 set_cursor_rectangle  7 commit   (9/10 = since v2, unused)
+// zwp_text_input_v3 request opcodes (there is NO destroy request on the
+// text-input object in v3; the manager's destroy is opcode 1 there):
+//   0 enable  1 disable  2 set_surrounding_text  3 set_content_type
+//   4 set_cursor_rectangle  5 commit  (6 set_text_cursor_rectangle since v2)
+// Manager requests: 0 get_text_input_v3  1 destroy.
+// (Previously these were all off by one from a phantom destroy at 0,
+// which made Hyprland destroy the manager and then error invalid_object
+// on the text-input object; weston headless never hit it — no seat.)
 // Event opcodes:
 //   0 enter  1 leave  2 preedit_string  3 commit_string  4 delete_surrounding_text
 //   5 done   (6 action, 7 language, 8 preedit_hint — v2, unused)
 func wlGetTextInput(fd, managerId, textInputId, seatId) {
     let m = bufNew(16)
-    _wlPutU32(m, 0, managerId)  _wlPutU16(m, 4, 1)  _wlPutU16(m, 6, 16)
+    _wlPutU32(m, 0, managerId)  _wlPutU16(m, 4, 0)  _wlPutU16(m, 6, 16)
     _wlPutU32(m, 8, textInputId)  _wlPutU32(m, 12, seatId)
     sockSend(fd, m, 16)
     emit 1
 }
-func wlTextInputEnable(fd, tiId)  { emit _wlSend0(fd, tiId, 1) }
-func wlTextInputDisable(fd, tiId) { emit _wlSend0(fd, tiId, 2) }
-// set_surrounding_text (opcode 3): string text, int32 cursor, int32 anchor.
+func wlTextInputEnable(fd, tiId)  { emit _wlSend0(fd, tiId, 0) }
+func wlTextInputDisable(fd, tiId) { emit _wlSend0(fd, tiId, 1) }
+// set_surrounding_text (opcode 2): string text, int32 cursor, int32 anchor.
 // `text` is raw UTF-8 bytes; len() is the byte count. `cursor`/`anchor` are
 // byte offsets into `text`.
 func wlTextInputSetSurrounding(fd, tiId, text, cursor, anchor) {
@@ -558,7 +700,7 @@ func wlTextInputSetSurrounding(fd, tiId, text, cursor, anchor) {
     let padded = _wlPad4(slen)
     let size = 8 + 4 + padded + 8
     let m = bufNew(size)
-    _wlPutU32(m, 0, tiId)  _wlPutU16(m, 4, 3)  _wlPutU16(m, 6, size)
+    _wlPutU32(m, 0, tiId)  _wlPutU16(m, 4, 2)  _wlPutU16(m, 6, size)
     _wlPutU32(m, 8, slen)
     let i = 0
     while i < len(text) { bufSetByte(m, 12 + i, charCode(text[i]))  i += 1 }
@@ -568,19 +710,19 @@ func wlTextInputSetSurrounding(fd, tiId, text, cursor, anchor) {
     sockSend(fd, m, size)
     emit 1
 }
-// set_content_type (opcode 5): uint hint, uint purpose. 0/0 = plain normal text.
-func wlTextInputSetContentType(fd, tiId, hint, purpose) { emit _wlSend2(fd, tiId, 5, hint, purpose) }
-// set_cursor_rectangle (opcode 6): int32 x, int32 y, int32 width, int32 height —
+// set_content_type (opcode 3): uint hint, uint purpose. 0/0 = plain normal text.
+func wlTextInputSetContentType(fd, tiId, hint, purpose) { emit _wlSend2(fd, tiId, 3, hint, purpose) }
+// set_cursor_rectangle (opcode 4): int32 x, int32 y, int32 width, int32 height —
 // surface-local coordinates; compositors position the preedit box from this.
 func wlTextInputSetCursorRectangle(fd, tiId, x, y, w, h) {
     let m = bufNew(24)
-    _wlPutU32(m, 0, tiId)  _wlPutU16(m, 4, 6)  _wlPutU16(m, 6, 24)
+    _wlPutU32(m, 0, tiId)  _wlPutU16(m, 4, 4)  _wlPutU16(m, 6, 24)
     _wlPutU32(m, 8, x)  _wlPutU32(m, 12, y)  _wlPutU32(m, 16, w)  _wlPutU32(m, 20, h)
     sockSend(fd, m, 24)
     emit 1
 }
-// commit (opcode 7): apply the staged double-buffered state.
-func wlTextInputCommit(fd, tiId) { emit _wlSend0(fd, tiId, 7) }
+// commit (opcode 5): apply the staged double-buffered state.
+func wlTextInputCommit(fd, tiId) { emit _wlSend0(fd, tiId, 5) }
 // Parse the string argument of a preedit_string/commit_string event at `off`
 // (absolute offset of the message header).
 func wlTextInputEventText(b, off) { emit wlReadStr(b, off + 8) }

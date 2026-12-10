@@ -3,6 +3,11 @@
 #
 #   kr                      start the interactive REPL
 #   kr script.ks [args...]  run a script (args forwarded to it)
+#   kr -c 'code' [args...]  run a one-liner script
+#   kr - [args...]          run a script read from stdin
+#   kr --clear-cache        drop cached compiled scripts
+#   kr --version            print kcc version + cache location
+#   kr --help               show this help
 #
 # Shebang-friendly: put `#!/usr/bin/env kr` atop a .ks (or .k) file,
 # `chmod +x` it, and run it like any other script.
@@ -13,15 +18,89 @@
 # Scripts that already contain `just run` (or declare a `module`) run as-is.
 #
 # Script args are forwarded and visible via `arg(0)`, `arg(1)`, `argCount()`.
+#
+# Native note: scripts always compile to a native binary (ELF on Linux,
+# Mach-O on macOS) and exec it directly — kr does not rely on `kcc -r`
+# forwarding args (the Linux drivers drop them). Compiled scripts are
+# cached by content hash under
+# ${XDG_CACHE_HOME:-~/.cache}/krypton/kr/ (KR_NO_CACHE=1 disables;
+# `kr --clear-cache` clears). The REPL still uses `kcc -r` per line.
 
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# kcc.sh was removed in 0c0dc57b; the `kcc` driver owns `-r` now. Prefer a
-# kcc next to this script (installed/tarball layout), else fall back to kcc
-# on PATH (dev checkout, where kcc is installed via Homebrew).
+# Resolve a symlinked kr (image installs /usr/bin/kr -> /usr/local/krypton/kr):
+# BASH_SOURCE may be the symlink path; cd -P on its dirname does not resolve
+# the file link, so also chase the file itself when possible. Portable:
+# readlink -f where available (GNU, macOS 15+), else chase links manually.
+kr_real=""
+if command -v readlink >/dev/null 2>&1; then
+    kr_real=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null)
+    if [ -z "$kr_real" ]; then
+        _kr_p="${BASH_SOURCE[0]}"; _kr_n=0
+        while [ -L "$_kr_p" ] && [ "$_kr_n" -lt 20 ]; do
+            _kr_t=$(readlink "$_kr_p" 2>/dev/null) || break
+            case "$_kr_t" in
+                /*) _kr_p="$_kr_t" ;;
+                *)  _kr_p="$(dirname "$_kr_p")/$_kr_t" ;;
+            esac
+            _kr_n=$((_kr_n + 1))
+        done
+        [ -f "$_kr_p" ] && kr_real="$_kr_p"
+    fi
+fi
+if [ -n "$kr_real" ]; then
+    SCRIPT_DIR="$(dirname "$kr_real")"
+fi
+
+# ── help ──────────────────────────────────────────────────────────────
+# Handled before compiler resolution so `kr --help` works even on a
+# machine with no kcc installed yet.
+_krHelp() {
+    cat <<EOF
+kr — KryptScript runner
+
+Usage:
+  kr                      Interactive REPL (accumulating)
+  kr script.ks [args...]  Run a KryptScript file; args forwarded to arg(0), arg(1), ...
+  kr -c 'code' [args...]  Run a one-liner script
+  kr - [args...]          Run a script read from stdin
+  kr --help               Show this help
+  kr --version            Show the kcc version + compile-cache location
+  kr --clear-cache        Drop cached compiled scripts
+
+Scripts compile to a native binary (Mach-O on macOS, ELF on Linux) and
+exec directly. Results are cached by content hash in:
+  ${KR_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/krypton/kr}
+(KR_NO_CACHE=1 disables the cache.)
+
+Bare top-level code in a .ks file is auto-wrapped in \`just run { }\`;
+files with an explicit \`just run\` block or a \`module\` declaration run as-is.
+Shebang: put \`#!/usr/bin/env kr\` on line 1, chmod +x, run it directly.
+Import "k:script" for bash-grade helpers (args, env, process, files, JSON).
+
+Examples:
+  kr hello.ks world
+  kr -c 'print("hi " + arg(0))' world
+  printf 'print("from stdin")\n' | kr -
+EOF
+}
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    _krHelp
+    exit 0
+fi
+
+# Prefer a kcc next to this script (installed/tarball layout), then the
+# platform driver in bootstrap/, else kcc on PATH (dev checkout/Homebrew).
 KCC="$SCRIPT_DIR/kcc"
 if [ ! -x "$KCC" ] && [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then
     KCC="$SCRIPT_DIR/bootstrap/kcc_driver_macos_aarch64"
+fi
+if [ ! -x "$KCC" ] && [ "$(uname -s)" = "Linux" ]; then
+    case "$(uname -m)" in
+        x86_64|amd64)   KCC="$SCRIPT_DIR/bootstrap/kcc_driver_linux_x86_64" ;;
+        aarch64|arm64)  KCC="$SCRIPT_DIR/bootstrap/kcc_driver_linux_aarch64" ;;
+    esac
 fi
 if [ ! -x "$KCC" ]; then KCC="$(command -v kcc)"; fi
 if [ -z "$KCC" ]; then
@@ -50,7 +129,11 @@ _repl() {
     err="${TMPDIR:-/tmp}/kr_repl_err_$$"
     while true; do
         printf 'ks> '
-        IFS= read -r line || { echo; break; }   # EOF / Ctrl-D
+        line=""
+        IFS= read -r line
+        _rc=$?
+        if [ "$_rc" -gt 128 ]; then echo; continue; fi   # Ctrl-C: fresh prompt, keep state
+        if [ "$_rc" -ne 0 ] && [ -z "$line" ]; then echo; break; fi   # EOF / Ctrl-D
         case "$line" in
             '') continue ;;
             ':q'|':quit'|':exit') break ;;
@@ -58,7 +141,8 @@ _repl() {
                 echo "  Krypton expressions/statements run immediately."
                 echo "  import/func/struct/let are remembered for later lines."
                 echo "  :list  show remembered defs   :reset  clear them"
-                echo "  :q     quit                   (Ctrl-D also quits)"
+                echo "  :q     quit                   (Ctrl-D also quits, Ctrl-C keeps state)"
+                echo "  One-liners: kr -c 'print(1)'  —  kr -  (script from stdin)"
                 continue ;;
             ':reset') imports=""; defs=""; echo "(state cleared)"; continue ;;
             ':list')
@@ -91,7 +175,7 @@ _repl() {
                 func\ *|struct\ *|let\ *) defs="${defs:+$defs$'\n'}$line" ;;
             esac
         else
-            sed 's/^/  /' "$err" >&2
+            LC_ALL=C sed 's/^/  /' "$err" >&2
         fi
         rm -f "$tmp"
     done
@@ -105,8 +189,51 @@ if [ "$#" -eq 0 ]; then
     exit $?
 fi
 
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+    if [ ! -f "$1" ]; then
+        echo "kr (KryptScript) — kcc $("$KCC" --version 2>/dev/null | awk '{print $NF}')"
+        echo "cache: ${KR_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/krypton/kr}"
+        exit 0
+    fi
+fi
+
 # ── Script run ────────────────────────────────────────────────────────
-SCRIPT="$1"
+KR_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/krypton/kr"
+
+if [ "${1:-}" = "--clear-cache" ]; then
+    rm -rf "$KR_CACHE_DIR"
+    echo "kr cache cleared ($KR_CACHE_DIR)"
+    exit 0
+fi
+
+CFILE=""
+_krRmTemps() {
+    [ -n "${TMP:-}" ] && rm -f "$TMP"
+    [ -n "${CFILE:-}" ] && rm -f "$CFILE"
+}
+
+if [ "${1:-}" = "-c" ]; then
+    # kr -c 'code' [args...] — one-liner script (auto-wrapped like files).
+    shift
+    CODE="${1:-}"
+    [ $# -ge 1 ] && shift
+    CFILE=$(mktemp "${TMPDIR:-/tmp}/kr_c_XXXXXX") || exit 1
+    mv "$CFILE" "$CFILE.ks" || exit 1  # BSD mktemp ignores a suffix after XXXXXX; rename explicitly
+    CFILE="$CFILE.ks"
+    printf '%s' "$CODE" > "$CFILE"
+    SCRIPT="$CFILE"
+elif [ "${1:-}" = "-" ]; then
+    # kr - [args...] — script read from stdin (consumes stdin as program).
+    shift
+    CFILE=$(mktemp "${TMPDIR:-/tmp}/kr_stdin_XXXXXX") || exit 1
+    mv "$CFILE" "$CFILE.ks" || exit 1  # BSD mktemp ignores a suffix after XXXXXX; rename explicitly
+    CFILE="$CFILE.ks"
+    cat > "$CFILE"
+    SCRIPT="$CFILE"
+else
+    SCRIPT="$1"
+    shift  # remaining args ($@) are the script's own args
+fi
 
 # Decide whether to auto-wrap top-level code. Skip wrapping (run as-is) when
 # the file already has an explicit `just run` entry point, or declares a
@@ -115,26 +242,82 @@ SCRIPT="$1"
 # inside a comment don't fool the detector.
 needs_wrap=0
 if [ -f "$SCRIPT" ]; then
-    code="$(sed 's,//.*$,,' "$SCRIPT")"
+    code="$(LC_ALL=C sed 's,//.*$,,' "$SCRIPT")"
     if ! printf '%s\n' "$code" | grep -qE '(^|[^[:alnum:]_])just[[:space:]]+run([^[:alnum:]_]|$)' \
        && ! printf '%s\n' "$code" | grep -qE '^[[:space:]]*module[[:space:]]'; then
         needs_wrap=1
     fi
 fi
 
-if [ "$needs_wrap" -eq 0 ]; then
-    exec "$KCC" -r "$@"
+SRCFILE="$SCRIPT"
+TMP=""
+if [ "$needs_wrap" -eq 1 ]; then
+    # Auto-wrap: strip a leading shebang line, wrap the rest in `just run { }`.
+    TMP="${TMPDIR:-/tmp}/kr_wrap_$$_${RANDOM}.ks"
+    {
+        echo "just run {"
+        LC_ALL=C sed '1{/^#!/d;}' "$SCRIPT"
+        echo "}"
+    } > "$TMP"
+    SRCFILE="$TMP"
 fi
 
-# Auto-wrap: strip a leading shebang line, wrap the rest in `just run { }`.
-shift  # remaining args ($@) are the script's own args
-TMP="${TMPDIR:-/tmp}/kr_wrap_$$_${RANDOM}.ks"
-trap 'rm -f "$TMP"' EXIT
-{
-    echo "just run {"
-    sed '1{/^#!/d;}' "$SCRIPT"
-    echo "}"
-} > "$TMP"
+# Content hashing for the compile cache: sha256sum (GNU coreutils, stock
+# on Linux) else shasum -a 256 (stock on macOS). Same output format.
+_krSha() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$@"
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$@"
+    else
+        return 1
+    fi
+}
 
-"$KCC" -r "$TMP" "$@"
-exit $?
+# Compile cache: keyed by the exact source fed to the compiler, the kcc
+# binary, this kr script, and KRYPTON_ROOT. A cached binary is only reused
+# when no .k/.ks file near the script (depth <= 3) is newer than it, which
+# covers edits to imported sibling modules. KR_NO_CACHE=1 always compiles.
+CACHE_BIN=""
+if [ -z "${KR_NO_CACHE:-}" ] && { command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1; } && [ -f "$SRCFILE" ]; then
+    KEY=$( { cat "$SRCFILE"; printf '%s\n' "$KCC" "${KRYPTON_ROOT:-}" "$SCRIPT_DIR/kr"; _krSha "$KCC" 2>/dev/null; } | _krSha 2>/dev/null | cut -c1-32 )
+    if [ -n "$KEY" ]; then
+        CACHE_BIN="$KR_CACHE_DIR/$KEY"
+        if [ -x "$CACHE_BIN" ]; then
+            SCRIPT_DIR_NEAR="$(cd -P "$(dirname "$SCRIPT")" 2>/dev/null && pwd)"
+            if [ -n "$(find "$SCRIPT_DIR_NEAR" -maxdepth 3 \( -name '*.k' -o -name '*.ks' \) -newer "$CACHE_BIN" 2>/dev/null | head -1)" ]; then
+                CACHE_BIN="$KR_CACHE_DIR/$KEY"  # stale: recompile below, overwrite
+            else
+                _krRmTemps
+                exec "$CACHE_BIN" "$@"
+            fi
+        fi
+    fi
+fi
+
+# Compile to a native binary, then exec it with the script's args. (Do not
+# use `kcc -r` here: Linux drivers do not forward trailing args to arg().)
+if [ -n "$CACHE_BIN" ]; then
+    mkdir -p "$KR_CACHE_DIR" 2>/dev/null || CACHE_BIN=""
+fi
+if [ -n "$CACHE_BIN" ]; then
+    OUT_BIN="$CACHE_BIN.tmp.$$"
+else
+    OUT_BIN=$(mktemp "${TMPDIR:-/tmp}/kr_bin_XXXXXX") || exit 1
+fi
+"$KCC" "$SRCFILE" -o "$OUT_BIN"
+RC=$?
+_krRmTemps
+if [ "$RC" -ne 0 ]; then
+    rm -f "$OUT_BIN"
+    exit "$RC"
+fi
+chmod +x "$OUT_BIN" 2>/dev/null || true
+if [ -n "$CACHE_BIN" ]; then
+    if ! mv -f "$OUT_BIN" "$CACHE_BIN" 2>/dev/null; then
+        exec "$OUT_BIN" "$@"
+    fi
+    exec "$CACHE_BIN" "$@"
+else
+    exec "$OUT_BIN" "$@"
+fi

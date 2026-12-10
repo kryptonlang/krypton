@@ -33,8 +33,8 @@ func jeStr(s) {
         else if c == "\n" { sb = sbAppend(sb, "\\n") }
         else if c == "\r" { sb = sbAppend(sb, "\\r") }
         else if c == "\t" { sb = sbAppend(sb, "\\t") }
-        else if c == "\b" { sb = sbAppend(sb, "\\b") }
-        else if c == "\f" { sb = sbAppend(sb, "\\f") }
+        else if charCode(c) == 8 { sb = sbAppend(sb, "\\b") }
+        else if charCode(c) == 12 { sb = sbAppend(sb, "\\f") }
         else if charCode(c) < 32 {
             // Control char — emit \u00XX.
             let v = charCode(c)

@@ -305,8 +305,8 @@ func jpParseString(st, path, m) {
             else if esc == "n"  { sb = sbAppend(sb, "\n") }
             else if esc == "t"  { sb = sbAppend(sb, "\t") }
             else if esc == "r"  { sb = sbAppend(sb, "\r") }
-            else if esc == "b"  { sb = sbAppend(sb, "\b") }
-            else if esc == "f"  { sb = sbAppend(sb, "\f") }
+            else if esc == "b"  { sb = sbAppend(sb, fromCharCode(8)) }
+            else if esc == "f"  { sb = sbAppend(sb, fromCharCode(12)) }
             else if esc == "u" && i + 5 < len(txt) {
                 // Decode \uXXXX → ASCII subset only (LSP messages are UTF-8;
                 // upper bytes are passed through unchanged for now).

@@ -472,6 +472,8 @@ func opBytes1(ir, i, scope, globalTab, declared) {
     if op == "NOT" { emit "28" }
     if op == "NEG" { emit "20" }
     if op == "STRUCTNEW" { emit "12" }
+    if op == "SETFIELD" { emit "36" }
+    if op == "GETFIELD" { emit "28" }
     if op == "JUMP" { emit "4" }
     if op == "JUMPIF" || op == "JUMPIFNOT" { emit "16" }
     if op == "RETURN" { emit "20" }
@@ -489,6 +491,9 @@ func opBytes1(ir, i, scope, globalTab, declared) {
         if startsWith(bop, "bufNew ") { emit "20" }
         if startsWith(bop, "bufSetQwordAt ") { emit "44" }
         if startsWith(bop, "bufGetQwordAt ") { emit "32" }
+        if startsWith(bop, "gcShadowCount") { emit "20" }
+        if startsWith(bop, "gcShadowPush") { emit "36" }
+        if startsWith(bop, "gcShadowPop") { emit "36" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -741,6 +746,29 @@ func emitGcBlob() {
     emit b
 }
 
+func emitSetField(allocOff, thisOff) {
+    let c = e_movr(26, 30) + e_movr(10, 0)                        // [0,4] lr; env
+    c = c + e_movr(11, 1) + e_movr(12, 2)                         // [8,12] name; val
+    c = c + e_movz(0, 24) + e_bl(allocOff - (thisOff + 20))       // [16,20] node=alloc(24)
+    c = c + e_str0(11, 0) + e_str8(12, 0, 1)                      // [24,28] node[0]=name; node[8]=val
+    c = c + e_str8(10, 0, 2) + e_movr(30, 26)                     // [32,36] node[16]=prev=env
+    c = c + e_ret()                                              // [40]
+    emit c
+}
+func emitGetField(allocOff, thisOff) {
+    let c = e_movr(26, 30) + e_movr(11, 0) + e_movr(10, 1)        // [0,4,8] lr; name; cur=env
+    c = c + e_cbz(10, 60)                                         // [12] .loop: cur==0 -> .notfound (72)
+    c = c + e_ldr0(0, 10) + e_movz(2, 0)                          // [16,20] x0=cur.name; i=0
+    c = c + e_ldrbO(3, 0, 2) + e_ldrbO(4, 11, 2)                  // [24,28] .sc: curname[i]; name[i]
+    c = c + e_cmp(3, 4) + e_bne(16)                               // [32,36] differ -> .nomatch (52)
+    c = c + e_cbz(3, 20) + e_addi(2, 2, 1)                        // [40,44] both 0 -> .match (60); i++
+    c = c + e_b(0 - 24)                                           // [48] -> .sc (24)
+    c = c + e_ldr8(10, 10, 2) + e_b(0 - 44)                       // [52,56] .nomatch: cur=prev; -> .loop (12)
+    c = c + e_ldr8(0, 10, 1) + e_movr(30, 26) + e_ret()          // [60,64,68] .match: x0=cur.val; ret
+    c = c + e_movz(0, 1) + e_bl(allocOff - (thisOff + 76))        // [72,76] .notfound: x0=alloc(1)
+    c = c + e_strb(31, 0) + e_movr(30, 26) + e_ret()            // [80,84,88] *x0=0 (""); ret
+    emit c
+}
 // Generalized PE writer for IR mode (M0's emitPE is the fixed-layout special case).
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
@@ -864,9 +892,19 @@ func runIR(inFile, outFile) {
         i = i + 1
     }
 
+    // Field-name table (for SETFIELD/GETFIELD immediates), after strings.
+    let fieldBytes = 0
+    i = 0
+    while i < nlines {
+        let lf = getLine(ir, i)
+        let opf = opcode(lf)
+        if opf == "SETFIELD" || opf == "GETFIELD" { fieldBytes = fieldBytes + (len(operand(lf)) + 1) }
+        i = i + 1
+    }
+
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 4608
+    let gcRva = helperBaseRVA + 5632
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -876,10 +914,12 @@ func runIR(inFile, outFile) {
     let sCmp = helperBaseRVA + 3072
     let sConcat = helperBaseRVA + 3584
     let sIsTruthy = helperBaseRVA + 4096
+    let sSetField = helperBaseRVA + 4608
+    let sGetField = helperBaseRVA + 5120
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 4608 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 5632 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
-    let impOff = strBytes
+    let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
     let lcOff = impOff + 168
     let rdataContent = lcOff + 160
@@ -901,6 +941,7 @@ func runIR(inFile, outFile) {
     let frame = 0
     let curSlots = ""
     let strCursor = 0
+    let fieldCursor = strBytes
     i = 0
     while i < nlines {
         let ln = getLine(ir, i)
@@ -974,6 +1015,21 @@ func runIR(inFile, outFile) {
         if op == "NOT" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_movz(1, 1) + e_eor(0, 0, 1) + c_push())  off = off + 28 }
         if op == "NEG" { code = sbAppend(code, c_pop0() + e_subr(0, 31, 0) + c_push())  off = off + 20 }
         if op == "STRUCTNEW" { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
+        if op == "SETFIELD" {
+            code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16))
+            code = sbAppend(code, e_ldr0(0, 20) + e_addi(20, 20, 16))
+            code = sbAppend(code, e_loadAbs(1, off + 16, RVA_RDATA + fieldCursor))
+            code = sbAppend(code, e_bl(sSetField - (off + 24)) + c_push())
+            fieldCursor = fieldCursor + (len(operand(ln)) + 1)
+            off = off + 36
+        }
+        if op == "GETFIELD" {
+            code = sbAppend(code, e_ldr0(1, 20) + e_addi(20, 20, 16))
+            code = sbAppend(code, e_loadAbs(0, off + 8, RVA_RDATA + fieldCursor))
+            code = sbAppend(code, e_bl(sGetField - (off + 16)) + c_push())
+            fieldCursor = fieldCursor + (len(operand(ln)) + 1)
+            off = off + 28
+        }
         if op == "POP" { code = sbAppend(code, e_addi(20, 20, 16))  off = off + 4 }
         if op == "JUMP" { code = sbAppend(code, e_b(toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - off))  off = off + 4 }
         if op == "JUMPIFNOT" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_cbz(0, toInt(labelAbsOffset(labelTab, curFName + ":" + operand(ln))) - (off + 12)))  off = off + 16 }
@@ -1001,6 +1057,9 @@ func runIR(inFile, outFile) {
                 off = off + 44
             }
             if startsWith(b, "bufGetQwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_addr(0, 1, 0) + e_ldr0(0, 0) + c_push())  off = off + 32 }
+            if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + c_push())  off = off + 20 }
+            if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
+            if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
@@ -1057,6 +1116,8 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitCmp(sAtoi, sIsnum, sCmp), 512)
     helpersHx = helpersHx + padTo(emitConcat(sStrInt, sAlloc, sConcat), 512)
     helpersHx = helpersHx + padTo(emitIsTruthy(), 512)
+    helpersHx = helpersHx + padTo(emitSetField(sAlloc, sSetField), 512)
+    helpersHx = helpersHx + padTo(emitGetField(sAlloc, sGetField), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
 
     // .rdata: strings, imports block (104B), load config (160B emitted, 152 declared).
@@ -1092,7 +1153,15 @@ func runIR(inFile, outFile) {
         + w32le(0) + w32le(0)
         + w64le(0, 0)
     // Note: w64abs splits absolute VAs into (lo,hi) 32-bit halves.
-    let rdataHx = strHx + zeros(impOff - strBytes) + impHx + lcHx
+    let fieldHx = ""
+    i = 0
+    while i < nlines {
+        let lf2 = getLine(ir, i)
+        let opf2 = opcode(lf2)
+        if opf2 == "SETFIELD" || opf2 == "GETFIELD" { fieldHx = fieldHx + asc(operand(lf2)) + "x00" }
+        i = i + 1
+    }
+    let rdataHx = strHx + fieldHx + zeros(impOff - strBytes - fieldBytes) + impHx + lcHx
 
     // .reloc: DIR64 blocks for the three LC absolute VAs (grouped by page).
     let f1 = lcRva + 88

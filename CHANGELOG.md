@@ -8,10 +8,24 @@ All notable changes to the Krypton language and compiler.
   latest stable macOS release.
 - Add native Linux aarch64 boxed-f64 arithmetic, comparisons, conversions,
   formatting, floor/ceil/round, and sqrt.
+- Start the native Windows ARM64 backend (`compiler/windows_arm64/`):
+  Milestone 0 cross-emitter (built by the macOS seed) produces valid
+  PE32+ ARM64 images — entry calls `ExitProcess(42)` through a kernel32
+  import thunk. Full IR lowering, ARM64 `krypton_rt.dll`, driver wiring,
+  and Objective-K on Windows ARM follow the milestones in
+  `compiler/windows_arm64/README.md`; execution test pending the
+  Windows ARM guest.
 - Add native Linux system builtins for file descriptors, ioctl, memfd/mmap,
   sockets, PTYs, sleep, and process control.
 - Add a native aarch64 optimizer seed and wire optimization into both native
   and x86-hosted aarch64 compilation.
+- Bring `kr`/`k:script` scripting to macOS arm64 parity with Linux:
+  portable cache hashing (`sha256sum` else `shasum -a 256`), BSD-safe
+  `mktemp`/`readlink`/`sed` handling in `kr`, and portable `scNowMs`
+  (GNU `%3N` detection with perl `Time::HiRes` fallback) and
+  `scSha256File` in `k:script`. Covered by `tests/test_script_k.k` and
+  `tests/kr_smoke.sh` (verified on macOS arm64 and Linux aarch64).
+  `kr --help`/`-h` added to both the POSIX shim and Windows `kr.exe`.
 - Close Linux aarch64 runtime parity gaps: signed/numeric-string coercion,
   forced interpolation concatenation, exception unwinding, line input, pointer
   and handle interop, big-endian buffer loads, barriers, entropy, and timestamps.
