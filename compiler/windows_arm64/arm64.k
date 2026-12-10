@@ -527,6 +527,7 @@ func opBytes1(ir, i, scope, globalTab, declared) {
         if startsWith(bop, "sbAppend") { emit "52" }
         if startsWith(bop, "sbToString") { emit "20" }
         if startsWith(bop, "printErr") { emit "24" }
+        if startsWith(bop, "replace") { emit "36" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -1128,6 +1129,39 @@ func emitGetline(allocOff, dataRva, thisOff) {
     emit c
 }
 
+func emitStrlen() {
+    let c = e_movr(9, 0) + e_movz(0, 0)                       // [0,4] x9=ptr; len=0
+    c = c + e_ldrb0(10, 9) + e_cbz(10, 16)                    // [8,12] .l: w10=[x9]; 0 -> .d(28)
+    c = c + e_addi(9, 9, 1) + e_addi(0, 0, 1) + e_b(0 - 16)   // [16,20,24] x9++; len++; -> .l(8)
+    c = c + e_ret()                                           // [28] .d
+    emit c
+}
+func emitReplace(strlenOff, allocOff, thisOff) {
+    let c = e_movr(21, 30)                                    // [0] save lr
+    c = c + e_movr(23, 0) + e_movr(24, 1) + e_movr(25, 2)     // [4,8,12] s; find; rep
+    c = c + e_movr(0, 24) + e_bl(strlenOff - (thisOff + 20)) + e_movr(26, 0)  // [16,20,24] lf = strlen(find)
+    c = c + e_cbz(26, 188)                                    // [28] lf==0 -> .ret_s (216)
+    c = c + e_movr(0, 25) + e_bl(strlenOff - (thisOff + 36)) + e_movr(27, 0)  // [32,36,40] lr = strlen(rep)
+    c = c + e_movr(0, 23) + e_bl(strlenOff - (thisOff + 48)) + e_movr(11, 0)  // [44,48,52] ls = strlen(s)
+    c = c + e_addi(0, 27, 1) + e_mul(0, 11, 0) + e_addi(0, 0, 1)              // [56,60,64] bufsize = ls*(lr+1)+1
+    c = c + e_bl(allocOff - (thisOff + 68))                   // [68] x0 = buf
+    c = c + e_movr(16, 0) + e_movr(28, 0)                     // [72,76] buf=x16; dst=x28 (src stays in x23=s)
+    c = c + e_ldrb0(10, 23) + e_cbz(10, 116)                  // [80,84] .scan: *src; 0 -> .done (200)
+    c = c + e_movr(9, 23) + e_movr(12, 24) + e_movr(13, 26)   // [88,92,96] p=src; q=find; n=lf
+    c = c + e_cbz(13, 36)                                     // [100] .mc: n==0 -> .match (136)
+    c = c + e_ldrb0(14, 9) + e_ldrb0(15, 12)                  // [104,108] *p, *q
+    c = c + e_cmp(14, 15) + e_bne(64)                         // [112,116] differ -> .nomatch (180)
+    c = c + e_addi(9, 9, 1) + e_addi(12, 12, 1) + e_subi(13, 13, 1) + e_b(0 - 32)  // [120,124,128,132] -> .mc (100)
+    c = c + e_movr(12, 25) + e_movr(13, 27)                   // [136,140] .match: q=rep; n=lr
+    c = c + e_cbz(13, 28)                                     // [144] .cprep: n==0 -> .cprepdone (172)
+    c = c + e_ldrb0(14, 12) + e_strb(14, 28) + e_addi(12, 12, 1) + e_addi(28, 28, 1) + e_subi(13, 13, 1) + e_b(0 - 24)  // [148..168] dst[k]=rep[k] -> .cprep (144)
+    c = c + e_addr(23, 23, 26) + e_b(0 - 96)                  // [172,176] .cprepdone: src += lf; -> .scan (80)
+    c = c + e_ldrb0(14, 23) + e_strb(14, 28) + e_addi(23, 23, 1) + e_addi(28, 28, 1) + e_b(0 - 116)  // [180..196] .nomatch: *dst++=*src++; -> .scan (80)
+    c = c + e_strb(31, 28) + e_movr(0, 16) + e_movr(30, 21) + e_ret()  // [200,204,208,212] .done: *dst=0; x0=buf; ret
+    c = c + e_movr(0, 23) + e_movr(30, 21) + e_ret()          // [216,220,224] .ret_s: x0=s; ret
+    emit c
+}
+
 // Generalized PE writer for IR mode (M0's emitPE is the fixed-layout special case).
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
@@ -1198,7 +1232,16 @@ func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, d
 }
 
 func runIR(inFile, outFile) {
-    let ir = readFile(inFile)
+    let irRaw = readFile(inFile)
+    let nRaw = toInt(lineCount(irRaw))
+    let cleanB = sbNew()
+    let ci = 0
+    while ci < nRaw {
+        let cl = getLine(irRaw, ci)
+        if !(startsWith(cl, ";") || cl == "") { cleanB = sbAppend(cleanB, cl + "\n") }
+        ci = ci + 1
+    }
+    let ir = sbToString(cleanB)
     let nlines = toInt(lineCount(ir))
 
     // Layout (image-relative RVAs).
@@ -1263,7 +1306,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 17408
+    let gcRva = helperBaseRVA + 18432
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -1298,8 +1341,10 @@ func runIR(inFile, outFile) {
     let sLinecount = helperBaseRVA + 15872
     let sGetline = helperBaseRVA + 16384
     let sPrintErr = helperBaseRVA + 16896
+    let sStrlen = helperBaseRVA + 17408
+    let sReplace = helperBaseRVA + 17920
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 17408 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 18432 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
@@ -1572,6 +1617,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "sbAppend")   { code = sbAppend(code, c_pop0() + c_pop1() + e_movzHi(9, 32512) + e_cmp(0, 9) + e_bge(16) + e_movr(11, 1) + e_bl(sStrInt - (off + 32)) + e_movr(1, 11) + e_bl(sSbAppend - (off + 40)) + c_push())  off = off + 52 }
             if startsWith(b, "sbToString") { code = sbAppend(code, c_pop0() + e_bl(sSbToString - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "printErr")   { code = sbAppend(code, c_pop0() + e_bl(sPrintErr - (off + 8)) + e_movz(0, 0) + c_push())  off = off + 24 }
+            if startsWith(b, "replace")    { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_bl(sReplace - (off + 24)) + c_push())  off = off + 36 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
@@ -1653,6 +1699,8 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitLinecount(), 512)
     helpersHx = helpersHx + padTo(emitGetline(sAlloc, RVA_DATA, sGetline), 512)
     helpersHx = helpersHx + padTo(emitPrintErrWin(sPrintErr, RVA_TEXT + 88, RVA_TEXT + 100, nlRva), 512)
+    helpersHx = helpersHx + padTo(emitStrlen(), 512)
+    helpersHx = helpersHx + padTo(emitReplace(sStrlen, sAlloc, sReplace), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
 
     // .rdata: strings, imports block (104B), load config (160B emitted, 152 declared).

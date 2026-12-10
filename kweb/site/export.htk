@@ -1204,12 +1204,17 @@ func pagePlayground() {
         "import \"k:smack/geometry\"" + NL() + NL() +
         "just run {" + NL() +
         "    let app = socamLinuxAppConnect()" + NL() +
-        "    if app == 0 { print(\"Wayland connection failed\")  exit(1) }" + NL() +
+        "    if app == 0 {" + NL() +
+        "        print(\"Wayland connection failed\")" + NL() +
+        "        exit(1)" + NL() +
+        "    }" + NL() +
         "    let win = socamLinuxWindowCreate(app, 480, 320, \"KryptOS Playground\")" + NL() +
         "    let surface = smackSurface(480, 320)" + NL() +
         "    smackSurfaceClear(surface, colorRGB(24, 18, 44))" + NL() +
         "    smackSurfaceFillRect(surface, 60, 60, 360, 200, colorRGB(119, 34, 255))" + NL() +
-        "    if socamLinuxAppDrain(app, win) == 0 { exit(1) }" + NL() +
+        "    if socamLinuxAppDrain(app, win) == 0 {" + NL() +
+        "        exit(1)" + NL() +
+        "    }" + NL() +
         "    win = socamLinuxAppRepaint(app, win, surface)" + NL() +
         "    while socamLinuxAppPump(app) != 0 { }" + NL() +
         "}" + NL()
@@ -1236,15 +1241,15 @@ func pagePlayground() {
             " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button>" +
         "<pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run to execute.</pre></div>" +
         "<div id=" + DQ() + "play-macos" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K") + htP("Native AppKit application code written in Krypton through the Objective-K UI layer.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macObjk) + "</code></pre>" + htP("Run: " + htCode("kcc -r objective_k_playground.ks")) + "</div>" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam") + htP("A native macOS window through Socam's Objective-K adapter.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macSocam) + "</code></pre>" + htP("Run: " + htCode("kcc -r socam_playground.k")) + "</div>" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("SmackUI") + htP("Build a pure Krypton view tree and render it to a software surface.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(macSmack) + "</code></pre>" + htP("Run: " + htCode("kcc -r smack_playground.k")) + "</div></div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K") + htP("Native AppKit application code written in Krypton through the Objective-K UI layer. The browser run models the native objects and event flow; local kcc opens the real AppKit window.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macObjk) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r objective_k_playground.ks")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam") + htP("A native macOS window through Socam's Objective-K adapter. Browser run traces the same application and window calls.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macSocam) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r socam_playground.k")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("SmackUI") + htP("Build a pure Krypton view tree and render it to a software surface. Browser run executes the view and surface model.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macSmack) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r smack_playground.k")) + "</div></div>" +
         "<div id=" + DQ() + "play-linux" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K runtime") + htP("K-owned Objective-K objects on KryptOS Linux through libobjk.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(linuxObjk) + "</code></pre>" + htP("Run: " + htCode("kcc -r objk_linux_playground.k")) + "</div>" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam + SmackUI") + htP("Wayland windowing through Socam with a SmackUI software surface.") + "<pre><code class=" + DQ() + "k" + DQ() + ">" + hlCode(linuxSocam) + "</code></pre>" + htP("Run: " + htCode("kcc -r socam_linux_playground.k")) + "</div></div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K runtime") + htP("K-owned Objective-K objects on KryptOS Linux through libobjk. Browser run executes the object allocation and slot access model.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(linuxObjk) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r objk_linux_playground.k")) + "</div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam + SmackUI") + htP("Wayland windowing through Socam with a SmackUI software surface. Browser run models the Wayland connection, paint, and event pump.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(linuxSocam) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r socam_linux_playground.k")) + "</div></div>" +
         htP("Want guided lessons instead? Start at " + htA("/learn.html", "Learn Krypton") + ".") +
         "</div></section>" +
-        "<script src=" + DQ() + "/runner.js?v=5" + DQ() + "></script>" +
+        "<script src=" + DQ() + "/runner.js?v=6" + DQ() + "></script>" +
         "<script>function showPlayground(name,button){document.querySelectorAll('.play-panel').forEach(function(panel){panel.classList.remove('active')});document.querySelectorAll('.play-tab').forEach(function(tab){tab.classList.remove('active')});document.getElementById('play-'+name).classList.add('active');button.classList.add('active')}</script>"
 
     emit sitePage("Playground", hero + body)
@@ -2059,9 +2064,11 @@ just run {
     if environ("OS") == "Windows_NT" {
         shellRun("if not exist dist" + fromCharCode(92) + "assets mkdir dist" + fromCharCode(92) + "assets")
         shellRun("copy /Y assets" + fromCharCode(92) + "zipforge-icon.png dist" + fromCharCode(92) + "assets" + fromCharCode(92) + "zipforge-icon.png >nul")
+        shellRun("copy /Y .." + fromCharCode(92) + "runner.js dist" + fromCharCode(92) + "runner.js >nul")
     } else {
         shellRun("mkdir -p dist/assets")
         shellRun("cp assets/zipforge-icon.png dist/assets/zipforge-icon.png")
+        shellRun("cp ../runner.js dist/runner.js")
     }
 
     writePage(dist + "/index.html", pageHome())
