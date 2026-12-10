@@ -7,18 +7,18 @@
 // or Linux seed, runs on the build host, emits Windows ARM64 PE. Reads
 // Krypton IR (arg 0), writes PE (arg 1).
 //
-// STATUS: Milestone 0 COMPLETE — PE container + import thunk proven by
-// execution in a Windows 11 ARM64 guest (exit code 42). The emitted
-// image ignores the IR and its entry point calls ExitProcess(42) via a
-// kernel32 import, proving: PE32+ structure (Machine ARM64),
-// .text/.rdata sections, import directory + IAT thunk (adrp/ldr/br), and the
-// macOS-seed -> host-emitter bootstrap ladder. Loader quirks are
-// documented in README.md (SizeOfCode>=SizeOfHeaders, MSVC-default
-// security-cookie placeholder, null-terminated ILT/IAT). Next: M1 IR
-// lowering ported from linux_aarch64/elf.k (A64 encoders, x19/x20 frame
-// model) retargeted to the Windows ARM64 ABI + PE imports/relocations,
-// growing to the driver, krypton_rt.dll, and kr.exe. Goal: native
-// Windows ARM64 toolchain (Objective-K on Windows ARM rides on top).
+// STATUS: Milestones 0+1 COMPLETE. M0: PE container + import thunk
+// proven by execution in a Windows 11 ARM64 guest (exit code 42). M1:
+// real IR pipeline (arm64_host in.kir out.exe) lowering a subset of
+// elf.k's IR (integers, locals/params/globals, user calls, branches,
+// comparisons, strings, kernel32 imports ExitProcess/GetStdHandle/
+// WriteFile, BUILTIN print/exit) — hello-world prints and exits 42
+// natively in the guest (tests/t*.kir). Loader quirks are documented
+// in README.md (SizeOfCode>=SizeOfHeaders, MSVC-default security-cookie
+// placeholder, null-terminated ILT/IAT). Next: M2 IR parity with elf.k
+// (boxed f64, structs, GC allocator), then krypton_rt.dll, driver
+// wiring, kr.exe. Goal: native Windows ARM64 toolchain (Objective-K
+// on Windows ARM rides on top).
 // Memory management + GC MUST match the Linux/macOS stage-6 model
 // (16B headers [next][size|mark63], bump arena + alloc list, freelist
 // first-fit reuse, conservative mark-sweep over stack/globals/shadow
