@@ -459,7 +459,7 @@ func opBytes1(ir, i, scope, globalTab, declared) {
     }
     if op == "PUSH" {
         if isStrPush(ln) == "1" { emit "16" }
-        if indexOf(operand(ln), ".") >= 0 { printErr("windows_arm64: float PUSH unsupported in M1\n")  exit(1) }
+        if indexOf(operand(ln), ".") >= 0 { emit "60" }
         emit immBytes(operand(ln))
     }
     if op == "FUNCPTR" { emit "16" }
@@ -494,6 +494,12 @@ func opBytes1(ir, i, scope, globalTab, declared) {
         if startsWith(bop, "gcShadowCount") { emit "20" }
         if startsWith(bop, "gcShadowPush") { emit "36" }
         if startsWith(bop, "gcShadowPop") { emit "36" }
+        if startsWith(bop, "fadd") || startsWith(bop, "fsub") || startsWith(bop, "fmul") || startsWith(bop, "fdiv") { emit "40" }
+        if startsWith(bop, "feq") || startsWith(bop, "flt") || startsWith(bop, "fgt") { emit "48" }
+        if startsWith(bop, "fsqrt") || startsWith(bop, "ffloor") || startsWith(bop, "fceil") { emit "28" }
+        if startsWith(bop, "intToFloat") { emit "24" }
+        if startsWith(bop, "floatToInt") { emit "24" }
+        if startsWith(bop, "fformat") { emit "28" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -769,6 +775,57 @@ func emitGetField(allocOff, thisOff) {
     c = c + e_strb(31, 0) + e_movr(30, 26) + e_ret()            // [80,84,88] *x0=0 (""); ret
     emit c
 }
+// ── M2 float encoders + boxing helpers (verbatim from elf.k) ──
+func e_scvtf(dd, xn) { emit wordHL(40546, xn * 32 + dd) }
+func e_fcvtzs(xd, dn) { emit wordHL(40568, dn * 32 + xd) }
+func e_fadd(dd, dn, dm) { emit wordHL(7776 + dm, 10240 + dn * 32 + dd) }
+func e_fsub(dd, dn, dm) { emit wordHL(7776 + dm, 14336 + dn * 32 + dd) }
+func e_fmul(dd, dn, dm) { emit wordHL(7776 + dm, 2048 + dn * 32 + dd) }
+func e_fdiv(dd, dn, dm) { emit wordHL(7776 + dm, 6144 + dn * 32 + dd) }
+func e_fneg(dd, dn) { emit wordHL(7777, 16384 + dn * 32 + dd) }
+func e_fabs(dd, dn) { emit wordHL(7776, 49152 + dn * 32 + dd) }
+func e_frintm(dd, dn) { emit wordHL(7781, 16384 + dn * 32 + dd) }
+func e_frintp(dd, dn) { emit wordHL(7780, 49152 + dn * 32 + dd) }
+func e_fsqrt(dd, dn) { emit wordHL(7777, 49152 + dn * 32 + dd) }
+func e_fcmp(dn, dm) { emit wordHL(7776 + dm, 8192 + dn * 32) }
+func e_fcmp0(dn) { emit wordHL(7776, 8200 + dn * 32) }
+func e_ldrd(dt, xn) { emit wordHL(64832, xn * 32 + dt) }
+func e_strd(dt, xn) { emit wordHL(64768, xn * 32 + dt) }
+func c_load64(rd, v) {
+    emit e_movz(rd, v % 65536) + e_movk16(rd, (v / 65536) % 65536) + e_movk32(rd, 0) + e_movk48(rd, 0)
+}
+
+func emitFLoad1() {
+    emit e_movzHi(9, 32512) + e_cmp(0, 9) + e_bge(12) + e_scvtf(0, 0) + e_ret() + e_ldrd(0, 0) + e_ret()
+}
+func emitFLoad2() {
+    emit e_movzHi(9, 32512) + e_cmp(1, 9) + e_bge(12) + e_scvtf(1, 1) + e_ret() + e_ldrd(1, 1) + e_ret()
+}
+func emitFBox(allocOff, thisOff) {
+    emit e_movr(24, 30) + e_movz(0, 8) + e_bl(allocOff - (thisOff + 8))
+        + e_strd(0, 0) + e_movr(30, 24) + e_ret()
+}
+func emitFFormat(allocOff, thisOff) {
+    let s = e_movr(25, 30) + e_movzHi(12, 32512) + e_cmp(0, 12) + e_bge(12)
+    s = s + e_scvtf(0, 0) + e_b(8) + e_ldrd(0, 0)
+    s = s + e_fcmp0(0) + e_cset(13, 5) + e_fabs(0, 0)
+    s = s + e_movr(14, 1) + e_movz(3, 1) + e_movr(4, 1)
+    s = s + e_cbz(4, 20) + e_movz(5, 10) + e_mul(3, 3, 5) + e_subi(4, 4, 1) + e_b(0 - 16)
+    s = s + e_movr(15, 3) + e_scvtf(1, 3) + e_fmul(0, 0, 1)
+    s = s + e_movz(2, 1) + e_scvtf(2, 2) + e_movz(3, 2) + e_scvtf(3, 3) + e_fdiv(2, 2, 3)
+    s = s + e_fadd(0, 0, 2) + e_frintm(0, 0) + e_fcvtzs(16, 0)
+    s = s + e_movz(0, 48) + e_bl(allocOff - (thisOff + 120))
+    s = s + e_addi(6, 0, 47) + e_movz(7, 0) + e_strb(7, 6) + e_subi(6, 6, 1) + e_movr(8, 14)
+    s = s + e_cbz(8, 40) + e_movz(5, 10) + e_udiv(9, 16, 5) + e_msub(10, 9, 5, 16)
+    s = s + e_addi(10, 10, 48) + e_strb(10, 6) + e_subi(6, 6, 1) + e_movr(16, 9) + e_subi(8, 8, 1) + e_b(0 - 36)
+    s = s + e_cbz(14, 16) + e_movz(7, 46) + e_strb(7, 6) + e_subi(6, 6, 1)
+    s = s + e_movz(5, 10) + e_udiv(9, 16, 5) + e_msub(10, 9, 5, 16) + e_addi(10, 10, 48)
+    s = s + e_strb(10, 6) + e_subi(6, 6, 1) + e_movr(16, 9) + e_cbnz(16, 0 - 24)
+    s = s + e_cbz(13, 16) + e_movz(7, 45) + e_strb(7, 6) + e_subi(6, 6, 1)
+    s = s + e_addi(0, 6, 1) + e_movr(30, 25) + e_ret()
+    emit s
+}
+
 // Generalized PE writer for IR mode (M0's emitPE is the fixed-layout special case).
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
@@ -904,7 +961,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 5632
+    let gcRva = helperBaseRVA + 7680
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -916,8 +973,12 @@ func runIR(inFile, outFile) {
     let sIsTruthy = helperBaseRVA + 4096
     let sSetField = helperBaseRVA + 4608
     let sGetField = helperBaseRVA + 5120
+    let sFLoad1 = helperBaseRVA + 5632
+    let sFLoad2 = helperBaseRVA + 6144
+    let sFBox = helperBaseRVA + 6656
+    let sFFormat = helperBaseRVA + 7168
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 5632 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 7680 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
@@ -975,6 +1036,23 @@ func runIR(inFile, outFile) {
                 code = sbAppend(code, e_loadAbs(0, off, RVA_RDATA + strCursor) + c_push())
                 strCursor = strCursor + (len(quoted(ln)) + 1)
                 off = off + 16
+            } else if indexOf(operand(ln), ".") >= 0 {
+                let lit = operand(ln)
+                let neg = 0  let p = 0
+                if lit[0] == "-" { neg = 1  p = 1 }
+                let m = 0  let frac = 0  let dotted = 0
+                while p < len(lit) {
+                    let ch = lit[p]
+                    if ch == "." { dotted = 1 }
+                    else { m = m * 10 + toInt(ch)  if dotted == 1 { frac = frac + 1 } }
+                    p = p + 1
+                }
+                let scale = 1  let si = 0
+                while si < frac { scale = scale * 10  si = si + 1 }
+                code = sbAppend(code, c_load64(0, m) + e_scvtf(0, 0) + c_load64(0, scale) + e_scvtf(1, 0) + e_fdiv(0, 0, 1))
+                if neg == 1 { code = sbAppend(code, e_fneg(0, 0)) } else { code = sbAppend(code, e_nop()) }
+                code = sbAppend(code, e_bl(sFBox - (off + 48)) + c_push())
+                off = off + 60
             } else {
                 code = sbAppend(code, c_loadImm(parseImm(operand(ln))) + c_push())
                 off = off + toInt(immBytes(operand(ln)))
@@ -1060,6 +1138,35 @@ func runIR(inFile, outFile) {
             if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + c_push())  off = off + 20 }
             if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
             if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
+            if startsWith(b, "fadd") || startsWith(b, "fsub") || startsWith(b, "fmul") || startsWith(b, "fdiv") {
+                code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sFLoad1 - (off + 16)) + e_bl(sFLoad2 - (off + 20)))
+                if startsWith(b, "fadd") { code = sbAppend(code, e_fadd(0, 0, 1)) }
+                else if startsWith(b, "fsub") { code = sbAppend(code, e_fsub(0, 0, 1)) }
+                else if startsWith(b, "fmul") { code = sbAppend(code, e_fmul(0, 0, 1)) }
+                else { code = sbAppend(code, e_fdiv(0, 0, 1)) }
+                code = sbAppend(code, e_bl(sFBox - (off + 28)) + c_push())
+                off = off + 40
+            }
+            if startsWith(b, "feq") || startsWith(b, "flt") || startsWith(b, "fgt") {
+                code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sFLoad1 - (off + 16)) + e_bl(sFLoad2 - (off + 20)) + e_fcmp(0, 1))
+                code = sbAppend(code, e_cset(2, 6))
+                if startsWith(b, "flt") { code = sbAppend(code, e_cset(0, 10)) }
+                else if startsWith(b, "fgt") { code = sbAppend(code, e_cset(0, 13)) }
+                else { code = sbAppend(code, e_cset(0, 1)) }
+                code = sbAppend(code, e_and(0, 0, 2) + c_push())
+                off = off + 48
+            }
+            if startsWith(b, "fsqrt") || startsWith(b, "ffloor") || startsWith(b, "fceil") {
+                code = sbAppend(code, c_pop0() + e_bl(sFLoad1 - (off + 8)))
+                if startsWith(b, "fsqrt") { code = sbAppend(code, e_fsqrt(0, 0)) }
+                else if startsWith(b, "ffloor") { code = sbAppend(code, e_frintm(0, 0)) }
+                else { code = sbAppend(code, e_frintp(0, 0)) }
+                code = sbAppend(code, e_bl(sFBox - (off + 16)) + c_push())
+                off = off + 28
+            }
+            if startsWith(b, "intToFloat") { code = sbAppend(code, c_pop0() + e_scvtf(0, 0) + e_bl(sFBox - (off + 12)) + c_push())  off = off + 24 }
+            if startsWith(b, "floatToInt") { code = sbAppend(code, c_pop0() + e_bl(sFLoad1 - (off + 8)) + e_fcvtzs(0, 0) + c_push())  off = off + 24 }
+            if startsWith(b, "fformat") { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sFFormat - (off + 16)) + c_push())  off = off + 28 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
@@ -1118,6 +1225,10 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitIsTruthy(), 512)
     helpersHx = helpersHx + padTo(emitSetField(sAlloc, sSetField), 512)
     helpersHx = helpersHx + padTo(emitGetField(sAlloc, sGetField), 512)
+    helpersHx = helpersHx + padTo(emitFLoad1(), 512)
+    helpersHx = helpersHx + padTo(emitFLoad2(), 512)
+    helpersHx = helpersHx + padTo(emitFBox(sAlloc, sFBox), 512)
+    helpersHx = helpersHx + padTo(emitFFormat(sAlloc, sFFormat), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
 
     // .rdata: strings, imports block (104B), load config (160B emitted, 152 declared).
