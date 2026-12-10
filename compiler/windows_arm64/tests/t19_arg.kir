@@ -1,0 +1,8 @@
+FUNC __main__ 0
+PUSH 0
+BUILTIN arg 1
+BUILTIN print 1
+POP
+PUSH 42
+RETURN
+END
