@@ -80,9 +80,13 @@ observable semantics must not:
     thunks until a zero entry; unterminated arrays read descriptor
     bytes as thunks and fault during resolution.
   - Nonzero PE checksum required by the ARM64 loader.
-- [ ] **M1 — IR lowering subset:** integers, locals/globals, functions,
-  strings, calls to runtime imports (kernel32/`krypton_rt.dll`) —
-  hello-world via the real IR pipeline (`arm64_host in.kir out.exe`).
+- [x] **M1 — IR lowering subset:** integers, locals/globals, functions,
+  strings, calls to runtime imports (kernel32) — hello-world via the
+  real IR pipeline (`arm64_host in.kir out.exe`), proven in-guest
+  (`tests/t1_arith` … `t6_print`: exit codes 42/42/10/42/41, print
+  outputs `hello windows arm64`). Frame model identical to `elf.k`
+  (x19 locals, x20 op-stack, GB globals at `GB+216`); absolute
+  addresses become ADRP+ADD. Unsupported ops fail loudly at sizing.
 - [ ] **M2 — IR lowering parity** with `elf.k` (boxed f64, structs,
   arrays/slices, buffers, closures, exceptions, sockets/PTYs as needed).
 - [ ] **M3 — `krypton_rt.dll` ARM64:** export directory; bootstrap-mode
