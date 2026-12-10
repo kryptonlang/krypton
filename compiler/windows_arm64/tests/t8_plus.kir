@@ -1,0 +1,9 @@
+FUNC __main__ 0
+PUSH "ab"
+PUSH "cd"
+ADD
+BUILTIN print 1
+POP
+PUSH 7
+RETURN
+END

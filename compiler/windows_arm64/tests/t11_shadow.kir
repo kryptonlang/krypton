@@ -1,0 +1,9 @@
+FUNC __main__ 0
+PUSH 41
+BUILTIN gcShadowPush 1
+POP
+BUILTIN gcShadowCount 0
+PUSH 1
+ADD
+RETURN
+END

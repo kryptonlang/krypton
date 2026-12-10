@@ -1,0 +1,7 @@
+FUNC __main__ 0
+PUSH "hello windows arm64"
+BUILTIN print 1
+POP
+PUSH 42
+RETURN
+END

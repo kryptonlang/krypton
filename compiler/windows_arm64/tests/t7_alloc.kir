@@ -1,0 +1,15 @@
+FUNC __main__ 0
+LOCAL p
+PUSH 16
+BUILTIN bufNew 1
+STORE p
+LOAD p
+PUSH 0
+PUSH 42
+BUILTIN bufSetQwordAt 3
+POP
+LOAD p
+PUSH 0
+BUILTIN bufGetQwordAt 2
+RETURN
+END

@@ -1,0 +1,11 @@
+FUNC __main__ 0
+PUSH "  hello world  "
+BUILTIN trim 1
+PUSH 6
+PUSH 11
+BUILTIN substring 3
+BUILTIN print 1
+POP
+PUSH 42
+RETURN
+END

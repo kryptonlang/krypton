@@ -1,0 +1,19 @@
+FUNC __main__ 0
+LOCAL h
+BUILTIN sbNew 0
+STORE h
+LOAD h
+PUSH "ab"
+BUILTIN sbAppend 2
+STORE h
+LOAD h
+PUSH "cd"
+BUILTIN sbAppend 2
+STORE h
+LOAD h
+BUILTIN sbToString 1
+BUILTIN print 1
+POP
+PUSH 42
+RETURN
+END

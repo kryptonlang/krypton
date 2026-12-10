@@ -1,0 +1,9 @@
+FUNC __main__ 0
+PUSH 1.5
+PUSH 2.25
+BUILTIN fadd 2
+PUSH 4.0
+BUILTIN fmul 2
+BUILTIN floatToInt 1
+RETURN
+END

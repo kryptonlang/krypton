@@ -1,0 +1,11 @@
+FUNC getg 0
+LOAD g
+RETURN
+END
+FUNC __main__ 0
+LOCAL g
+PUSH 42
+STORE g
+CALL getg 0
+RETURN
+END

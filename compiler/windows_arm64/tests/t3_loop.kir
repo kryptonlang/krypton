@@ -1,0 +1,18 @@
+FUNC __main__ 0
+LOCAL i
+PUSH 0
+STORE i
+LABEL top
+LOAD i
+PUSH 10
+LT
+JUMPIFNOT done
+LOAD i
+PUSH 1
+ADD
+STORE i
+JUMP top
+LABEL done
+LOAD i
+RETURN
+END

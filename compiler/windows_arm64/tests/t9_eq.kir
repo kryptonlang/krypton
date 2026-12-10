@@ -1,0 +1,6 @@
+FUNC __main__ 0
+PUSH "abc"
+PUSH "abc"
+EQ
+RETURN
+END

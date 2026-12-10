@@ -1,0 +1,10 @@
+FUNC __main__ 0
+PUSH "abc"
+PUSH 1
+INDEX
+BUILTIN print 1
+POP
+PUSH "hello"
+BUILTIN len 1
+RETURN
+END

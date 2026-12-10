@@ -1,0 +1,9 @@
+FUNC __main__ 0
+PUSH 3.14159
+PUSH 2
+BUILTIN fformat 2
+BUILTIN print 1
+POP
+PUSH 42
+RETURN
+END
