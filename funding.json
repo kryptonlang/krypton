@@ -1,0 +1,53 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Brian Keith Thompson",
+    "email": "brian@kryptonbytes.com",
+    "description": "Solo developer in Louisville, Kentucky, building Krypton, a self-hosting programming language, Kryptos Linux, a Wayland-only Linux distribution built from scratch, and Synapse, a privacy-first Gecko-based desktop browser. KryptonBytes, LLC is my Louisville technology services company (cybersecurity, data recovery, repair, custom builds).",
+    "webpageUrl": {
+      "url": "https://krypton-lang.org",
+      "wellKnown": "https://krypton-lang.org/.well-known/funding-manifest-urls"
+    }
+  },
+  "projects": [
+    {
+      "guid": "krypton",
+      "name": "Krypton",
+      "description": "A self-hosting programming language that compiles straight to native machine code with no C or Clang toolchain underneath. 62 releases, about 4,900 commits, full mark-sweep garbage collection, own scripting dialect (KryptScript) and native UI framework (Objective-K with Socam/SmackUI and the libobjk object runtime). Runs on macOS (arm64), Linux (x86_64 and AArch64) and Windows. Latest stable macOS release 2.4.9, signed and notarized, distributed via Homebrew, with a browser playground at krypton-lang.org.",
+      "webpageUrl": {
+        "url": "https://krypton-lang.org",
+        "wellKnown": "https://krypton-lang.org/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/kryptonlang/krypton"
+      },
+      "licenses": ["spdx:Apache-2.0"],
+      "tags": ["programming-language", "compiler", "systems-programming", "operating-system", "developer-tools", "garbage-collection", "self-hosting", "open-source"]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank-transfer",
+        "type": "bank",
+        "address": "",
+        "description": "Will accept direct bank transfer. Please email for details."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "krypton-development-2027",
+        "status": "active",
+        "name": "Krypton core development",
+        "description": "One-time funding for continued Krypton development: shipping the 2.5.0 release with the new garbage collector on both Linux backends, completing Objective-K, Socam and libobjk parity on AArch64, and keeping the macOS, Linux and Windows backends in step.",
+        "amount": 25000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["bank-transfer"]
+      }
+    ]
+  }
+}
