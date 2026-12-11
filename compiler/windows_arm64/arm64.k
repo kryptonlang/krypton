@@ -531,6 +531,9 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if cn == "shl" || cn == "shr" { emit "44" }
         if cn == "bitNot" { emit "24" }
         if cn == "writeBytes" { emit "36" }
+        if cn == "repeat" { emit "40" }
+        if cn == "ptrAdd" { emit "40" }
+        if cn == "ptrToInt" { emit "28" }
         emit "4"
     }
     if op == "BUILTIN" {
@@ -542,10 +545,20 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if startsWith(bop, "bufGetQwordAt ") { emit "36" }
         if startsWith(bop, "bufSetByte ") { emit "44" }
         if startsWith(bop, "bufGetByte ") { emit "40" }
+        if startsWith(bop, "bufStr ") { emit "16" }
+        if startsWith(bop, "bufSetWordAt ") { emit "44" }
+        if startsWith(bop, "bufGetWordAt ") { emit "40" }
+        if startsWith(bop, "bufSetDwordAt ") { emit "48" }
+        if startsWith(bop, "bufGetDwordAt ") { emit "40" }
+        if startsWith(bop, "isDigit") { emit "44" }
+        if startsWith(bop, "ptrToInt") { emit "28" }
+        if startsWith(bop, "gcMark") { emit "20" }
+        if startsWith(bop, "gcSweep") { emit "20" }
+        if startsWith(bop, "intToPtr") { emit "20" }
         if startsWith(bop, "callPtr") { emit "28" }
         if startsWith(bop, "gcShadowCount") { emit "28" }
         if startsWith(bop, "gcShadowPush") { emit "36" }
-        if startsWith(bop, "gcShadowPop") { emit "36" }
+        if startsWith(bop, "gcShadowPop") { emit "40" }
         if startsWith(bop, "fadd") || startsWith(bop, "fsub") || startsWith(bop, "fmul") || startsWith(bop, "fdiv") { emit "40" }
         if startsWith(bop, "feq") || startsWith(bop, "flt") || startsWith(bop, "fgt") { emit "56" }
         if startsWith(bop, "fsqrt") || startsWith(bop, "ffloor") || startsWith(bop, "fceil") { emit "28" }
@@ -738,7 +751,7 @@ func emitEq(atoiOff, isnumOff, thisOff) {
     c = c + e_asrImm1(10, 24) + e_cmp(10, 0) + e_movr(30, 23) + e_cset(0, 1) + e_ret()  // [116..132]
     c = c + e_cmp(24, 25) + e_movr(30, 23) + e_cset(0, 1) + e_ret()           // [136..148] .both_int
     c = c + e_movr(0, 24) + e_bl(isnumOff - (thisOff + 156)) + e_cbz(0, 72)   // [152,156,160] .b_int: isnum(a)? no -> .ne (232)
-    c = c + e_movr(0, 24) + e_bl(atoiOff - (thisOff + 164))                   // [164,168] av
+    c = c + e_movr(0, 24) + e_bl(atoiOff - (thisOff + 168))                   // [164,168] av
     c = c + e_asrImm1(10, 25) + e_cmp(10, 0) + e_movr(30, 23) + e_cset(0, 1) + e_ret()  // [172..188]
     // ── byte compare (both strings, at least one non-numeric) ──
     c = c + e_movr(0, 24) + e_movr(1, 25) + e_movz(2, 0)             // [192,196,200] .byte
@@ -1294,6 +1307,9 @@ func emitKpDisp(thisOff, siOff, prOff) {
 
 func e_ldrhO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(30816 + xm + p / 65536, p % 65536) }
 func e_ldrhI(wt, xn, off) { let p = (off / 2) * 1024 + xn * 32 + wt  emit wordHL(31040 + p / 65536, p % 65536) }
+func e_ldrwO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(47200 + xm + p / 65536, p % 65536) }
+func e_strhR(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(30752 + xm + p / 65536, p % 65536) }
+func e_strw0(wt, xn) { let p = xn * 32 + wt  emit wordHL(47360, p) }
 func e_lslImm(rd, rn, sh) { let immr = (64 - sh) % 64  let imms = 63 - sh  let p = immr * 65536 + imms * 1024 + rn * 32 + rd  emit wordHL(54080 + p / 65536, p % 65536) }
 func e_lsrImm(rd, rn, sh) { let p = sh * 65536 + 63 * 1024 + rn * 32 + rd  emit wordHL(54080 + p / 65536, p % 65536) }
 func e_yield() { emit wordHL(54531, 8255) }
@@ -1619,6 +1635,7 @@ func runIR(inFile, outFile) {
         let op = opcode(ln)
         if op == "PARAM" || op == "LOCAL" { curDeclared = curDeclared + "\n" + operand(ln) + " " }
         if op == "FUNC" {
+            if environ("KCC_DEBUG_OFF") == "1" { printErr("FUNC " + headName(ln) + " off=" + ((off - RVA_TEXT - STUB) + "") + " actual=" + ((len(sbToString(code)) / 3) + "") + "\n") }
             curFName = headName(ln)
             curDeclared = ""
             let isMain = "0"
@@ -1744,6 +1761,8 @@ func runIR(inFile, outFile) {
             else if cn == "shl" { code = sbAppend(code, c_pop1() + c_pop0() + e_asrImm1(1, 1) + e_asrImm1(0, 0) + e_lslv(0, 0, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
             else if cn == "shr" { code = sbAppend(code, c_pop1() + c_pop0() + e_asrImm1(1, 1) + e_asrImm1(0, 0) + e_lsrv(0, 0, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
             else if cn == "repeat" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_bl(sRepeat - (off + 28)) + c_push())  off = off + 40 }
+            else if cn == "ptrAdd" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_addr(0, 1, 0) + c_push())  off = off + 40 }
+            else if cn == "ptrToInt" { code = sbAppend(code, c_pop0() + e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + 16)) + c_push())  off = off + 28 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             else {
                 if tabHas(funcTab, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
@@ -1760,8 +1779,18 @@ func runIR(inFile, outFile) {
                 off = off + 48
             }
             if startsWith(b, "bufGetQwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_addr(0, 1, 0) + e_ldr0(0, 0) + c_push())  off = off + 36 }
-            if startsWith(b, "bufSetByte ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(2, 2) + e_strbR(2, 0, 1) + c_push())  off = off + 44 }
+            if startsWith(b, "bufSetByte ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(3, 2) + e_strbR(3, 0, 1) + c_push())  off = off + 44 }
             if startsWith(b, "bufGetByte ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrbO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "bufStr ") { code = sbAppend(code, c_pop0() + c_push())  off = off + 16 }
+            if startsWith(b, "bufSetWordAt ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(3, 2) + e_strhR(3, 0, 1) + c_push())  off = off + 44 }
+            if startsWith(b, "bufGetWordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrhO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "bufSetDwordAt ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(3, 2) + e_addr(0, 0, 1) + e_strw0(3, 0) + c_push())  off = off + 48 }
+            if startsWith(b, "bufGetDwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrwO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "isDigit") { code = sbAppend(code, c_pop0() + e_ldrb0(1, 0) + e_subi(1, 1, 48) + e_movz(2, 10) + e_cmp(1, 2) + e_cset(0, 3) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
+            if startsWith(b, "ptrToInt") { code = sbAppend(code, c_pop0() + e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + 16)) + c_push())  off = off + 28 }
+            if startsWith(b, "gcMark") { code = sbAppend(code, e_bl((gcRva + 456) - off) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "gcSweep") { code = sbAppend(code, e_bl((gcRva + 644) - off) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "intToPtr") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "callPtr") {
                 let csp = toInt(indexOf(b, " "))
                 let cargc = toInt(substring(b, csp + 1, len(b)))
@@ -1775,7 +1804,7 @@ func runIR(inFile, outFile) {
             }
             if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
-            if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
+            if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_loadAbs(9, off + 12, RVA_DATA) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 40 }
             if startsWith(b, "fadd") || startsWith(b, "fsub") || startsWith(b, "fmul") || startsWith(b, "fdiv") {
                 code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sFLoad1 - (off + 16)) + e_bl(sFLoad2 - (off + 20)))
                 if startsWith(b, "fadd") { code = sbAppend(code, e_fadd(0, 0, 1)) }
