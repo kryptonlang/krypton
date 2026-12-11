@@ -107,6 +107,11 @@ observable semantics must not:
   string compare, concat length, and mixed numeric strings. The
   Windows command-line parser flushes the final argv token (single-arg
   `arg(0)` used to be NULL and crash).
+  *ObjK:* the headless libobjk runtime runs on Windows ARM64
+  (`tests/test_libobjk_windows_arm64.k`: 256 MB heap arena, 1 MB ObjK
+  arena, class registration, instance liveness). Supporting builtins
+  `bufSetByte`/`bufGetByte`/`callPtr` are implemented; the GC blob no
+  longer contains the Linux `brk` syscall (heap exhaustion traps).
 - [ ] **M3 — `krypton_rt.dll` ARM64:** export directory; bootstrap-mode
   raw runtime block ported from `x64.k` to AArch64, then the
   Krypton-written runtime (`runtime/krypton_rt.k`).

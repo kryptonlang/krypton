@@ -287,6 +287,7 @@ func e_nop() { emit wordHL(54531, 8223) }
 func e_b(dsp)  { let q = dsp / 4  if q < 0 { q = q + 67108864 }  emit wordHL(5120 + q / 65536, q % 65536) }
 func e_bl(dsp) { let q = dsp / 4  if q < 0 { q = q + 67108864 }  emit wordHL(37888 + q / 65536, q % 65536) }
 func e_br(rm)  { emit wordHL(54815, rm * 32) }
+func e_blr(rm) { emit wordHL(54847, rm * 32) }
 func e_cbz(rt, dsp)  { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + rt  emit wordHL(46080 + p / 65536, p % 65536) }
 func e_cbnz(rt, dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + rt  emit wordHL(46336 + p / 65536, p % 65536) }
 func e_ldrw0(rt, rn) { emit wordHL(47424, rn * 32 + rt) }   // ldr Wt,[Xn] (imm0)
@@ -534,11 +535,14 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
     }
     if op == "BUILTIN" {
         let bop = operand(ln)
-        if startsWith(bop, "exit") { emit "12" }
+        if startsWith(bop, "exit") { emit "16" }
         if startsWith(bop, "print ") { emit "136" }
-        if startsWith(bop, "bufNew ") { emit "20" }
-        if startsWith(bop, "bufSetQwordAt ") { emit "44" }
-        if startsWith(bop, "bufGetQwordAt ") { emit "32" }
+        if startsWith(bop, "bufNew ") { emit "24" }
+        if startsWith(bop, "bufSetQwordAt ") { emit "48" }
+        if startsWith(bop, "bufGetQwordAt ") { emit "36" }
+        if startsWith(bop, "bufSetByte ") { emit "44" }
+        if startsWith(bop, "bufGetByte ") { emit "40" }
+        if startsWith(bop, "callPtr") { emit "28" }
         if startsWith(bop, "gcShadowCount") { emit "28" }
         if startsWith(bop, "gcShadowPush") { emit "36" }
         if startsWith(bop, "gcShadowPop") { emit "36" }
@@ -680,7 +684,14 @@ func emitStrInt(allocOff, thisOff) {
     c = c + e_subi(1, 1, 1) + e_movz(2, 48) + e_strb(2, 1)           // [92] .zero: x1--; *x1='0'
     c = c + e_cbz(6, 16)                                             // [104] .signcheck: x6==0 -> .done (120)
     c = c + e_subi(1, 1, 1) + e_movz(2, 45) + e_strb(2, 1)           // [108] x1--; *x1='-'
-    c = c + e_movr(0, 1) + e_movr(30, 24) + e_ret()                  // [120] .done: x0=x1; restore lr; ret
+    // Scheme A: every value pointer must be even. The digit start can be odd
+    // (buffer end is fixed), so shift the string one byte left when needed.
+    c = c + e_tst1(1) + e_beq(40)                                    // [120,124] even -> .ret (164)
+    c = c + e_movr(5, 1) + e_subi(6, 1, 1)                           // [128,132] src; dst
+    c = c + e_ldrb0(2, 5) + e_strb(2, 6) + e_cbz(2, 16)              // [136,140,144] .mv: copy
+    c = c + e_addi(5, 5, 1) + e_addi(6, 6, 1) + e_b(0 - 20)          // [148..156] advance; -> .mv
+    c = c + e_subi(1, 1, 1)                                          // [160] .mvdone
+    c = c + e_movr(0, 1) + e_movr(30, 24) + e_ret()                  // [164] .ret: x0=x1; restore lr; ret
     emit c
 }
 func emitAtoi() {
@@ -839,7 +850,7 @@ func emitIsTruthy() {
 func emitGcBlob() {
     let b = ""
     b = b + "xE1x0BxBFxA9xE3x13xBFxA9xE5x1BxBFxA9xE7x23xBFxA9xE9x2BxBFxA9xEBx33xBFxA9xEDx3BxBFxA9xEFx43xBFxA9xF1x4BxBFxA9xF3x53xBFxA9xF5x5FxBFxA9xF8x67xBFxA9xFAx6FxBFxA9xFCx77xBFxA9xFEx7FxBFxA9x11x00x00x94xFEx7FxC1xA8xFCx77xC1xA8xFAx6FxC1xA8xF8x67xC1xA8xF5x5FxC1xA8xF3x53xC1xA8xF1x4BxC1xA8xEFx43xC1xA8xEDx3BxC1xA8xEBx33xC1xA8xE9x2BxC1xA8xE7x23xC1xA8xE5x1BxC1xA8xE3x13xC1xA8xE1x0BxC1xA8xC0x03x5FxD6x0Ax17x00x10x4Ax01x40xF9x0Bx7Cx00x91x6BxEDx7Cx92x4Cx05x40xF9x8Cx05x00x91x4Cx05x00xF9x4Cx01x40xF9"
-    b = b + "x8Cx01x0Bx8Bx4Cx01x00xF9x4Cx09x40xF9xCCx00x00xB4x7Fx01x0CxEBx89x00x00x54xA8x0Bx80xD2x60x0Cx80xD2x01x00x00xD4x40x11x40xF9xC0x03x00xB4xEEx03x1FxAAx0Fx08x80xD2x60x03x00xB4x0Dx04x40xF9xADxF9x40x92xBFx01x0BxEBxC2x00x00x54xEEx03x00xAAx00x00x40xF9xEFx05x00xD1x0FxFFxFFxB5x12x00x00x14x0Cx00x40xF9x6Ex00x00xB4xCCx01x00xF9x02x00x00x14x4Cx11x00xF9x4Cx2Dx40xF9x8Cx05x00xD1x4Cx2Dx00xF9x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x00x40x00x91x10x00x00x14"
+    b = b + "x8Cx01x0Bx8Bx4Cx01x00xF9x4Cx09x40xF9xCCx00x00xB4x7Fx01x0CxEBx89x00x00x54x20x33x20xD4xD5x03x20x1FxD5x03x20x1Fx40x11x40xF9xC0x03x00xB4xEEx03x1FxAAx0Fx08x80xD2x60x03x00xB4x0Dx04x40xF9xADxF9x40x92xBFx01x0BxEBxC2x00x00x54xEEx03x00xAAx00x00x40xF9xEFx05x00xD1x0FxFFxFFxB5x12x00x00x14x0Cx00x40xF9x6Ex00x00xB4xCCx01x00xF9x02x00x00x14x4Cx11x00xF9x4Cx2Dx40xF9x8Cx05x00xD1x4Cx2Dx00xF9x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x00x40x00x91x10x00x00x14"
     b = b + "xE0x03x16xAAxD6x02x0Bx8Bx4Cx29x40xF9xDFx02x0CxEBx49x00x00x54xD9xFFxFFx17x0Bx04x00xF9x4Cx0Dx40xF9x0Cx00x00xF9x40x0Dx00xF9x4Cx41x40xF9x8Cx05x00x91x4Cx41x00xF9x56x3Dx00xF9x00x40x00x91x4Cx1Dx40xF9x8Cx05x00x91x4Cx1Dx00xF9x4Dx19x40xF9x2Dx01x00xB4x9Fx01x0DxEBxE3x00x00x54xE0x0Fx1FxF8x06x00x00x94xE0x07x41xF8xEAx0Dx00x10x4Ax01x40xF9x5Fx1Dx00xF9xC0x03x5FxD6xFEx7FxBFxA9x04x00x00x94x32x00x00x94xFEx7FxC1xA8xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9"
     b = b + "x15x0Cx00x10xB5x02x40xF9xF7x03x1FxAAxF3x03x00x91xB8x32x40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x14x00x00x94x73x22x00x91xFBxFFxFFx17xF3x03x14xAAxB8x4Ax40xF9x7Fx02x18xEBxAAx00x00x54x60x02x40xF9x0Cx00x00x94x73x22x00x91xFBxFFxFFx17xB7x46x00xF9xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8xF3x53xC1xA8xC0x03x5FxD6xA1x26x40xF9x1Fx00x01xEBx43x01x00x54xA1x3Ex40xF9x1Fx00x01xEBxE2x00x00x54x02x20x00xD1x43x00x40xF9x83x00xF8xB7x63x00x41xB2x43x00x00xF9xF7x06x00x91"
     b = b + "xC0x03x5FxD6xF3x53xBFxA9xF5x5BxBFxA9xF7x63xBFxA9xF9x6BxBFxA9xFBx73xBFxA9xFEx7FxBFxA9x35x06x00x10xB5x02x40xF9xB3x0Ex40xF9xB8x62x00x91xF7x03x1FxAAxD3x02x00xB4x60x06x40xF9xC0x00xF8xB6x00xF8x40x92x60x06x00xF9xF8x03x13xAAx73x02x40xF9xF9xFFxFFx17x79x02x40xF9x19x03x00xF9xBAx12x40xF9x7Ax02x00xF9xB3x12x00xF9xBAx42x40xF9x5Ax07x00xD1xBAx42x00xF9xBAx2Ex40xF9x5Ax07x00x91xBAx2Ex00xF9xF7x06x00x91xF3x03x19xAAxEBxFFxFFx17xE0x03x17xAAxFEx7FxC1xA8xFBx73xC1xA8xF9x6BxC1xA8xF7x63xC1xA8xF5x5BxC1xA8"
@@ -929,17 +940,20 @@ func e_strbR(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(14368 + xm 
 func e_bgt(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 12 emit wordHL(21504 + p / 65536, p % 65536) }
 func e_movn(rd, imm) { let p = imm * 32 + rd  emit wordHL(37504 + p / 65536, p % 65536) }
 func emitPrintWin(thisOff, gshRva, wfRva, nlRva, negImm) {
-    let c = e_movr(26, 30) + e_movr(1, 0) + e_movz(2, 0)
-    c = c + e_ldrbO(3, 1, 2) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 12)
-    c = c + e_movr(14, 2) + e_movr(15, 1) + e_movn(0, negImm)
-    c = c + e_bl(gshRva - (thisOff + 40)) + e_movr(13, 0)
-    c = c + e_movr(0, 13) + e_movr(1, 15) + e_movr(2, 14)
-    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)
-    c = c + e_bl(wfRva - (thisOff + 72)) + e_addi(31, 31, 16)
-    c = c + e_movr(0, 13) + e_loadAbs(1, thisOff + 84, nlRva) + e_movz(2, 1)
-    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)
-    c = c + e_bl(wfRva - (thisOff + 108)) + e_addi(31, 31, 16)
-    c = c + e_movz(0, 0) + e_movr(30, 26) + e_ret()
+    // ABI-safe: preserve x24-x27. WriteFile clobbers x13-x15, and callers
+    // (e.g. sKpDisp keeps its LR in x25) may hold values in callee-saved regs.
+    let c = e_stp(24, 25, 31, -2) + e_stp(26, 27, 31, -2) + e_movr(26, 30)   // [0,4,8]
+    c = c + e_movr(1, 0) + e_movz(2, 0)                                       // [12,16]
+    c = c + e_ldrbO(3, 1, 2) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 12)   // [20..32] strlen
+    c = c + e_movr(24, 2) + e_movr(25, 1) + e_movn(0, negImm)                 // [36,40,44]
+    c = c + e_bl(gshRva - (thisOff + 48)) + e_movr(27, 0)                     // [48,52] handle
+    c = c + e_movr(0, 27) + e_movr(1, 25) + e_movr(2, 24)                     // [56,60,64]
+    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)                 // [68,72,76]
+    c = c + e_bl(wfRva - (thisOff + 80)) + e_addi(31, 31, 16)                 // [80,84]
+    c = c + e_movr(0, 27) + e_adrp(1, thisOff + 92, nlRva) + e_addi(1, 1, nlRva % 4096) + e_movz(2, 1)  // [88..100]
+    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)                 // [104,108,112]
+    c = c + e_bl(wfRva - (thisOff + 116)) + e_addi(31, 31, 16)                // [116,120]
+    c = c + e_movz(0, 0) + e_movr(30, 26) + e_ldp(26, 27, 31, 2) + e_ldp(24, 25, 31, 2) + e_ret()  // [124..140]
     emit c
 }
 func emitSbNew(allocOff, thisOff) {
@@ -1457,8 +1471,8 @@ func runIR(inFile, outFile) {
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
     let STUB = 164
-    let DATA_VSIZE = 135168
-    let OPTOP_OFF = 131328
+    let DATA_VSIZE = 268435456
+    let OPTOP_OFF = 268435200
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
     let mainStart = 0 - 1
@@ -1738,14 +1752,27 @@ func runIR(inFile, outFile) {
         }
         if op == "BUILTIN" {
             let b = operand(ln)
-            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 80) - (off + 8)))  off = off + 12 }
-            if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_bl(sAlloc - (off + 8)) + c_push())  off = off + 20 }
+            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl((RVA_TEXT + 80) - (off + 12)))  off = off + 16 }
+            if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl(sAlloc - (off + 12)) + c_push())  off = off + 24 }
             if startsWith(b, "bufSetQwordAt ") {
-                code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16))
+                code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1))
                 code = sbAppend(code, e_addr(0, 0, 1) + e_str0(2, 0) + e_movr(0, 2) + c_push())
-                off = off + 44
+                off = off + 48
             }
-            if startsWith(b, "bufGetQwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_addr(0, 1, 0) + e_ldr0(0, 0) + c_push())  off = off + 32 }
+            if startsWith(b, "bufGetQwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_addr(0, 1, 0) + e_ldr0(0, 0) + c_push())  off = off + 36 }
+            if startsWith(b, "bufSetByte ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(2, 2) + e_strbR(2, 0, 1) + c_push())  off = off + 44 }
+            if startsWith(b, "bufGetByte ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrbO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "callPtr") {
+                let csp = toInt(indexOf(b, " "))
+                let cargc = toInt(substring(b, csp + 1, len(b)))
+                let kc = sbNew()
+                kc = sbAppend(kc, e_addi(17, 20, (cargc - 1) * 16))
+                kc = sbAppend(kc, e_ldr0(16, 17) + e_blr(16))
+                kc = sbAppend(kc, e_ldr0(0, 20) + e_addi(20, 20, (cargc - 1) * 16))
+                kc = sbAppend(kc, c_push())
+                code = sbAppend(code, sbToString(kc))
+                off = off + 28
+            }
             if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
             if startsWith(b, "gcShadowPop") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_subr(10, 10, 0) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
@@ -1860,7 +1887,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "sbNew")      { code = sbAppend(code, e_bl(sSbNew - off) + c_push())  off = off + 12 }
             if startsWith(b, "sbAppend")   { code = sbAppend(code, c_pop0() + c_pop1() + e_tst1(0) + e_beq(16) + e_movr(11, 1) + e_bl(sStrInt - (off + 28)) + e_movr(1, 11) + e_bl(sSbAppend - (off + 36)) + c_push())  off = off + 48 }
             if startsWith(b, "sbToString") { code = sbAppend(code, c_pop0() + e_bl(sSbToString - (off + 8)) + c_push())  off = off + 20 }
-            if startsWith(b, "printErr")   { code = sbAppend(code, c_pop0() + e_bl(sPrintErr - (off + 8)) + e_movz(0, 1) + c_push())  off = off + 24 }
+            if startsWith(b, "printErr")   { code = sbAppend(code, c_pop0() + e_bl(sPrintErr - (off + 8)) + e_movz(0, 3) + c_push())  off = off + 24 }
             if startsWith(b, "replace")    { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_bl(sReplace - (off + 24)) + c_push())  off = off + 36 }
             if startsWith(b, "argCount") { code = sbAppend(code, e_bl(sArgCount - off) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "arg") && !startsWith(b, "argCount") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_bl(sArg - (off + 12)) + c_push())  off = off + 24 }
@@ -1870,22 +1897,22 @@ func runIR(inFile, outFile) {
                 let kc = sbNew()
                 kc = sbAppend(kc, c_pop0())
                 kc = sbAppend(kc, e_bl(sKpDisp - (off + 8)))
-                kc = sbAppend(kc, e_movz(0, 1))
+                kc = sbAppend(kc, e_movz(0, 3))
                 kc = sbAppend(kc, c_push())
                 code = sbAppend(code, sbToString(kc))
                 off = off + 24
             }
-            if startsWith(b, "gcCollect")    { code = sbAppend(code, e_bl((gcRva + 436) - off) + e_movz(0, 1) + c_push())  off = off + 16 }
+            if startsWith(b, "gcCollect")    { code = sbAppend(code, e_bl((gcRva + 436) - off) + e_movz(0, 3) + c_push())  off = off + 16 }
             if startsWith(b, "gcAllocCount") { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcLimit")      { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 6) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
-            if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 1) + c_push())  off = off + 36 }
+            if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 3) + c_push())  off = off + 36 }
             if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(1, 10, 4) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 48 }
             if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 16) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
-            if startsWith(b, "pause") { code = sbAppend(code, e_yield() + e_movz(0, 1) + c_push())  off = off + 16 }
-            if startsWith(b, "mfence") { code = sbAppend(code, e_dmbIsh() + e_dsbIsh() + e_movz(0, 1) + c_push())  off = off + 20 }
-            if startsWith(b, "lfence") { code = sbAppend(code, e_dmbIshld() + e_dsbIsh() + e_movz(0, 1) + c_push())  off = off + 20 }
-            if startsWith(b, "sfence") { code = sbAppend(code, e_dmbIshst() + e_dsbIsh() + e_movz(0, 1) + c_push())  off = off + 20 }
+            if startsWith(b, "pause") { code = sbAppend(code, e_yield() + e_movz(0, 3) + c_push())  off = off + 16 }
+            if startsWith(b, "mfence") { code = sbAppend(code, e_dmbIsh() + e_dsbIsh() + e_movz(0, 3) + c_push())  off = off + 20 }
+            if startsWith(b, "lfence") { code = sbAppend(code, e_dmbIshld() + e_dsbIsh() + e_movz(0, 3) + c_push())  off = off + 20 }
+            if startsWith(b, "sfence") { code = sbAppend(code, e_dmbIshst() + e_dsbIsh() + e_movz(0, 3) + c_push())  off = off + 20 }
             if startsWith(b, "rdtsc")        { code = sbAppend(code, wordHL(54587, 57408) + e_movz(1, 34) + e_lslv(0, 0, 1) + e_lsrv(0, 0, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 32 }
             if startsWith(b, "structNew")  { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
             if startsWith(b, "envNew")     { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
@@ -1904,16 +1931,17 @@ func runIR(inFile, outFile) {
                 kc = sbAppend(kc, c_pop0() + e_movr(12, 0))
                 kc = sbAppend(kc, e_movz(0, 65525) + e_movk16(0, 65535))
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 92) - (off + 20)))
-                kc = sbAppend(kc, e_movr(13, 0) + e_movz(2, 0))
+                // Handle/len in callee-saved regs: WriteFile clobbers x13/x14.
+                kc = sbAppend(kc, e_movr(27, 0) + e_movz(2, 0))
                 kc = sbAppend(kc, e_ldrbO(3, 12, 2) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 12))
-                kc = sbAppend(kc, e_movr(14, 2) + e_movr(0, 13) + e_movr(1, 12))
+                kc = sbAppend(kc, e_movr(24, 2) + e_movr(0, 27) + e_movr(1, 12))
                 kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 104) - (off + 72)))
-                kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 13))
+                kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 27))
                 kc = sbAppend(kc, e_loadAbs(1, off + 84, nlRva) + e_movz(2, 1))
                 kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 104) - (off + 108)))
-                kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 14) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
+                kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 24) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
                 code = sbAppend(code, sbToString(kc))
                 off = off + 136
             }
