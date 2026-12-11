@@ -98,6 +98,15 @@ observable semantics must not:
   (ASLR); `.text` is writable in IR mode for that one store. Remaining:
   boxed f64 + float BUILTINs, SETFIELD/GETFIELD/INDEX, TRY/THROW,
   string BUILTINs (len/trim/substr/...), shadow-stack BUILTINs.
+  *Scheme A low-bit tagging* (`docs/design/low-bit-tagging.md`) is
+  implemented in this backend: int = `(v<<1)|1`, pointer = raw even
+  address, discriminator `tst #1`. `.rdata` literals are padded to even
+  spans (`spanEven`). Full acceptance suite `t1`–`t20` passes in-guest
+  (exit codes 42/42/10/42/41/42/42/7/1/1/2/42/15/42/42/42/5/0/42/42 with
+  correct prints), plus a 19-case diagnostic suite for EQ/NEQ/LT/GT,
+  string compare, concat length, and mixed numeric strings. The
+  Windows command-line parser flushes the final argv token (single-arg
+  `arg(0)` used to be NULL and crash).
 - [ ] **M3 — `krypton_rt.dll` ARM64:** export directory; bootstrap-mode
   raw runtime block ported from `x64.k` to AArch64, then the
   Krypton-written runtime (`runtime/krypton_rt.k`).
