@@ -622,6 +622,15 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if startsWith(bop, "hasField") { emit "36" }
         if startsWith(bop, "structFields") { emit "20" }
         if startsWith(bop, "isSpace") { emit "28" }
+        if startsWith(bop, "bufGetQword ") { emit "24" }
+        if startsWith(bop, "parseInt") { emit "20" }
+        if startsWith(bop, "fround") { emit "72" }
+        if startsWith(bop, "bufGetDword ") { emit "32" }
+        if startsWith(bop, "bufGetWord ") { emit "32" }
+        if startsWith(bop, "bufSetDword ") { emit "36" }
+        if startsWith(bop, "bufSetWord ") { emit "36" }
+        if startsWith(bop, "abs") { emit "40" }
+        if startsWith(bop, "environ") { emit "68" }
         if startsWith(bop, "loadLibrary") { emit "20" }
         if startsWith(bop, "getProcAddress") { emit "40" }
         if startsWith(bop, "callDll0") { emit "20" }
@@ -1597,7 +1606,7 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 188
+    let STUB = 200
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
@@ -1716,10 +1725,20 @@ func runIR(inFile, outFile) {
     let gcSlotRva = gcRva + 864
     let textRaw = roundUpN(STUB + codeSize + 24576 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
+    // Import layout is computed from the name list (never hardcode offsets).
+    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA"
+    let nImp = toInt(lineCount(impNameList))
+    let relStr = (nImp + 1) * 16 + 40
+    let relDll = relStr
+    let k2 = 0
+    while k2 < nImp { relDll = relDll + 2 + len(getLine(impNameList, k2)) + 1  k2 = k2 + 1 }
+    let relNl = relDll + 13
+    let relLc = relNl + 1
+    if relLc % 8 > 0 { relLc = relLc + (8 - relLc % 8) }
     let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
-    if impOff % 4096 > 3592 { impOff = impOff + (4096 - (impOff % 4096)) }
-    let lcOff = impOff + 344
+    if impOff % 4096 > (4096 - relLc - 160) { impOff = impOff + (4096 - impOff % 4096) }
+    let lcOff = impOff + relLc
     let rdataContent = lcOff + 160
     // Export directory (DLL exports) after the load config.
     let dllBaseName = outFile
@@ -1741,8 +1760,8 @@ func runIR(inFile, outFile) {
     let RVA_DATA = RVA_RELOC + 4096
     let impRva = RVA_RDATA + impOff
     let lcRva = RVA_RDATA + lcOff
-    let iatRva = impRva + 80
-    let nlRva = RVA_RDATA + impOff + 341
+    let iatRva = impRva + (nImp + 1) * 8
+    let nlRva = RVA_RDATA + impOff + relNl
     let opTopRva = RVA_DATA + OPTOP_OFF
 
     // Pass 2: emit code.
@@ -2079,6 +2098,31 @@ func runIR(inFile, outFile) {
             if startsWith(b, "hasField")   { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sHasField - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             if startsWith(b, "structFields") { code = sbAppend(code, c_pop0() + e_bl(sStructFields - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "isSpace") { code = sbAppend(code, c_pop0() + e_bl(sIsSpace - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
+            if startsWith(b, "bufGetQword ") { code = sbAppend(code, c_pop1() + e_movz(0, 0) + e_ldr0(0, 1) + c_push())  off = off + 24 }
+            if startsWith(b, "parseInt") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
+            if startsWith(b, "fround") {
+                code = sbAppend(code, c_pop0() + e_bl(sFLoad1 - (off + 8)))
+                code = sbAppend(code, e_fcmp0(0) + e_cset(6, 5) + e_fabs(0, 0))
+                code = sbAppend(code, e_movz(1, 1) + e_scvtf(1, 1) + e_movz(2, 2))
+                code = sbAppend(code, e_scvtf(2, 2) + e_fdiv(1, 1, 2))
+                code = sbAppend(code, e_fadd(0, 0, 1) + e_frintm(0, 0))
+                code = sbAppend(code, e_cbz(6, 8) + e_fneg(0, 0))
+                code = sbAppend(code, e_bl(sFBox - (off + 60)) + c_push())
+                off = off + 72
+            }
+            if startsWith(b, "bufGetDword ") { code = sbAppend(code, c_pop1() + e_movz(0, 0) + e_ldrwO(0, 1, 31) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 32 }
+            if startsWith(b, "bufGetWord ") { code = sbAppend(code, c_pop1() + e_movz(0, 0) + e_ldrhO(0, 1, 31) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 32 }
+            if startsWith(b, "bufSetDword ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_strw0(0, 1) + e_movr(0, 1) + c_push())  off = off + 36 }
+            if startsWith(b, "bufSetWord ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_strhR(0, 1, 31) + e_movr(0, 1) + c_push())  off = off + 36 }
+            if startsWith(b, "abs") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_cmpi0(0) + e_bge(8) + e_subr(0, 31, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "environ") {
+                // GetEnvironmentVariableA(name, alloc(4096), 4096); "" if unset.
+                // The buffer lives in callee-saved x25 across the API call.
+                code = sbAppend(code, c_pop0() + e_movr(12, 0) + e_movz(0, 4096) + e_bl(sAlloc - (off + 16)))
+                code = sbAppend(code, e_movr(25, 0) + e_movr(1, 25) + e_movr(0, 12) + e_movz(2, 4096) + e_bl((RVA_TEXT + 188) - (off + 36)))
+                code = sbAppend(code, e_cbz(0, 12) + e_movr(0, 25) + e_b(12) + e_strb(31, 25) + e_movr(0, 25) + c_push())
+                off = off + 68
+            }
             if startsWith(b, "loadLibrary") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 164) - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "getProcAddress") { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
             if startsWith(b, "callDll0") { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 24 }
@@ -2159,6 +2203,7 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 152, iatRva) + e_ldrOff(16, (iatRva % 4096) + 48) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 164, iatRva) + e_ldrOff(16, (iatRva % 4096) + 56) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 176, iatRva) + e_ldrOff(16, (iatRva % 4096) + 64) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 188, iatRva) + e_ldrOff(16, (iatRva % 4096) + 72) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
@@ -2262,32 +2307,21 @@ func runIR(inFile, outFile) {
         }
         i = i + 1
     }
-    let hint0Rva = impRva + 200
-    let hint1Rva = impRva + 214
-    let hint2Rva = impRva + 229
-    let hint3Rva = impRva + 241
-    let hint4Rva = impRva + 255
-    let hint5Rva = impRva + 271
-    let hint6Rva = impRva + 282
-    let hint7Rva = impRva + 296
-    let hint8Rva = impRva + 311
-    let dllRva = impRva + 328
-    let impHx = w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(hint7Rva, 0) + w64le(hint8Rva, 0) + w64le(0, 0)
-        + w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(hint7Rva, 0) + w64le(hint8Rva, 0) + w64le(0, 0)
-        + w32le(impRva) + w32le(0) + w32le(0) + w32le(dllRva) + w32le(iatRva)
+    let iltHx = ""
+    let strHx2 = ""
+    let cur2 = relStr
+    let k3 = 0
+    while k3 < nImp {
+        let nm = getLine(impNameList, k3)
+        iltHx = iltHx + w64le(impRva + cur2, 0)
+        strHx2 = strHx2 + w16le(0) + asc(nm) + "x00"
+        cur2 = cur2 + 2 + len(nm) + 1
+        k3 = k3 + 1
+    }
+    let impHx = iltHx + w64le(0, 0) + iltHx + w64le(0, 0)
+        + w32le(impRva) + w32le(0) + w32le(0) + w32le(impRva + relDll) + w32le(iatRva)
         + zeros(20)
-        + w16le(0) + asc("ExitProcess") + "x00"
-        + w16le(0) + asc("GetStdHandle") + "x00"
-        + w16le(0) + asc("WriteFile") + "x00"
-        + w16le(0) + asc("CreateFileA") + "x00"
-        + w16le(0) + asc("GetFileSizeEx") + "x00"
-        + w16le(0) + asc("ReadFile") + "x00"
-        + w16le(0) + asc("CloseHandle") + "x00"
-        + w16le(0) + asc("LoadLibraryA") + "x00"
-        + w16le(0) + asc("GetProcAddress") + "x00"
-        + asc("kernel32.dll") + "x00"
-        + hb(10)
-        + zeros(2)
+        + strHx2 + asc("kernel32.dll") + "x00" + hb(10) + zeros(relLc - relNl - 1)
     let lcHx = w32le(152) + w32le(0) + w16le(0) + w16le(0)
         + w32le(0) + w32le(0) + w32le(0)
         + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0)
@@ -2351,8 +2385,8 @@ func runIR(inFile, outFile) {
 
     let dataHx = w64le(0x2DDFA232, 0x2B99) + zeros(504)
 
-    let hex0 = emitPE1(0, textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 160, lcRva, relocHx, exportRva, exportSize, isDll)
-    writeBytes(outFile, emitPE1(peChecksum(hex0), textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 160, lcRva, relocHx, exportRva, exportSize, isDll))
+    let hex0 = emitPE1(0, textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + (nImp + 1) * 16, lcRva, relocHx, exportRva, exportSize, isDll)
+    writeBytes(outFile, emitPE1(peChecksum(hex0), textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + (nImp + 1) * 16, lcRva, relocHx, exportRva, exportSize, isDll))
     print("wrote " + outFile)
 }
 

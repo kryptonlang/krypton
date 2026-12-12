@@ -1,6 +1,8 @@
 # Windows ARM64 DLL test
 
 Builds the first KFoundation DLL slice and a loader that uses it.
+The DLL is the core runtime: **Krypton Foundation** (`Krypton.Foundation`),
+`kryptonfoundation.dll` on Windows (`libkryptonfoundation` on macOS/Linux).
 
     # in the repo root, emit IR with the frontend:
     kcc --ir compiler/windows_arm64/tests/dll/kf_dll.k     > /tmp/kf_dll.kir

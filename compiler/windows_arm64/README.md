@@ -4,6 +4,19 @@ Native Windows ARM64 (PE/COFF, Machine `0xAA64`) codegen for Krypton,
 parallel to `compiler/windows_x86/x64.k` (x86_64) and
 `compiler/linux_aarch64/elf.k` (AArch64 ELF).
 
+## Naming
+
+- Core runtime: **Krypton Foundation** (short **KFoundation**, namespace
+  style `Krypton.Foundation`): `kryptonfoundation.dll` on Windows,
+  `libkryptonfoundation` on macOS/Linux.
+- Shell: **KASH** (Krypton Atomic Shell), a sealed, install-first kapsule at
+  `/kapsules/kash` (shebang `#!/kapsules/kash`); the `kst` runner is at
+  `/kapsules/kst` (shebang `#!/kapsules/kst`).
+- Entry naming: `excite` is the primary entry function; `main` is a
+  permanent alias and `just run` is grandfathered.
+- Windows elements use Windows-native file names and conventions while
+  keeping the same Krypton product names and APIs as macOS/Linux.
+
 ## Architecture (chosen)
 
 Fork-and-retarget, following the proven cross-emitter pattern of

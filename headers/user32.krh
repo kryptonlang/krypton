@@ -58,13 +58,13 @@ jxt {
     func RedrawWindow(hwnd, rect, region, flags)
 
     // ── Modal dialog primitives ───────────────────────────────────
-    func MessageBoxA(hwnd, text, caption, type)
-    func MessageBeep(type)
+    func MessageBoxA(hwnd, text, caption, msgType)
+    func MessageBeep(beepType)
 
     // ── Resources / cursors / icons ───────────────────────────────
     func LoadCursorA(instance, name)
     func LoadIconA(instance, name)
-    func LoadImageA(instance, name, type, cx, cy, fuLoad)
+    func LoadImageA(instance, name, imgType, cx, cy, fuLoad)
     func SetCursor(cursor)
     func ShowCursor(show)
 

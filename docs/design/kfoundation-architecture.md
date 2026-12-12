@@ -14,6 +14,9 @@ into the core runtime. This document is the authority for every platform.
   registry conventions where Windows expects them, while keeping the same
   Krypton product names and APIs as macOS/Linux so code and docs stay
   portable.
+- **Entry naming.** `excite` is the primary program entry function; `main`
+  is a permanent alias, and `just run` remains grandfathered. Backends,
+  tooling, and documentation accept all three.
 - Exactly **one runtime version number**, shared by the core library and the
   optional UI libraries.
 - **KASH stewardship.** KASH (Krypton Atomic Shell) is a Krypton Foundation
