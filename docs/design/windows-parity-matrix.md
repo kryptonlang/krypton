@@ -1,0 +1,51 @@
+# Windows ARM64 parity matrix
+
+Measured against the macOS-native pipeline. Runtime entries were actually run
+in the Windows 11 ARM64 guest; compile-only entries are marked as such.
+
+| Area | Status | Evidence | Blocker |
+|---|---|---|---|
+| Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
+| Compiler (frontend + driver on Windows) | **missing** | - | M4 driver wiring; `kcc` on Windows still uses the x86 backend |
+| Corpus (`tests/*.k`) | **partial: 98/150** | full sweep, last host | 39 backend IR gaps, 13 frontend platform gaps (below) |
+| libobjk runtime | **works** | `tests/test_libobjk_windows_arm64.k`: `[PASS] Windows ARM64 libobjk runtime` | - |
+| kryptonfoundation.dll | **works** | `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 | - |
+| Objective-K (Windows facade `objkwin`) | **partial** | compiles | ObjC interop (`objc_getClass`) and platform bindings; `environ` now supported |
+| SmackUI -> KapsuleUI (core) | **works at runtime** | `tests/test_kapsuleui_smoke.k` all `[PASS]` (geometry, view tree, software surface) | - |
+| KapsuleUI Vulkan bridge | **missing** | - | `vkEnumerateInstanceVersion` call unsupported; no Vulkan import table on Windows ARM64 |
+| Socam | **missing on Windows** | `stdlib/socam` compiles but is ObjC/AppKit | no ObjC runtime on Windows; no Win32 Socam sibling yet |
+| Closures (`CALL f N`) | **partial** | `tests/closures.k` fully passes | argc >= 2 leaves stack drift; some higher-order cases crash |
+
+## Missing IR (backend), grouped
+
+| Item | Tests |
+|---|---|
+| `BUILTIN exec` | 10 |
+| indirect `CALL` of a non-function value | 6 |
+| `environ` | 3 (now implemented; re-sweep pending) |
+| `readLine` | 3 |
+| `rawAlloc`/`rawFree`/`rawRealloc` | 3 |
+| `sockMake`, `sockConnect`, `memfdCreate`, `ptyMaster`, `unixConnect`, `shellRun` | POSIX-only: not applicable to Windows |
+| `objc_getClass` | macOS-only |
+| `vkEnumerateInstanceVersion` | KapsuleUI Vulkan bridge |
+| `hex`, `bufGetQword`, `fround`, `range`, `parseInt` | 1 each (several now implemented) |
+| `EXPORT` | implemented |
+| `THROW` / `TRY` / `ENDTRY` | 1 |
+
+## Known runtime defects
+
+- `phase_c_nested`: nested struct field chain (`p.pos.x`) passes a non-env
+  value to `sGetField`.
+- Frontend enforces the old `0x7EFFFFFF` integer ceiling for large literals
+  unless the target opts in.
+- 2-arg closure calls leak stack slots (value-correct, pointer drift).
+
+## LSP impact list
+
+- `lsp/kls.k` imports `head:windows`; a Windows ARM64 `kls.exe` is gated by the
+  same backend gaps (closures, sockets, exec, exceptions, environ).
+- KapsuleUI rename: LSP docs/completions referencing SmackUI need the alias
+  transition.
+- Entry naming: LSP entry detection should accept `excite`, `main`, and
+  `just run`.
+- New builtins (`environ`, `buf*` family) belong in completion/builtin tables.

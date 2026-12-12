@@ -404,6 +404,15 @@ func headName(ln) {
     if p < 0 { emit rest }
     emit substring(rest, 0, toInt(p))
 }
+func callArgc(ln) {
+    // "CALL name N" -> N
+    let i = 0
+    while i < len(ln) && ln[i] != " " { i = i + 1 }
+    while i < len(ln) && ln[i] == " " { i = i + 1 }
+    while i < len(ln) && ln[i] != " " { i = i + 1 }
+    if i >= len(ln) { emit "0" }
+    emit substring(ln, i + 1, len(ln))
+}
 func funcArgc(ln) {
     let rest = operand(ln)
     let p = indexOf(rest, " ")
@@ -482,7 +491,7 @@ func buildSlots(ir, fStart, globalTab, isMain) {
     emit sbToString(out)
 }
 // M1 op sizes (bytes). Must match emitted sequences in runIR exactly.
-func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
+func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
     let ln = getLine(ir, i)
     let op = opcode(ln)
     if op == "FUNC" {
@@ -538,6 +547,12 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if cn == "loadLibrary" { emit "20" }
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
+        if indexOf(allFuncs, "\n" + cn + " ") < 0 {
+            // indirect closure call: env insert + fp extract + blr
+            let argc = toInt(callArgc(ln))
+            if argc == 0 { emit "20" }
+            else { emit "48" }
+        }
         emit "4"
     }
     if op == "BUILTIN" {
@@ -559,7 +574,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if startsWith(bop, "gcMark") { emit "20" }
         if startsWith(bop, "gcSweep") { emit "20" }
         if startsWith(bop, "intToPtr") { emit "20" }
-        if startsWith(bop, "callPtr") { emit "28" }
+        if startsWith(bop, "callPtr") { emit "24" }
         if startsWith(bop, "gcShadowCount") { emit "28" }
         if startsWith(bop, "gcShadowPush") { emit "36" }
         if startsWith(bop, "gcShadowPop") { emit "40" }
@@ -1612,10 +1627,14 @@ func runIR(inFile, outFile) {
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
     let mainStart = 0 - 1
+    let allFuncs = ""
     let i = 0
     while i < nlines {
         let ml = getLine(ir, i)
-        if opcode(ml) == "FUNC" && headName(ml) == "__main__" { mainStart = i }
+        if opcode(ml) == "FUNC" {
+            allFuncs = allFuncs + "\n" + headName(ml) + " "
+            if headName(ml) == "__main__" { mainStart = i }
+        }
         i = i + 1
     }
     let globalTab = ""
@@ -1645,7 +1664,7 @@ func runIR(inFile, outFile) {
         if op0 == "PARAM" || op0 == "LOCAL" { declared = declared + "\n" + operand(ln0) + " " }
         if op0 == "LABEL" { labelTabB = sbAppend(labelTabB, "\n" + scope + ":" + operand(ln0) + " " + (aoff + "")) }
         if op0 == "FUNC"  { funcTabB = sbAppend(funcTabB, "\n" + headName(ln0) + " " + (aoff + "")) }
-        let bs = toInt(opBytes1(ir, i, scope, globalTab, declared, curChunks))
+        let bs = toInt(opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs))
         aoff = aoff + bs
         codeSize = codeSize + bs
         i = i + 1
@@ -1910,8 +1929,23 @@ func runIR(inFile, outFile) {
             else if cn == "getProcAddress" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
+            else if tabHas(funcTab, cn) == "0" {
+                // Indirect closure call: f is an env struct; insert it under the
+                // args, then call its __fp__ entry (head entry) with env+args.
+                let argc = toInt(callArgc(ln))
+                let envSlot = toInt(tabLookup(curSlots, cn))
+                let kc = sbNew()
+                kc = sbAppend(kc, e_subi(20, 20, 16))
+                if argc > 0 {
+                    kc = sbAppend(kc, e_movr(10, 20) + e_movz(11, argc))
+                    kc = sbAppend(kc, e_ldr8(12, 10, 2) + e_str0(12, 10) + e_addi(10, 10, 16) + e_subi(11, 11, 1) + e_cbnz(11, 0 - 16))
+                }
+                kc = sbAppend(kc, e_ldrIdx(16, 19, envSlot) + e_str8(16, 20, argc * 2) + e_ldr8(16, 16, 1) + e_blr(16))
+                code = sbAppend(code, sbToString(kc))
+                if argc == 0 { off = off + 20 }
+                else { off = off + 48 }
+            }
             else {
-                if tabHas(funcTab, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
                 code = sbAppend(code, e_bl(toInt(funcVaddrOf(funcTab, cn)) - off))  off = off + 4
             }
         }
@@ -1943,10 +1977,10 @@ func runIR(inFile, outFile) {
                 let kc = sbNew()
                 kc = sbAppend(kc, e_addi(17, 20, (cargc - 1) * 16))
                 kc = sbAppend(kc, e_ldr0(16, 17) + e_blr(16))
-                kc = sbAppend(kc, e_ldr0(0, 20) + e_addi(20, 20, (cargc - 1) * 16))
-                kc = sbAppend(kc, c_push())
+                // callee left its result at [x20]; move it to the IR slot
+                kc = sbAppend(kc, e_ldr0(0, 20) + e_subi(20, 20, (cargc - 1) * 16) + e_str0(0, 20))
                 code = sbAppend(code, sbToString(kc))
-                off = off + 28
+                off = off + 24
             }
             if startsWith(b, "gcShadowCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcShadowPush") { code = sbAppend(code, c_pop0() + e_loadAbs(9, off + 8, RVA_DATA) + e_ldr8(10, 9, 5) + e_addi(10, 10, 1) + e_str8(10, 9, 5) + c_push())  off = off + 36 }
@@ -2176,6 +2210,10 @@ func runIR(inFile, outFile) {
     }
     if off != RVA_TEXT + STUB + codeSize { printErr("windows_arm64 code size mismatch: " + (off + "") + " != " + ((RVA_TEXT + STUB + codeSize) + "") + "\n")  exit(1) }
     let codeHx = sbToString(code)
+    // Invariant: the emitted bytes must match the sizing pass exactly; a drift
+    // silently misplaces every helper address (the counter check alone misses
+    // ops whose emission disagrees with their opBytes1 entry).
+    if len(codeHx) / 3 != codeSize { printErr("windows_arm64: emitted code " + ((len(codeHx) / 3) + "") + " != sizing " + (codeSize + "") + "\n")  exit(1) }
 
     // Entry stub (164B): x20=&opTop; GC/heap init (GB slots + gc_base_slot);
     // bl winArgvInit; bl __main__; w0=[x20]; bl thunk0; thunks 0..6 at
