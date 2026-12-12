@@ -621,6 +621,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
         if startsWith(bop, "gcAllocated") { emit "28" }
         if startsWith(bop, "gcLimit") { emit "28" }
         if startsWith(bop, "gcSetLimit") { emit "36" }
+        if startsWith(bop, "gcSetThreshold") { emit "36" }
         if startsWith(bop, "gcFreelistCount") { emit "48" }
         if startsWith(bop, "gcWalkAllocs") { emit "28" }
         if startsWith(bop, "pause") { emit "16" }
@@ -2116,6 +2117,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "gcAllocated")  { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcLimit")      { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 6) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 3) + c_push())  off = off + 36 }
+            if startsWith(b, "gcSetThreshold") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 3) + c_push())  off = off + 36 }
             if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(1, 10, 4) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 48 }
             if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 16) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "pause") { code = sbAppend(code, e_yield() + e_movz(0, 3) + c_push())  off = off + 16 }
