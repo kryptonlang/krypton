@@ -160,7 +160,10 @@ func readString(text, i) {
     i += 1
     let start = i
     let sb = sbNew()
-    while i < len(text) && text[i] != "\"" {
+    // Raw newline ends the scan: a string literal never spans lines.
+    // (Crossing it produced a STR token with an embedded newline that
+    // crashed downstream consumers instead of a clean syntax error.)
+    while i < len(text) && text[i] != "\"" && text[i] != "\n" {
         if text[i] == "\\" && i + 1 < len(text) {
             if i > start {
                 sb = sbAppend(sb, substring(text, start, i))
@@ -172,6 +175,9 @@ func readString(text, i) {
         else {
             i += 1
         }
+    }
+    if i < len(text) && text[i] == "\n" {
+        compilerSyntaxError("unterminated string literal (newline before closing quote)")
     }
     if i > start {
         sb = sbAppend(sb, substring(text, start, i))
