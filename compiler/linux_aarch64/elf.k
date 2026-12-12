@@ -1648,7 +1648,7 @@ func emitPtyForkExec(opOff) {
     c = c + e_subi(31, 31, 16) + e_str8(11, 31, 0) + e_str8(31, 31, 1)
     c = c + e_movr(0, 11) + e_addi(1, 31, 0)
     c = c + e_movz(2, opOff % 65536) + e_movk16(2, 32512 + opOff / 65536)
-    c = c + e_ldr8(2, 2, 10) + e_movz(8, 221) + e_svc()      // execve(shell,argv,envp)
+    c = c + e_ldr8(2, 2, 26) + e_movz(8, 221) + e_svc()      // execve(shell,argv,envp); envp stashed at GB+208 (slot 26) by _start
     c = c + e_movz(0, 127) + e_movz(8, 93) + e_svc()
     emit c
 }
@@ -2120,7 +2120,7 @@ just run {
             curSlots = buildSlots(ir, i, globalTab, isMain)
             let argc = toInt(funcArgc(ln))
             let localCount = toInt(countLocals(ir, i, globalTab, isMain))
-            if localCount > 255 { printErr("aarch64 function has too many locals\n")  exit(1) }
+            if localCount > 1024 { printErr("aarch64 function has too many locals\n")  exit(1) }   // e_strIdx imm12 = slot*2 (16-byte slots), so slots to 2047 encode; 1024 leaves headroom
             frame = localCount * 16
             code = sbAppend(code, e_subi(31, 31, 16) + e_str0(19, 31) + e_str8(30, 31, 1))   // save x19, x30
             code = sbAppend(code, e_subi(31, 31, frame) + e_addi(19, 31, 0))                 // alloc locals, x19=sp

@@ -169,6 +169,32 @@ func wlBind(fd, registryId, name, iface, version, newId) {
 func wlGetPointer(fd, seatId, ptrId)  { emit _wlSend1(fd, seatId, 0, ptrId) }
 func wlGetKeyboard(fd, seatId, kbId)  { emit _wlSend1(fd, seatId, 1, kbId) }
 func wlGetTouch(fd, seatId, touchId) { emit _wlSend1(fd, seatId, 2, touchId) }
+// wl_seat.get_data_device (opcode 3): new_id. Drag-and-drop receive side:
+// the compositor reports offers/drag-enter/drop on this object, and hands
+// out wl_data_offer objects (server-assigned ids) via its data_offer event.
+func wlGetDataDevice(fd, seatId, devId) { emit _wlSend1(fd, seatId, 3, devId) }
+// wl_data_offer.receive (opcode 0): mime string, data fd (ancillary). The
+// source writes the payload for `mime` into the fd (a memfd works: read it
+// back through mmapShared, since no lseek builtin exists).
+func wlDataOfferReceive(fd, offerId, mime, dataFd) {
+    let slen = len(mime) + 1
+    let padded = _wlPad4(slen)
+    let size = 8 + 4 + padded
+    let m = bufNew(size)
+    _wlPutU32(m, 0, offerId)  _wlPutU16(m, 4, 0)  _wlPutU16(m, 6, size)
+    _wlPutU32(m, 8, slen)
+    let i = 0
+    while i < len(mime) { bufSetByte(m, 12 + i, charCode(mime[i]))  i += 1 }
+    sockSendFd(fd, m, size, dataFd)
+    emit 1
+}
+// wl_data_offer.finish (opcode 1): payload fully read.
+func wlDataOfferFinish(fd, offerId) { emit _wlSend0(fd, offerId, 1) }
+// Event arg offsets (absolute byte off of the message header):
+//   wl_data_device.data_offer (op0): new_id offer object at +8
+//   wl_data_device.enter      (op1): serial +8, surface +12, x/y fixed
+//   wl_data_device.leave      (op2) / drop (op4): no args
+//   wl_data_offer.offer       (op0): mime string at +8
 // NOTE: wl_keyboard.keymap (event op 0) carries an xkb-keymap fd via SCM_RIGHTS.
 // cortex doesn't need it: Wayland `key` events deliver raw evdev codes, and
 // X11 keycodes (what cortex's keymap uses) are just evdev+8 -> see wlKeyToKc.
