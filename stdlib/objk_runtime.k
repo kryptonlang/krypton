@@ -11,23 +11,27 @@ module objk_runtime
 // byte-wise LE pack/unpack for compatibility with shipped KryptOS compilers.
 // Handles and sizes stay far below 2^53.
 func okKPutQ(b, off, v) {
+    // Byte-wise copy via an 8-byte scratch qword: arithmetic pack
+    // (r - r/256*256) corrupts values >= 2^31 (e.g. code pointers stored
+    // as method fn pointers), which then fail equality and dispatch.
+    // The on-arena byte format is unchanged (little-endian qword).
+    let tmp = bufNew(8)
+    bufSetQwordAt(tmp, 0, v)
     let i = 0
-    let r = v
     while i < 8 {
-        bufSetByte(b, off + i, r - r / 256 * 256)
-        r = r / 256
+        bufSetByte(b, off + i, bufGetByte(tmp, i))
         i += 1
     }
     emit 1
 }
 func okKGetQ(b, off) {
-    let v = 0
-    let i = 7
-    while i >= 0 {
-        v = v * 256 + bufGetByte(b, off + i)
-        i -= 1
+    let tmp = bufNew(8)
+    let i = 0
+    while i < 8 {
+        bufSetByte(tmp, i, bufGetByte(b, off + i))
+        i += 1
     }
-    emit v
+    emit bufGetQwordAt(tmp, 0)
 }
 
 func okKFail(message) {
