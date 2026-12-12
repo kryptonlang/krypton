@@ -69,6 +69,8 @@ SHA-256 checksums. Temporary installation and Gatekeeper checks pass. Install
 with `brew install t3m3d/krypton/krypton`, or use the signed installer. Existing
 Homebrew users can run `brew update && brew upgrade krypton`. This is Developer
 ID distribution, not an App Store submission. Linux remains 2.4.6; Windows 2.3.0.
+Homebrew is no longer used for distribution going forward (nobody uses it);
+2.5.0 ships via the Developer ID-signed, notarized `.pkg` and tarballs only.
 
 The native and Node.js URL-shortener apps now live in the separate
 [KryptLink repository](https://github.com/t3m3d/kryptlink).
@@ -364,17 +366,17 @@ just run {
 
 ### Linux / WSL
 
-**Install via Homebrew (recommended):**
+**Install from the prebuilt tarball (2.5.0):**
 
 ```bash
-brew tap t3m3d/krypton
-brew install krypton
+tar -xzf krypton-2.5.0-linux-x86_64.tar.gz   # or -linux-aarch64
+cd krypton-2.5.0-linux-x86_64 && ./install.sh
 ```
 
-Installs `kcc` (or `krypton`) and `kweb` on PATH — prebuilt static ELF binaries,
-no C compiler. x86_64 only.
+Installs `kcc` on PATH — prebuilt static ELF binaries, no C compiler.
+(Homebrew is no longer used for distribution.)
 
-**Or the prebuilt tarball / source:**
+**Or from source:**
 
 ```bash
 git clone https://github.com/t3m3d/krypton && cd krypton && ./install.sh
@@ -425,14 +427,16 @@ For a from-source rebuild of the seed binaries, `build_v141.bat` uses [TDM-GCC](
 
 ### macOS arm64
 
-**Install via Homebrew (recommended):**
+**Install the signed package (2.5.0):**
 
 ```bash
-brew tap t3m3d/krypton
-brew install krypton
+sudo installer -pkg releases/krypton-2.5.0-macos-arm64.pkg -target /
+# or from the tarball: extract, then ./install.sh
 ```
 
-Then use `kcc` (or `krypton`) from any terminal.
+Then use `kcc` (or `krypton`) from any terminal. The .pkg is Developer
+ID signed, notarized and stapled. (Homebrew is no longer used for
+distribution.)
 
 **Or build from source:**
 
