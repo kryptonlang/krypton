@@ -103,5 +103,13 @@ just run {
     check("display childB", colorRed(surfacePixel(big, 55, 55)) == 255)
     check("display overlap order", colorGreen(surfacePixel(big, 55, 55)) == 255)
 
+    // ── Kryptic Glass approved scheme tokens ──────────────────
+    check("glass dark windowBg", colorRed(glassWindowBg(1)) == 30 && colorBlue(glassWindowBg(1)) == 34)
+    check("glass light windowBg", colorRed(glassWindowBg(0)) == 245)
+    check("glass dark accent", colorRed(glassAccent(1)) == 94 && colorGreen(glassAccent(1)) == 234)
+    check("glass light accent", colorRed(glassAccent(0)) == 15 && colorGreen(glassAccent(0)) == 118)
+    check("glass dark text", colorRed(glassText(1)) == 242)
+    check("glass light selection", colorGreen(glassSelection(0)) == 251)
+
     print("[PASS] kapsuleui smoke")
 }

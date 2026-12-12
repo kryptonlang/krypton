@@ -180,6 +180,20 @@ func colorAddBlend(c1, c2, alpha) {
     let b = (b2 * a + b1 * (256 - a) + 128) / 256
     emit color(r, g, b, colorAlpha(c1))
 }
+// ── Kryptic Glass scheme (approved tokens; dark flag is 1 for dark mode) ──
+// Semantic glass tokens used by KapsuleUI examples and docs. Callers pass
+// their appearance as 1 (dark) or 0 (light); the ObjK/Choc layer's okSystem*
+// colors remain the system-adaptive source for native widgets.
+func glassWindowBg(dark)        { if toInt(dark) == 1 { emit colorRGB(30, 30, 34) }    emit colorRGB(245, 245, 247) }
+func glassSurface(dark)         { if toInt(dark) == 1 { emit colorRGB(38, 38, 43) }    emit colorRGB(255, 255, 255) }
+func glassRaised(dark)          { if toInt(dark) == 1 { emit colorRGB(46, 46, 53) }    emit colorRGB(255, 255, 255) }
+func glassText(dark)            { if toInt(dark) == 1 { emit colorRGB(242, 242, 245) } emit colorRGB(20, 20, 23) }
+func glassSecondaryText(dark)   { if toInt(dark) == 1 { emit colorRGB(167, 167, 176) } emit colorRGB(110, 110, 118) }
+func glassBorder(dark)          { if toInt(dark) == 1 { emit colorRGB(58, 58, 66) }    emit colorRGB(216, 216, 222) }
+func glassAccent(dark)          { if toInt(dark) == 1 { emit colorRGB(94, 234, 212) }  emit colorRGB(15, 118, 110) }
+func glassAccentText(dark)      { if toInt(dark) == 1 { emit colorRGB(6, 32, 27) }     emit colorRGB(255, 255, 255) }
+func glassSelection(dark)       { if toInt(dark) == 1 { emit colorRGB(21, 94, 85) }    emit colorRGB(204, 251, 241) }
+
 func colorScreenCombine(c1, c2) {
     // per-channel max (screen blend for opaque channels)
     if colorAlpha(c1) == 0 { emit c2 }
