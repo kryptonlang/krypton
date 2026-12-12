@@ -90,6 +90,10 @@ syntax** — the split is purely a naming convention.
   Use `.ks` for one-off tools and build glue you'd otherwise reach for bash
   or Python for. Read more at
   [`krypton-lang.org/kryptscript`](https://krypton-lang.org/kryptscript.html).
+  The scripting standard library (`import "k:script"` — files, processes,
+  strings/regex, JSON/CSV, dates, HTTP client/server, SQLite, zip/tar,
+  UUID, SHA-256) is documented in [`docs/kryptscript.md`](docs/kryptscript.md),
+  with runnable shebang examples under `examples/kryptscript/`.
 
   ```bash
   # hello.ks — no `just run` wrapper needed

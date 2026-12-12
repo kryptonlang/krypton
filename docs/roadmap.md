@@ -26,6 +26,18 @@ unlisted while in development — do not deploy, link, or announce until
 Brian approves release. Implementation lives in its own KASH effort;
 this roadmap only fixes the name, layout, and rules.
 
+## KryptScript scripting stdlib
+
+The `k:script` surface (Phase 1 everyday, Phase 2 network/data, Phase 3
+timers/SQLite/zip/tar/HTTP server/imports) is implemented in
+`stdlib/script.k` with `sc*` helpers, exercised by `tests/kr_smoke.sh`,
+`tests/test_script_k.k`, `tests/test_script_http.sh`, and shebang examples
+in `examples/kryptscript/`. Full API and the probed broken/blocked list for
+the 2.5.0-alpha macOS build (builtin `min/max/abs/sqrt`, `k:random`,
+`k:randomk`, `k:httpc`, Windows-bound modules, threads/async and
+own-process `setenv` needing a Brian decision) live in
+[`kryptscript.md`](kryptscript.md).
+
 Current released version: **1.7.5** (2026-05-04). Internal builds beyond
 1.7.5 (1.7.6 / 1.7.7 / 1.7.8) are kept under `versions/kcc_v17X.exe`
 snapshots and ship features incrementally as the GC machinery is built
