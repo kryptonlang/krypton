@@ -68,20 +68,23 @@ Each row is an actually-run result, not an expectation.
 | Phase 3 power example | PASS — timer/SQLite/zip/tar round-trips |
 | Import-search example | PASS — `phase-import-ok` |
 
-## Release artifacts (built 2026-12-12 from HEAD `83aa0b0ff` lineage)
+## Release artifacts (built 2026-12-12; version renamed to plain 2.5.0)
 
 Artifacts live in `releases/` (gitignored; hashes below recorded here).
+The version string in the driver/frontend sources and rebuilt binaries is
+plain `2.5.0` (verified: driver, frontend, and seed all report
+`kcc version 2.5.0`); earlier alpha-named artifacts are superseded by these.
 
 | Artifact | Result |
 |---|---|
-| `krypton-2.5.0-alpha-macos-arm64.tar.gz` | PASS — rebuilt via `scripts/build_tarball_macos.ks`; extracted fresh and verified: bundled driver reports 2.5.0-alpha, a probe program importing `k:script` + `k:kapsuleui/geometry` compiles/runs against the extracted root (`reltest-ok`, SHA-256 of "hello" correct, glass token = 94) |
-| `krypton-2.5.0-alpha-macos-arm64.pkg` | PASS — rebuilt via `scripts/build_pkg.sh` (pkgbuild); `.sha256` sidecar regenerated for pkg+tarball and verified with `shasum -c`. Installing the .pkg into `/usr/local` still needs Brian's interactive `sudo installer -pkg … -target /` |
-| `krypton-2.5.0-alpha-linux-x86_64.tar.gz` | PASS (staged) — payload staged on macOS replicating `scripts/build_tarball_linux.sh` (no VM per kernel-dev rule; ELF binaries cannot execute here, verified with `file`: x86-64 static). New artifact (none existed for 2.5.0-alpha x86_64). kweb ELF not bundled (script ships without it on build failure; noted in its README.txt). ELF seeds are the committed Nov builds; driver may self-host-rebuild elf_host from bundled sources on first use if timestamps trigger it |
-| `krypton-2.5.0-alpha-linux-aarch64.tar.gz` | PASS (staged) — same staging; `file` confirms ARM aarch64 static ELF |
-| Windows setup exe | **BLOCKED exactly** — no Wine/Inno Setup on this Mac (`iscc`/`wine` not found), and the payload binaries the `.iss` expects (`kcc.exe`, `kcc-bin.exe`, `tools\kr\kr.exe`, `web\kweb.exe`) are built on Windows per `installer/krypton-installer.iss` comments and are absent from the checkout. `KryptonVersion` in the `.iss` updated to `2.5.0-alpha` ready for a Windows-host build |
+| `krypton-2.5.0-macos-arm64.tar.gz` | PASS — rebuilt via `scripts/build_tarball_macos.ks`; extracted fresh and verified: bundled driver reports 2.5.0, a probe program importing `k:script` + `k:kapsuleui/geometry` compiles/runs against the extracted root (`rel250-ok`, SHA-256 of "hello" correct, glass token = 94) |
+| `krypton-2.5.0-macos-arm64.pkg` | PASS — rebuilt via `scripts/build_pkg.sh` (pkgbuild); `.sha256` sidecar regenerated for pkg+tarball and verified with `shasum -c`. Installing the .pkg into `/usr/local` still needs Brian's interactive `sudo installer -pkg … -target /` |
+| `krypton-2.5.0-linux-x86_64.tar.gz` | PASS (staged) — payload staged on macOS replicating `scripts/build_tarball_linux.sh` (no VM per kernel-dev rule; ELF binaries cannot execute here, verified with `file`: x86-64 static). kweb ELF not bundled (script ships without it on build failure; noted in its README.txt). Bundled Linux driver/seed binaries are the plain-2.5.0 rebuilds (no alpha string); driver may self-host-rebuild elf_host from bundled sources on first use if timestamps trigger it |
+| `krypton-2.5.0-linux-aarch64.tar.gz` | PASS (staged) — same staging; `file` confirms ARM aarch64 static ELF |
+| Windows setup exe | **BLOCKED exactly** — no Wine/Inno Setup on this Mac (`iscc`/`wine` not found), and the payload binaries the `.iss` expects (`kcc.exe`, `kcc-bin.exe`, `tools\kr\kr.exe`, `web\kweb.exe`) are built on Windows per `installer/krypton-installer.iss` comments and are absent from the checkout. `KryptonVersion` in the `.iss` is `2.5.0` ready for a Windows-host build |
 
-SHA-256 (2026-12-12 builds): macOS pkg `4119ad71…`, macOS tarball
-`d81c2142…`, Linux x86_64 `dc94984c…`, Linux aarch64 `1b5eb38c…`
+SHA-256 (2026-12-12 builds): macOS pkg `ebb16fec…`, macOS tarball
+`c6c0b15f…`, Linux x86_64 `e2848d3e…`, Linux aarch64 `37aa00fd…`
 (full hashes in the `.sha256` sidecars next to the artifacts).
 
 ## Foundation / KASH / excite notes
