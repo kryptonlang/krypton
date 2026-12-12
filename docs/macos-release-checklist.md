@@ -60,8 +60,8 @@ Each row is an actually-run result, not an expectation.
 | Item | Result |
 |---|---|
 | `scripts/check_macos_driver.ks` | PASS — `[PASS] macOS compiler driver contracts` |
-| `scripts/check_macos_native.ks` | 78 passed / 1 failed / 13 skipped — sole failure `test_float` (below). Harness fixed this run: Linux-only tests added to macOS skip list, `test_script_k` now receives its required args |
-| `tests/test_float.k` | **FAIL** — segfault (139) at `fadd(-2, 2.5)` (negative int promotion; exact minimal repro recorded); also `fround(2.5)` returns 2.00 ties-to-even vs the test's 3.0 expectation. Pre-rebuild toolchain failed to compile the same case at all |
+| `scripts/check_macos_native.ks` | PASS — 79 passed / 0 failed / 13 skipped. Harness fixed this run: Linux-only tests added to macOS skip list, `test_script_k` now receives its required args |
+| `tests/test_float.k` | PASS after backend float fixes — negative-int promotion used unsigned `b.lo` vs 1<<32 in `__f_load1/__f_load2/__f_format`, dereferencing negative ints as boxes; now signed `b.lt`. `fround` was ties-to-even (`FRINTN`); now a 17-instruction round-half-away sequence (`sign * floor(abs(x)+0.5)`) with `opInstrCount` updated to 17 |
 | `tests/kr_smoke.sh` (shebang, cache, REPL, args/exit) | PASS — `kr-smoke-ok` |
 | `tests/test_script_http.sh` (Phase 2/3, localhost, cache reuse) | PASS — `script-http-ok` |
 | Phase 1 everyday example | PASS — `phase1_everyday.ks` prints `phase1-ok` |
@@ -80,8 +80,7 @@ Each row is an actually-run result, not an expectation.
 
 ## Remaining blockers (exact)
 
-1. `test_float`: `fadd(-2, 2.5)` segfaults; `fround(2.5)` ties-to-even (2.00) vs expected 3.0 — backend float promotion/rounding in Dec-11 compiler source.
-2. ObjK gate lifecycle: SIGBUS in `_chocAppOpenFile` `callPtr` dispatch (above).
-3. System install: needs Brian's interactive `sudo` (command above); local-prefix install is verified instead.
-4. Socam binary: `version`/`explain` chain failures inside the sibling socam repo binary.
-5. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).
+1. ObjK gate lifecycle: SIGBUS in `_chocAppOpenFile` `callPtr` dispatch (above).
+2. System install: needs Brian's interactive `sudo` (command above); local-prefix install is verified instead.
+3. Socam binary: `version`/`explain` chain failures inside the sibling socam repo binary.
+4. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).
