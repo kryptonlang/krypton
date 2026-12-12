@@ -1632,7 +1632,7 @@ func emitFLoad1Helper() {
     let s = ""
     s = s + arm64_movz_x_imm_lsl32(9, 1)   // 0: x9 = 1<<32 (int/ptr boundary)
     s = s + arm64_cmp_xx(0, 9)             // 1
-    s = s + arm64_b_cond(0x3, 3)           // 2: b.lo -> idx5 (INT path)
+    s = s + arm64_b_cond(0xB, 3)           // 2: b.lt (signed) -> idx5 (INT path; negatives are ints, not boxes)
     s = s + arm64_ldr_d(0, 0, 0)           // 3: ldr d0,[x0] (box deref)
     s = s + arm64_ret()                    // 4
     s = s + arm64_scvtf_d_x(0, 0)          // 5: scvtf d0,x0 (int promote)
@@ -1644,7 +1644,7 @@ func emitFLoad2Helper() {
     let s = ""
     s = s + arm64_movz_x_imm_lsl32(9, 1)   // 0
     s = s + arm64_cmp_xx(1, 9)             // 1
-    s = s + arm64_b_cond(0x3, 3)           // 2: b.lo -> idx5
+    s = s + arm64_b_cond(0xB, 3)           // 2: b.lt (signed) -> idx5
     s = s + arm64_ldr_d(1, 1, 0)           // 3: ldr d1,[x1]
     s = s + arm64_ret()                    // 4
     s = s + arm64_scvtf_d_x(1, 1)          // 5: scvtf d1,x1
@@ -1673,7 +1673,7 @@ func emitFFormatHelper() {
     s = s + arm64_stp_fp_lr_pre16()              // 0: save lr
     s = s + arm64_movz_x_imm_lsl32(12, 1)        // 1: x12 = 1<<32 (int/ptr boundary)
     s = s + arm64_cmp_xx(0, 12)                  // 2
-    s = s + arm64_b_cond(0x3, 3)                 // 3: b.lo -> 6 (INT)
+    s = s + arm64_b_cond(0xB, 3)                 // 3: b.lt (signed) -> 6 (INT; negative ints are not boxes)
     s = s + arm64_ldr_d(0, 0, 0)                 // 4: ldr d0,[x0] (box)
     s = s + arm64_b(2)                           // 5: -> 7
     s = s + arm64_scvtf_d_x(0, 0)                // 6: scvtf d0,x0 (int)
@@ -3166,7 +3166,7 @@ func opInstrCount(opTok) {
     if opTok == "BUILTIN_FSQRT"  { emit 5 }  // pop x0,bl load1,fsqrt,bl box,push
     if opTok == "BUILTIN_FFLOOR" { emit 5 }
     if opTok == "BUILTIN_FCEIL"  { emit 5 }
-    if opTok == "BUILTIN_FROUND" { emit 5 }
+    if opTok == "BUILTIN_FROUND" { emit 17 }  // round-half-away sequence (see emitter)
     if opTok == "BUILTIN_FLT"    { emit 7 }  // pop x1,pop x0,bl load1,bl load2,fcmp,cset,push
     if opTok == "BUILTIN_FGT"    { emit 7 }
     if opTok == "BUILTIN_FEQ"    { emit 7 }
@@ -3704,14 +3704,34 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_bl(g_F_BOX_INSTR - (instrIdx + 5)))   // 5: d0 -> x0
             s = sbAppend(s, arm64_push_x0())                            // 6
             instrIdx = instrIdx + 7
-        } else if opTok == "BUILTIN_FSQRT" || opTok == "BUILTIN_FFLOOR" || opTok == "BUILTIN_FCEIL" || opTok == "BUILTIN_FROUND" {
+        } else if opTok == "BUILTIN_FROUND" {
+            // Round half away from zero (not FRINTN ties-to-even):
+            // sign * floor(abs(x) + 0.5). 17 instrs.
+            s = sbAppend(s, arm64_pop_x0())                             // 0: x0 = a
+            s = sbAppend(s, arm64_bl(g_F_LOAD1_INSTR - (instrIdx + 1))) // 1: x0 -> d0
+            s = sbAppend(s, arm64_fcmp_d_zero(0))                       // 2: cmp d0, 0.0
+            s = sbAppend(s, arm64_cset(9, 0x4))                         // 3: x9 = (x < 0)
+            s = sbAppend(s, arm64_fabs_d(0, 0))                         // 4: d0 = |x|
+            s = sbAppend(s, arm64_movz_x_imm(10, 1))                    // 5
+            s = sbAppend(s, arm64_scvtf_d_x(1, 10))                     // 6: d1 = 1.0
+            s = sbAppend(s, arm64_movz_x_imm(10, 2))                    // 7
+            s = sbAppend(s, arm64_scvtf_d_x(2, 10))                     // 8: d2 = 2.0
+            s = sbAppend(s, arm64_fdiv_d(1, 1, 2))                      // 9: d1 = 0.5
+            s = sbAppend(s, arm64_fadd_d(0, 0, 1))                      // 10: d0 = |x| + 0.5
+            s = sbAppend(s, arm64_frintm_d(0, 0))                       // 11: d0 = floor(d0)
+            s = sbAppend(s, arm64_cmp_imm(9, 0))                        // 12
+            s = sbAppend(s, arm64_b_cond(0x0, 2))                       // 13: b.eq -> 15 (non-negative)
+            s = sbAppend(s, arm64_fneg_d(0, 0))                         // 14: d0 = -d0
+            s = sbAppend(s, arm64_bl(g_F_BOX_INSTR - (instrIdx + 15)))  // 15: d0 -> x0
+            s = sbAppend(s, arm64_push_x0())                            // 16
+            instrIdx = instrIdx + 17
+        } else if opTok == "BUILTIN_FSQRT" || opTok == "BUILTIN_FFLOOR" || opTok == "BUILTIN_FCEIL" {
             // Unary float op: pop a → load → op → box → push. 5 instrs.
             s = sbAppend(s, arm64_pop_x0())                             // 0: x0 = a
             s = sbAppend(s, arm64_bl(g_F_LOAD1_INSTR - (instrIdx + 1))) // 1: x0 -> d0
             if opTok == "BUILTIN_FSQRT"       { s = sbAppend(s, arm64_fsqrt_d(0, 0)) }
             else if opTok == "BUILTIN_FFLOOR" { s = sbAppend(s, arm64_frintm_d(0, 0)) }
-            else if opTok == "BUILTIN_FCEIL"  { s = sbAppend(s, arm64_frintp_d(0, 0)) }
-            else                              { s = sbAppend(s, arm64_frintn_d(0, 0)) }  // 2
+            else                              { s = sbAppend(s, arm64_frintp_d(0, 0)) }
             s = sbAppend(s, arm64_bl(g_F_BOX_INSTR - (instrIdx + 3)))   // 3: d0 -> x0
             s = sbAppend(s, arm64_push_x0())                            // 4
             instrIdx = instrIdx + 5
