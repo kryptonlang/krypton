@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  path_filters:
+    - "!**/dist/**"
+    - "!releases/**"
+    - "!versions/**"
+    - "!contrib/**"
+    - "!**/*.bak"
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope:
+      auto_storage: true
+
+chat:
+  auto_reply: true
