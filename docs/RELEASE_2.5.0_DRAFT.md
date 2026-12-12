@@ -19,8 +19,8 @@ on any platform with a red cell.
 
 **RED.** Blockers:
 
-1. Linux x86_64: driver/host binaries exist; no execution evidence
-   this lane.
+1. Linux x86_64 KapsuleUI smoke + standalone libobjk suite: not yet
+   re-run on x86_64 (compiler gate + Socam smoke green 2026-12-12).
 2. Windows ARM64: documented guest results exist (see matrix) but
    were not re-run this lane; Socam missing; KapsuleUI Vulkan bridge
    missing. No Windows ARM64 bootstrap driver binaries in `bootstrap/`.
@@ -39,9 +39,9 @@ incomplete.
 
 | Feature | macOS ARM64 | Linux aarch64 | Linux x86_64 | Windows ARM64 |
 |---|---|---|---|---|
-| Compiler + hello/smoke | PASS 2026-12-12 (hello.k + smokes compiled and ran on this host) | PASS-D 2026-12-11 (panel app and demos built+ran, Lima aarch64) | NOT RUN — `kcc_driver_linux_x86_64` present, never executed here | NOT RUN this lane |
+| Compiler + hello/smoke | PASS 2026-12-12 (hello.k + smokes compiled and ran on this host) | PASS-D 2026-12-11 (panel app and demos built+ran, Lima aarch64) | PASS-D 2026-12-12 (`scripts/check_linux_x86_64.sh` green from clean-prefix tarball install under qemu-x86_64 on Lima aarch64; driver/frontend/seed all `kcc version 2.5.0`; readLine + unhandled-THROW probes pass) | NOT RUN this lane |
 | Objective-K / libobjk | PASS 2026-12-12 (`tests/test_objk_full.k` all PASS) | PARTIAL — `tests/test_libobjk_linux.k` exists; Linux launcher exercised the objk runtime 2026-12-11; standalone suite not re-run | NOT RUN | PASS-D documented (`test_libobjk_windows_arm64.k` PASS in Windows 11 ARM64 guest; `docs/design/kfoundation-architecture.md`) + objkwin PARTIAL (`environ` supported; ObjC interop gaps remain) |
-| Socam | NOT RUN this lane (macOS AppKit adapter present in tree) | PASS-D 2026-12-11 (Choc Linux demo presented under headless Weston) | NOT RUN | MISSING — no Win32 sibling; macOS adapter is ObjC/AppKit and cannot run there (documented) |
+| Socam | NOT RUN this lane (macOS AppKit adapter present in tree) | PASS-D 2026-12-11 (Choc Linux demo presented under headless Weston) | PASS-D 2026-12-12 (`objk_counter --smoke` all PASS under headless Weston via qemu-x86_64; binary byte-identical to aarch64-host-linked build) | MISSING — no Win32 sibling; macOS adapter is ObjC/AppKit and cannot run there (documented) |
 | KapsuleUI core + Kryptic Glass | PASS 2026-12-12 (`tests/test_kapsuleui_smoke.k` all PASS incl. glass dark/light) | PASS-D 2026-12-11 (Synapse KapsuleUI panels rendered under Weston) | NOT RUN | PASS-D documented (core works at runtime in Windows ARM64 guest) |
 | KapsuleUI Vulkan bridge | NOT RUN this lane | NOT RUN this lane | NOT RUN | MISSING — `vkEnumerateInstanceVersion` unsupported (documented) |
 | kr scripting | NOT RUN fresh this lane (`tests/kr_smoke.sh` exists) | NOT RUN fresh this lane | NOT RUN | NOT RUN this lane |
@@ -88,8 +88,8 @@ Scope assessed: FreeBSD x86_64 (the only BSD backend in tree).
 
 ## To green
 
-1. Execute Linux x86_64 smokes (hello, KapsuleUI smoke, libobjk) on a
-   real x86_64 Linux host; record date/host/output.
+1. Execute Linux x86_64 KapsuleUI smoke + standalone libobjk suite
+   (compiler gate + Socam smoke already green via qemu-x86_64).
 2. Re-run the Windows ARM64 guest suite; either land a Socam Win32
    sibling and Vulkan bridge support, or formally descope Socam and
    the Vulkan bridge from the Windows ARM64 2.5.0 claim.
