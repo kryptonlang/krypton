@@ -622,6 +622,8 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
         if startsWith(bop, "gcLimit") { emit "28" }
         if startsWith(bop, "gcSetLimit") { emit "36" }
         if startsWith(bop, "gcSetThreshold") { emit "36" }
+        if startsWith(bop, "exec") { emit "20" }
+        if startsWith(bop, "readLine") { emit "20" }
         if startsWith(bop, "gcFreelistCount") { emit "48" }
         if startsWith(bop, "gcWalkAllocs") { emit "28" }
         if startsWith(bop, "pause") { emit "16" }
@@ -637,7 +639,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
         if startsWith(bop, "envGet") { emit "28" }
         if startsWith(bop, "hasField") { emit "36" }
         if startsWith(bop, "structFields") { emit "20" }
-        if startsWith(bop, "isSpace") { emit "28" }
+        if startsWith(bop, "isSpace") { emit "64" }
         if startsWith(bop, "bufGetQword ") { emit "24" }
         if startsWith(bop, "parseInt") { emit "20" }
         if startsWith(bop, "fround") { emit "72" }
@@ -1081,10 +1083,10 @@ func emitPrintWin(thisOff, gshRva, wfRva, nlRva, negImm) {
     c = c + e_movr(24, 2) + e_movr(25, 1) + e_movn(0, negImm)                 // [36,40,44]
     c = c + e_bl(gshRva - (thisOff + 48)) + e_movr(27, 0)                     // [48,52] handle
     c = c + e_movr(0, 27) + e_movr(1, 25) + e_movr(2, 24)                     // [56,60,64]
-    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)                 // [68,72,76]
+    c = c + e_subi(31, 31, 16) + e_addi(3, 31, 0) + e_movz(4, 0)                 // [68,72,76]
     c = c + e_bl(wfRva - (thisOff + 80)) + e_addi(31, 31, 16)                 // [80,84]
     c = c + e_movr(0, 27) + e_adrp(1, thisOff + 92, nlRva) + e_addi(1, 1, nlRva % 4096) + e_movz(2, 1)  // [88..100]
-    c = c + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0)                 // [104,108,112]
+    c = c + e_subi(31, 31, 16) + e_addi(3, 31, 0) + e_movz(4, 0)                 // [104,108,112]
     c = c + e_bl(wfRva - (thisOff + 116)) + e_addi(31, 31, 16)                // [116,120]
     c = c + e_movz(0, 0) + e_movr(30, 26) + e_ldp(26, 27, 31, 2) + e_ldp(24, 25, 31, 2) + e_ret()  // [124..140]
     emit c
@@ -1409,10 +1411,60 @@ func emitStructFields(allocOff, plusOff, thisOff) {
     c = c + e_movr(0, 27) + e_movr(30, 29) + e_ret()             // [92,96,100] .done: return result
     emit c
 }
-func emitIsSpace() {
-    let c = e_ldrb0(1, 0) + e_subi(2, 1, 9) + e_movz(3, 4)
-    c = c + e_cmp(2, 3) + e_cset(2, 8) + e_movz(4, 32)
-    c = c + e_cmp(1, 4) + e_cset(0, 1) + e_orr(0, 0, 2) + e_ret()
+// kr_exec (Windows): x0=cmd -> captured stdout string.
+// Runs `cmd.exe /c <cmd>` with stdout+stderr on a pipe, reads until EOF.
+// Frame 208: [0]sa(24) [24]hRead [32]hWrite [40]SI(104) [144]PI(24)
+//             [176]nread [184]prefix(12) [200]cmd/cmdline
+// Imports: CreatePipe@200, CreateProcessA@212, WaitForSingleObject@224,
+// ReadFile@140, CloseHandle@152, alloc via sAlloc.
+// kr_readline (Windows): x0=prompt (ignored) -> line without LF from stdin.
+// Frame 16 for the ReadFile byte count. Uses GetStdHandle(-10) + ReadFile.
+func emitReadline(allocOff, gshRva, rfRva, thisOff) {
+    let c = e_stp(29, 30, 31, -2) + e_subi(31, 31, 16)
+    c = c + e_movz(0, 4097) + e_bl(allocOff - (thisOff + 12))
+    c = c + e_movr(25, 0) + e_movr(24, 0)
+    c = c + e_movz(0, 65526) + e_movk16(0, 65535) + e_bl(gshRva - (thisOff + 32))
+    c = c + e_movr(27, 0)
+    // .loop@10
+    c = c + e_movr(0, 27) + e_movr(1, 24) + e_movz(2, 1) + e_addi(3, 31, 0) + e_movz(4, 0)
+    c = c + e_bl(rfRva - (thisOff + 60))
+    c = c + e_cbz(0, 32) + e_ldr0(9, 31) + e_cbz(9, 24)
+    c = c + e_ldrb0(10, 24) + e_subi(10, 10, 10) + e_cbz(10, 20) + e_subi(10, 10, 3) + e_cbz(10, 0 - 52) + e_addi(24, 24, 1) + e_b(0 - 60)
+    // .done@25
+    c = c + e_strb(31, 24) + e_movr(0, 25) + e_addi(31, 31, 16) + e_ldp(29, 30, 31, 2) + e_ret()
+    emit c
+}
+func emitExec(allocOff, concatOff, thisOff, cpRva, cpaRva, wfsoRva, rfRva, chRva) {
+    let c = e_stp(29, 30, 31, -2) + e_subi(31, 31, 208) + e_str8(0, 31, 25)
+    c = c + e_movz(5, 24) + e_strw0(5, 31) + e_str8(31, 31, 1) + e_movz(5, 1) + e_addi(6, 31, 16) + e_strw0(5, 6)
+    c = c + e_addi(0, 31, 24) + e_addi(1, 31, 32) + e_addi(2, 31, 0) + e_movz(3, 0) + e_bl(cpRva - (thisOff + 52))
+    let k = 0
+    while k < 13 { c = c + e_str8(31, 31, 5 + k)  k = k + 1 }
+    c = c + e_movz(5, 104) + e_str8(5, 31, 5)
+    c = c + e_movz(5, 256) + e_addi(6, 31, 100) + e_strw0(5, 6)
+    c = c + e_ldr8(5, 31, 4) + e_str8(5, 31, 15) + e_str8(5, 31, 16) + e_str8(5, 31, 17)
+    c = c + e_movz(5, 28003) + e_movk16(5, 11876) + e_movk32(5, 30821) + e_movk48(5, 8293)
+    c = c + e_str8(5, 31, 23)
+    c = c + e_movz(5, 25391) + e_addi(6, 31, 192) + e_strw0(5, 6)
+    c = c + e_addi(6, 31, 194) + e_strb(31, 6)
+    c = c + e_addi(1, 31, 184) + e_ldr8(0, 31, 25) + e_bl(concatOff - (thisOff + 192))
+    c = c + e_str8(0, 31, 25)
+    c = c + e_movz(0, 0) + e_ldr8(1, 31, 25) + e_movz(2, 0) + e_movz(3, 0)
+    c = c + e_movz(4, 1) + e_movz(5, 0) + e_movz(6, 0) + e_movz(7, 0)
+    c = c + e_subi(31, 31, 80) + e_addi(9, 31, 120) + e_str8(9, 31, 8) + e_addi(9, 31, 224) + e_str8(9, 31, 9)
+    c = c + e_bl(cpaRva - (thisOff + 252)) + e_addi(31, 31, 80)
+    c = c + e_ldr8(0, 31, 4) + e_bl(chRva - (thisOff + 264))
+    c = c + e_movz(0, 1) + e_movk16(0, 1) + e_bl(allocOff - (thisOff + 276))
+    c = c + e_movr(23, 0) + e_movr(24, 0) + e_movz(25, 0) + e_movk16(25, 1)
+    // .loop@73
+    c = c + e_ldr8(0, 31, 3) + e_movr(1, 24) + e_movr(2, 25) + e_addi(3, 31, 176) + e_movz(4, 0)
+    c = c + e_bl(rfRva - (thisOff + 316))
+    c = c + e_cbz(0, 20) + e_ldr8(9, 31, 22) + e_cbz(9, 12) + e_addr(24, 24, 9) + e_b(0 - 40)
+    c = c + e_strb(31, 24) + e_ldr8(0, 31, 3) + e_bl(chRva - (thisOff + 348))
+    c = c + e_ldr8(0, 31, 18) + e_movz(1, 65535) + e_movk16(1, 65535) + e_bl(wfsoRva - (thisOff + 364))
+    c = c + e_ldr8(0, 31, 18) + e_bl(chRva - (thisOff + 372))
+    c = c + e_ldr8(0, 31, 19) + e_bl(chRva - (thisOff + 380))
+    c = c + e_movr(0, 23) + e_addi(31, 31, 208) + e_ldp(29, 30, 31, 2) + e_ret()
     emit c
 }
 func emitKpDisp(thisOff, siOff, prOff) {
@@ -1622,7 +1674,7 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 200
+    let STUB = 236
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
@@ -1694,7 +1746,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 24576
+    let gcRva = helperBaseRVA + 25088
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -1739,14 +1791,15 @@ func runIR(inFile, outFile) {
     let sWriteFile = helperBaseRVA + 20992
     let sHasField = helperBaseRVA + 21504
     let sStructFields = helperBaseRVA + 22016
-    let sIsSpace = helperBaseRVA + 22528
+    let sExec = helperBaseRVA + 22528
+    let sReadLine = helperBaseRVA + 24576
     let sWinArgvInit = helperBaseRVA + 23040
     let sWriteBytes = helperBaseRVA + 24064
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 24576 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 25088 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     // Import layout is computed from the name list (never hardcode offsets).
-    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA"
+    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject"
     let nImp = toInt(lineCount(impNameList))
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
@@ -2118,6 +2171,8 @@ func runIR(inFile, outFile) {
             if startsWith(b, "gcLimit")      { code = sbAppend(code, e_loadAbs(11, off, RVA_DATA) + e_ldr8(0, 11, 6) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "gcSetLimit")   { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 3) + c_push())  off = off + 36 }
             if startsWith(b, "gcSetThreshold") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_loadAbs(10, off + 12, RVA_DATA) + e_str8(0, 10, 6) + e_movz(0, 3) + c_push())  off = off + 36 }
+            if startsWith(b, "exec") { code = sbAppend(code, c_pop0() + e_bl(sExec - (off + 8)) + c_push())  off = off + 20 }
+            if startsWith(b, "readLine") { code = sbAppend(code, c_pop0() + e_bl(sReadLine - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "gcFreelistCount") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(1, 10, 4) + e_movz(0, 0) + e_cbz(1, 16) + e_addi(0, 0, 1) + e_ldr0(1, 1) + e_b(0 - 12) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 48 }
             if startsWith(b, "gcWalkAllocs") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 16) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
             if startsWith(b, "pause") { code = sbAppend(code, e_yield() + e_movz(0, 3) + c_push())  off = off + 16 }
@@ -2133,7 +2188,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "envGet")     { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sGetField - (off + 16)) + c_push())  off = off + 28 }
             if startsWith(b, "hasField")   { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sHasField - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             if startsWith(b, "structFields") { code = sbAppend(code, c_pop0() + e_bl(sStructFields - (off + 8)) + c_push())  off = off + 20 }
-            if startsWith(b, "isSpace") { code = sbAppend(code, c_pop0() + e_bl(sIsSpace - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
+            if startsWith(b, "isSpace") { code = sbAppend(code, c_pop0() + e_ldrb0(1, 0) + e_subi(2, 1, 9) + e_movz(3, 4) + e_cmp(2, 3) + e_cset(2, 8) + e_movz(4, 32) + e_cmp(1, 4) + e_cset(0, 1) + e_orr(0, 0, 2) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 64 }
             if startsWith(b, "bufGetQword ") { code = sbAppend(code, c_pop1() + e_movz(0, 0) + e_ldr0(0, 1) + c_push())  off = off + 24 }
             if startsWith(b, "parseInt") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "fround") {
@@ -2174,11 +2229,11 @@ func runIR(inFile, outFile) {
                 kc = sbAppend(kc, e_movr(27, 0) + e_movz(2, 0))
                 kc = sbAppend(kc, e_ldrbO(3, 12, 2) + e_cbz(3, 12) + e_addi(2, 2, 1) + e_b(0 - 12))
                 kc = sbAppend(kc, e_movr(24, 2) + e_movr(0, 27) + e_movr(1, 12))
-                kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
+                kc = sbAppend(kc, e_subi(31, 31, 16) + e_addi(3, 31, 0) + e_movz(4, 0))
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 104) - (off + 72)))
                 kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 27))
                 kc = sbAppend(kc, e_loadAbs(1, off + 84, nlRva) + e_movz(2, 1))
-                kc = sbAppend(kc, e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0))
+                kc = sbAppend(kc, e_subi(31, 31, 16) + e_addi(3, 31, 0) + e_movz(4, 0))
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 104) - (off + 108)))
                 kc = sbAppend(kc, e_addi(31, 31, 16) + e_movr(0, 24) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
                 code = sbAppend(code, sbToString(kc))
@@ -2244,6 +2299,9 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 164, iatRva) + e_ldrOff(16, (iatRva % 4096) + 56) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 176, iatRva) + e_ldrOff(16, (iatRva % 4096) + 64) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 188, iatRva) + e_ldrOff(16, (iatRva % 4096) + 72) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 200, iatRva) + e_ldrOff(16, (iatRva % 4096) + 80) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 212, iatRva) + e_ldrOff(16, (iatRva % 4096) + 88) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 224, iatRva) + e_ldrOff(16, (iatRva % 4096) + 96) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
@@ -2291,10 +2349,14 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitWriteFileWin(sWriteFile, RVA_TEXT + 116, RVA_TEXT + 104, RVA_TEXT + 152), 512)
     helpersHx = helpersHx + padTo(emitHasField(), 512)
     helpersHx = helpersHx + padTo(emitStructFields(sAlloc, sPlus, sStructFields), 512)
-    helpersHx = helpersHx + padTo(emitIsSpace(), 512)
+    helpersHx = helpersHx + padTo(emitExec(sAlloc, sConcat, sExec, RVA_TEXT + 200, RVA_TEXT + 212, RVA_TEXT + 224, RVA_TEXT + 140, RVA_TEXT + 152), 512)
     helpersHx = helpersHx + padTo(emitWinArgvInit(sWinArgvInit, sAlloc, RVA_DATA), 1024)
     helpersHx = helpersHx + padTo(emitWriteBytesWin(sWriteBytes, sAlloc, sStrlen, RVA_TEXT + 116, RVA_TEXT + 104, RVA_TEXT + 152), 512)
+    helpersHx = helpersHx + padTo(emitReadline(sAlloc, RVA_TEXT + 92, RVA_TEXT + 140, sReadLine), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
+    // Full-layout invariant: the GC blob must land exactly at gcRva, or every
+    // helper address baked into the code is wrong.
+    if RVA_TEXT + len(textHx) / 3 - 1280 != gcRva { printErr("windows_arm64: text layout drift: blob at " + ((RVA_TEXT + len(textHx) / 3 - 1280) + "") + " != gcRva " + (gcRva + "") + "\n")  exit(1) }
     // DLL mode: DllMain at the end of .text initializes GB/GC state, restores
     // the loader's x20/x22, and returns TRUE. Exported code reads x20 from GB.
     let entryRva = RVA_TEXT
