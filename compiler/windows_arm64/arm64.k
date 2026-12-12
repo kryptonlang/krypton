@@ -1679,14 +1679,14 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 248
+    let STUB = 284
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
     // Imported kernel32 functions, in IAT/thunk order (offsets are computed
     // from this list; never hardcode them).
-    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject\nDeleteFileA"
+    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject\nDeleteFileA\nFindFirstFileA\nGetConsoleMode\nGetTempPathA"
     let nImp = toInt(lineCount(impNameList))
 
     let mainStart = 0 - 1
@@ -2335,6 +2335,9 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 212, iatRva) + e_ldrOff(16, (iatRva % 4096) + 88) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 224, iatRva) + e_ldrOff(16, (iatRva % 4096) + 96) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 236, iatRva) + e_ldrOff(16, (iatRva % 4096) + 104) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 248, iatRva) + e_ldrOff(16, (iatRva % 4096) + 112) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 260, iatRva) + e_ldrOff(16, (iatRva % 4096) + 120) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 272, iatRva) + e_ldrOff(16, (iatRva % 4096) + 128) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
