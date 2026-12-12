@@ -42,10 +42,33 @@ VERSION=$(KRYPTON_ROOT="$PWD" "./$DRIVER" --version 2>&1 | sed -E 's/^kcc versio
 PKG_ID="org.krypton-lang.krypton"
 PKG_FILE="releases/krypton-${VERSION}-macos-arm64.pkg"
 
+# ── Release signing (opt-in) ───────────────────────────────────────────────
+# KRYPTON_RELEASE_SIGN=1: sign every payload Mach-O inside-out with a
+# Developer ID Application identity (hardened runtime + timestamp) and the
+# kweb.app bundle. KRYPTON_INSTALLER_SIGN_IDENTITY: when set, the final
+# package is also signed with productbuild (Developer ID Installer cert).
+# Without an installer identity the payload is signed but the .pkg itself
+# stays unsigned — notarization requires both, see docs/macos-release-checklist.md.
+RELEASE_SIGN="${KRYPTON_RELEASE_SIGN:-0}"
+APP_IDENTITY="${KRYPTON_APP_SIGN_IDENTITY:-Developer ID Application: BRIAN KEITH THOMPSON (SD4X94BA97)}"
+INSTALLER_IDENTITY="${KRYPTON_INSTALLER_SIGN_IDENTITY:-}"
+if [[ "$RELEASE_SIGN" == "1" ]]; then
+    security find-identity -v -p codesigning | grep -F "\"$APP_IDENTITY\"" >/dev/null || {
+        echo "build_pkg.sh: Developer ID Application identity not found: $APP_IDENTITY"; exit 1; }
+fi
+
 # ── Stage payload ──────────────────────────────────────────────────────────
-STAGE=$(mktemp -d)
+# KRYPTON_PKG_STAGE_DIR retains the staging tree after the build (for
+# signing inspection / manifest generation); default is a temp dir.
+STAGE="${KRYPTON_PKG_STAGE_DIR:-}"
+RETAIN_STAGE=0
+if [[ -n "$STAGE" ]]; then RETAIN_STAGE=1; mkdir -p "$STAGE"; else STAGE=$(mktemp -d); fi
 SCRIPTS_DIR=$(mktemp -d)
-trap 'rm -rf "$STAGE" "$SCRIPTS_DIR"' EXIT
+cleanup() {
+    rm -rf "$SCRIPTS_DIR"
+    if [[ "$RETAIN_STAGE" == "1" ]]; then echo "staging retained at $STAGE"; else rm -rf "$STAGE"; fi
+}
+trap cleanup EXIT
 
 PREFIX="/usr/local/krypton"
 ROOT="$STAGE$PREFIX"
@@ -114,15 +137,19 @@ ln -sf "$ROOT/kr" /usr/local/bin/kr
 [[ -e "$ROOT/compiler/macos_arm64/kls" ]] && ln -sf "$ROOT/compiler/macos_arm64/kls" /usr/local/bin/kls
 [[ -e "$ROOT/web/kweb" ]] && ln -sf "$ROOT/web/kweb" /usr/local/bin/kweb
 
-# Ad-hoc sign the executables so they run under AMFI.
-for b in "$ROOT/bootstrap/kcc_driver_macos_aarch64" \
-         "$ROOT/compiler/macos_arm64/kcc-arm64" \
-         "$ROOT/compiler/macos_arm64/macho_host" \
-         "$ROOT/compiler/macos_arm64/kls" \
-         "$ROOT/web/kweb"; do
-    [[ -e "$b" ]] && codesign -s - -f "$b" 2>/dev/null || true
-done
-[[ -d "/Applications/Krypton/kweb.app" ]] && codesign -s - -f --deep "/Applications/Krypton/kweb.app" 2>/dev/null || true
+# Ad-hoc sign the executables so they run under AMFI — unless the payload
+# was Developer-ID signed at build time (marker file), in which case an
+# ad-hoc re-sign here would destroy the release signature.
+if [[ ! -e "$ROOT/.developer-id-signed" ]]; then
+    for b in "$ROOT/bootstrap/kcc_driver_macos_aarch64" \
+             "$ROOT/compiler/macos_arm64/kcc-arm64" \
+             "$ROOT/compiler/macos_arm64/macho_host" \
+             "$ROOT/compiler/macos_arm64/kls" \
+             "$ROOT/web/kweb"; do
+        [[ -e "$b" ]] && codesign -s - -f "$b" 2>/dev/null || true
+    done
+    [[ -d "/Applications/Krypton/kweb.app" ]] && codesign -s - -f --deep "/Applications/Krypton/kweb.app" 2>/dev/null || true
+fi
 
 # Make binaries newer than the .k sources -> ensureHost() sees macho_host as
 # up-to-date and skips the one-time clang rebuild.
@@ -132,6 +159,23 @@ touch "$ROOT/bootstrap/kcc_driver_macos_aarch64" \
 exit 0
 EOF
 chmod 0755 "$SCRIPTS_DIR/postinstall"
+
+# ── Release sign (inside-out: every Mach-O first, then the app bundle) ────
+if [[ "$RELEASE_SIGN" == "1" ]]; then
+    echo "signing payload Mach-O inside-out with: $APP_IDENTITY"
+    find "$STAGE" -type f -perm -111 -print0 | while IFS= read -r -d '' f; do
+        if file "$f" | grep -q 'Mach-O'; then
+            name=$(basename "$f" | tr '_' '-' | tr -cd 'A-Za-z0-9.-')
+            id="org.krypton-lang.$name"
+            case "$f" in */kweb.app/Contents/MacOS/kweb) id="org.krypton-lang.macos.kweb";; esac
+            codesign --force --options runtime --timestamp --identifier "$id" --sign "$APP_IDENTITY" "$f" || exit 1
+        fi
+    done
+    codesign --force --options runtime --timestamp --sign "$APP_IDENTITY" --deep "$STAGE/Applications/Krypton/kweb.app"
+    codesign --verify --deep --strict "$STAGE/Applications/Krypton/kweb.app"
+    touch "$ROOT/.developer-id-signed"
+    echo "payload Developer-ID signed; postinstall ad-hoc re-sign disabled via marker"
+fi
 
 # ── Strip xattrs so pkgbuild doesn't bake AppleDouble (._*) files ─────────
 find "$STAGE" "$SCRIPTS_DIR" -name '._*' -exec rm -f {} + 2>/dev/null || true
@@ -166,6 +210,18 @@ find "$PKG_EXPANDED/Scripts" -name '._*' -exec rm -f {} + 2>/dev/null || true
 rm -f "$PKG_FILE"
 env COPYFILE_DISABLE=1 pkgutil --flatten "$PKG_EXPANDED" "$PKG_FILE"
 rm -rf "$PKG_CLEAN"
+
+# ── Sign the package itself (needs a Developer ID Installer identity) ──────
+if [[ "$RELEASE_SIGN" == "1" ]]; then
+    if [[ -n "$INSTALLER_IDENTITY" ]]; then
+        echo "signing package with productbuild: $INSTALLER_IDENTITY"
+        SIGNED_PKG="$(mktemp -d)/krypton-signed.pkg"
+        productbuild --sign "$INSTALLER_IDENTITY" "$PKG_FILE" "$SIGNED_PKG"
+        mv "$SIGNED_PKG" "$PKG_FILE"
+    else
+        echo "BLOCKER: no Developer ID Installer identity (set KRYPTON_INSTALLER_SIGN_IDENTITY); package remains unsigned and cannot be notarized/stapled as an installer."
+    fi
+fi
 
 SIZE=$(stat -f%z "$PKG_FILE")
 echo ""
