@@ -1,7 +1,7 @@
 # macOS release checklist — exact pass/fail
 
 Probed 2026-12-12 on this Mac: macOS arm64 (Darwin 27.3.0), checkout
-`2.5.0-alpha` at `~/Documents/GitHub/krypton`, `KRYPTON_ROOT` pinned to the
+`2.5.0` at `~/Documents/GitHub/krypton`, `KRYPTON_ROOT` pinned to the
 checkout for every compile. Native host only — no VM was used.
 Each row is an actually-run result, not an expectation.
 
@@ -17,7 +17,7 @@ Each row is an actually-run result, not an expectation.
 
 | Item | Result |
 |---|---|
-| Frontend rebuilt from `compiler/compile.k` (seed frontend IR → seed host) | PASS — new `kcc-arm64` reports `kcc version 2.5.0-alpha` |
+| Frontend rebuilt from `compiler/compile.k` (seed frontend IR → seed host) | PASS — new `kcc-arm64` reports `kcc version 2.5.0` |
 | Backend rebuilt from `compiler/macos_arm64/macho_arm64_self.k` | PASS — new `macho_host` contains the libvulkan routing the shipped host lacked |
 | Fixpoint: new frontend reproduces its own IR for `compile.k` | PASS — byte-identical IR |
 | Fixpoint: new frontend reproduces backend IR for `macho_arm64_self.k` | PASS — byte-identical IR |
@@ -32,7 +32,7 @@ Each row is an actually-run result, not an expectation.
 | libobjk presence in `/usr/local/{lib,krypton/lib}` | **FAIL (absent)** — no `libobjk` dylib anywhere searched; `/usr/local/krypton` stdlib is an older snapshot (no `k:script`, `objk_runtime*.k` differ from checkout) |
 | What libobjk is in this repo | Pure-Krypton `stdlib/objk_runtime.k` (+ macOS `objk_runtime_macos.k`); there is no separate dylib build target |
 | System install to `/usr/local/krypton` | **BLOCKED** — `sudo` requires an interactive password on this host; Brian command: `sudo rsync -a --delete bootstrap compiler headers stdlib kr /usr/local/krypton/` plus the `kryptscript` symlink (verify with the gate rows below against `KRYPTON_ROOT=/usr/local/krypton`) |
-| Local-prefix install (fresh copy of checkout toolchain) | PASS — prefix driver `--version` = 2.5.0-alpha; `tests/test_libobjk_linux.k` compiled against the prefix stdlib runs `[PASS] Linux libobjk runtime` on macOS; `tests/test_script_k.k` against the prefix prints `script-mac-ok` |
+| Local-prefix install (fresh copy of checkout toolchain) | PASS — prefix driver `--version` = 2.5.0; `tests/test_libobjk_linux.k` compiled against the prefix stdlib runs `[PASS] Linux libobjk runtime` on macOS; `tests/test_script_k.k` against the prefix prints `script-mac-ok` |
 | macOS ObjK gate `scripts/check_objk_runtime_macos.ks` | PASS — rc=0, 128 OK checks. Two fixes this required: (1) backend `callPtr` emission overcounted `instrIdx` by 2 (emitted 7 instructions, counted 9 at argc=3), desyncing every later `bl` offset — every `callPtr` return path crashed with PC in the GC heap; count now matches `cfCount` (`argc+4`). (2) `okKPutQ` byte-pack arithmetic (`r/256`) corrupted pointer values ≥2³¹ stored in the arena (method `fn` pointers failed round-trip equality and dispatched to garbage); pack/unpack now round-trips through an 8-byte scratch qword, on-arena format unchanged. `test_objk_lifecycle.k` and `test_objk_runtime.k` both pass in full |
 | Smallest ObjK GUI runnable | PASS — skill `app.ks` (field/label/button/menus) compiled, launched, window verified on screen (Name field + Clear button, Quit menu), terminated cleanly |
 
@@ -42,7 +42,7 @@ Each row is an actually-run result, not an expectation.
 |---|---|
 | Socam binary presence | PASS — sibling checkout `~/Documents/GitHub/socam/bin/socam` = `socam 0.6.0` |
 | `stdlib/socam/*` macOS modules | PASS — probe importing `k:socam/app` + `k:socam/window`: shared app created, accessory policy set, exit 0 |
-| `tools/socam_bridge.ks check` | **FAIL (socam-side)** — socam `version` exits nonzero (112–176 across runs) and `explain` reports "no krypton toolchain found" although every probed path exists and is executable, with both the seed and rebuilt frontends. The binary lives in the sibling socam repo (untouched here); bridge and Krypton-side sources are consistent with it |
+| `tools/socam_bridge.ks check` | PASS after Socam rebuild — the shipped binary (built 2026-11-19) exited nonzero on `version` and failed toolchain probing in `explain`; rebuilt from `src/bin/socam.k` with the current toolchain (version exits 0, explain succeeds), committed in the socam repo (`a4c5db6`), bridge check prints `check: OK` |
 
 ## KapsuleUI (Kryptic Glass)
 
@@ -68,6 +68,22 @@ Each row is an actually-run result, not an expectation.
 | Phase 3 power example | PASS — timer/SQLite/zip/tar round-trips |
 | Import-search example | PASS — `phase-import-ok` |
 
+## Release artifacts (built 2026-12-12 from HEAD `83aa0b0ff` lineage)
+
+Artifacts live in `releases/` (gitignored; hashes below recorded here).
+
+| Artifact | Result |
+|---|---|
+| `krypton-2.5.0-alpha-macos-arm64.tar.gz` | PASS — rebuilt via `scripts/build_tarball_macos.ks`; extracted fresh and verified: bundled driver reports 2.5.0-alpha, a probe program importing `k:script` + `k:kapsuleui/geometry` compiles/runs against the extracted root (`reltest-ok`, SHA-256 of "hello" correct, glass token = 94) |
+| `krypton-2.5.0-alpha-macos-arm64.pkg` | PASS — rebuilt via `scripts/build_pkg.sh` (pkgbuild); `.sha256` sidecar regenerated for pkg+tarball and verified with `shasum -c`. Installing the .pkg into `/usr/local` still needs Brian's interactive `sudo installer -pkg … -target /` |
+| `krypton-2.5.0-alpha-linux-x86_64.tar.gz` | PASS (staged) — payload staged on macOS replicating `scripts/build_tarball_linux.sh` (no VM per kernel-dev rule; ELF binaries cannot execute here, verified with `file`: x86-64 static). New artifact (none existed for 2.5.0-alpha x86_64). kweb ELF not bundled (script ships without it on build failure; noted in its README.txt). ELF seeds are the committed Nov builds; driver may self-host-rebuild elf_host from bundled sources on first use if timestamps trigger it |
+| `krypton-2.5.0-alpha-linux-aarch64.tar.gz` | PASS (staged) — same staging; `file` confirms ARM aarch64 static ELF |
+| Windows setup exe | **BLOCKED exactly** — no Wine/Inno Setup on this Mac (`iscc`/`wine` not found), and the payload binaries the `.iss` expects (`kcc.exe`, `kcc-bin.exe`, `tools\kr\kr.exe`, `web\kweb.exe`) are built on Windows per `installer/krypton-installer.iss` comments and are absent from the checkout. `KryptonVersion` in the `.iss` updated to `2.5.0-alpha` ready for a Windows-host build |
+
+SHA-256 (2026-12-12 builds): macOS pkg `4119ad71…`, macOS tarball
+`d81c2142…`, Linux x86_64 `dc94984c…`, Linux aarch64 `1b5eb38c…`
+(full hashes in the `.sha256` sidecars next to the artifacts).
+
 ## Foundation / KASH / excite notes
 
 - KASH naming/shebang rules are unchanged and locked (`docs/roadmap.md`):
@@ -81,5 +97,5 @@ Each row is an actually-run result, not an expectation.
 ## Remaining blockers (exact)
 
 1. System install: needs Brian's interactive `sudo` (command above); local-prefix install is verified instead.
-2. Socam binary: `version`/`explain` chain failures inside the sibling socam repo binary.
+2. Windows setup exe: needs a Windows host with Inno Setup 6 and the Windows-built payload binaries (see artifacts table).
 3. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).

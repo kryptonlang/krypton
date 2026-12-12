@@ -17,7 +17,7 @@
 ;   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\krypton-installer.iss
 
 #define KryptonName     "Krypton"
-#define KryptonVersion  "2.4.5"
+#define KryptonVersion  "2.5.0-alpha"
 #define KryptonPublisher "KryptonBytes"
 #define KryptonURL      "https://krypton-lang.org/"
 #define KryptonExe      "kcc.exe"
