@@ -2864,8 +2864,8 @@ func irTypeStr(tokens, start, end) {
         if tk == "STAR"   { sb = sbAppend(sb, "*") }
         if tk == "LBRACK" { sb = sbAppend(sb, "[") }
         if tk == "RBRACK" { sb = sbAppend(sb, "]") }
-        if startsWith(tk, "ID:") == "1" { sb = sbAppend(sb, substring(tk, 3, len(tk))) }
-        if startsWith(tk, "KW:") == "1" { sb = sbAppend(sb, substring(tk, 3, len(tk))) }
+        if len(tk) >= 3 && substring(tk, 0, 3) == "ID:" { sb = sbAppend(sb, substring(tk, 3, len(tk))) }
+        if len(tk) >= 3 && substring(tk, 0, 3) == "KW:" { sb = sbAppend(sb, substring(tk, 3, len(tk))) }
         p += 1
     }
     emit sbToString(sb)
@@ -2972,7 +2972,7 @@ func irSkipTypeBody(tokens, pos) {
         emit p
     }
     let tk = tokAt(tokens, p)
-    if startsWith(tk, "ID:") == "1" || startsWith(tk, "KW:") == "1" { p += 1 }
+    if len(tk) >= 3 && (substring(tk, 0, 3) == "ID:" || substring(tk, 0, 3) == "KW:") { p += 1 }
     emit p
 }
 
@@ -4150,6 +4150,16 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
                 }
             }
             let nameTk = tokAt(tokens, p + 1)
+            // Function-pointer locals: `let NAME = funcptr(IDENT)` is tagged
+            // `fp` so `NAME(args)` routes through callPtr (raw blr) instead of
+            // closure dispatch. This is done independently of the (dormant)
+            // general type-tracking gate below, which stays off to avoid the
+            // still-buggy pointer/struct specialization paths.
+            if len(nameTk) >= 3 && substring(nameTk, 0, 3) == "ID:" {
+                if tokAt(tokens, p + 2) == "ASSIGN" && tokAt(tokens, p + 3) == "ID:funcptr" && tokAt(tokens, p + 4) == "LPAREN" {
+                    sb = sbAppend(sb, substring(nameTk, 3, len(nameTk)) + "|fp\n")
+                }
+            }
             if startsWith(nameTk, "ID:") == "1" {
                 let nameStr = substring(nameTk, 3, len(nameTk))
                 let initTk = tokAt(tokens, p + 3)

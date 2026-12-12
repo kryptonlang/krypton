@@ -13,18 +13,34 @@ ARCH="${KRYPTON_ARCH:-$(uname -m)}"
   echo "build_tarball_linux: unsupported target architecture '$ARCH'" >&2
   exit 1
 }
+# Cross-arch builds (e.g. staging the x86_64 tarball on an aarch64 builder)
+# run the target binaries under qemu user-mode. Same-arch builds run native.
+HOST_ARCH="$(uname -m)"
+[[ "$HOST_ARCH" == "amd64" ]] && HOST_ARCH=x86_64
+EMU_CMD=()
+if [[ "$ARCH" != "$HOST_ARCH" ]]; then
+  EMU="qemu-${ARCH}"
+  command -v "$EMU" >/dev/null 2>&1 || {
+    echo "build_tarball_linux: need $EMU to build $ARCH on $HOST_ARCH" >&2
+    exit 1
+  }
+  EMU_CMD=("$EMU")
+fi
 DRIVER="bootstrap/kcc_driver_linux_${ARCH}"
 [[ -x "$DRIVER" ]] || { echo "build_tarball_linux: missing $DRIVER (run build.sh)"; exit 1; }
 
-VERSION=$(KRYPTON_ROOT="$PWD" "./$DRIVER" --version 2>&1 | sed -E 's/^kcc version //;s/[[:space:]].*$//')
+VERSION=$(KRYPTON_ROOT="$PWD" "${EMU_CMD[@]}" "./$DRIVER" --version 2>&1 | sed -E 's/^kcc version //;s/[[:space:]].*$//')
 [[ -n "$VERSION" ]] || { echo "build_tarball_linux: could not detect version"; exit 1; }
 if [[ "$ARCH" == "aarch64" ]]; then
-  FE_VERSION=$(KRYPTON_ROOT="$PWD" compiler/linux_aarch64/kcc-aarch64 --version 2>&1 | sed -E 's/^kcc version //;s/[[:space:]].*$//')
-  [[ "$FE_VERSION" == "$VERSION" ]] || {
-    echo "build_tarball_linux: driver/frontend version mismatch ($VERSION != $FE_VERSION)" >&2
-    exit 1
-  }
+  FE="compiler/linux_aarch64/kcc-aarch64"
+else
+  FE="compiler/linux_x86/kcc-x64"
 fi
+FE_VERSION=$(KRYPTON_ROOT="$PWD" "${EMU_CMD[@]}" "$FE" --version 2>&1 | sed -E 's/^kcc version //;s/[[:space:]].*$//')
+[[ "$FE_VERSION" == "$VERSION" ]] || {
+  echo "build_tarball_linux: driver/frontend version mismatch ($VERSION != $FE_VERSION)" >&2
+  exit 1
+}
 
 NAME="krypton-${VERSION}-linux-${ARCH}"
 STAGE=$(mktemp -d); ROOT="$STAGE/$NAME"
@@ -74,9 +90,9 @@ if [[ -f kweb/kweb.htk ]]; then
   fi
   mkdir -p "$ROOT/web"
   KWIR=$(mktemp /tmp/_kweb_XXXXXX.ir)
-  if KRYPTON_ROOT="$PWD" "$KWEB_KCC" --ir kweb/kweb.htk > "$KWIR" 2>/dev/null \
+  if KRYPTON_ROOT="$PWD" "${EMU_CMD[@]}" "$KWEB_KCC" --ir kweb/kweb.htk > "$KWIR" 2>/dev/null \
      && [[ -s "$KWIR" ]] \
-     && "$KWEB_ELF" "$KWIR" "$ROOT/web/kweb" 2>/dev/null; then
+     && "${EMU_CMD[@]}" "$KWEB_ELF" "$KWIR" "$ROOT/web/kweb" 2>/dev/null; then
     chmod 0755 "$ROOT/web/kweb"
     install -D -m0644 kweb/kweb.htk "$ROOT/web/kweb.htk"
     echo "  bundled web/kweb ($(wc -c < "$ROOT/web/kweb") bytes)"
@@ -98,7 +114,14 @@ cat > "$ROOT/install.sh" <<'INST'
 # Krypton Linux installer — symlinks kcc into PATH. No build, no C.
 set -euo pipefail
 PREFIX="${1:-/usr/local/krypton}"
-BIN="${BINDIR:-/usr/local/bin}"
+# Default BINDIR follows the prefix when a custom prefix is given, so
+# `./install.sh /opt/krypton` stays self-contained instead of writing
+# /usr/local/bin (which needs root and leaks beyond the prefix).
+if [[ $# -gt 0 ]]; then
+  BIN="${BINDIR:-$PREFIX/bin}"
+else
+  BIN="${BINDIR:-/usr/local/bin}"
+fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARCH="${KRYPTON_ARCH:-$(uname -m)}"
 [[ "$ARCH" == "amd64" ]] && ARCH=x86_64
@@ -133,7 +156,8 @@ chmod 0755 "$ROOT/install.sh"
 
 cat > "$ROOT/README.txt" <<RME
 Krypton ${VERSION} — Linux ${ARCH}
-Install:  ./install.sh            (symlinks kcc into /usr/local/bin)
+Install:  ./install.sh                (kcc -> /usr/local/bin)
+          ./install.sh /opt/krypton   (self-contained: kcc -> /opt/krypton/bin)
 Use:      kcc hello.k -o hello && ./hello
           kcc --aarch64 hello.k -o hello   (native on aarch64, cross from x86-64)
           kcc --version
