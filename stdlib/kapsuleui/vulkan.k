@@ -1,4 +1,4 @@
-// stdlib/smack/vulkan.k — Vulkan loader FFI (pure Krypton, macOS arm64).
+// stdlib/kapsuleui/vulkan.k — Vulkan loader FFI (pure Krypton, macOS arm64).
 //
 // Raw FFI to the Homebrew Vulkan loader (/opt/homebrew/lib/libvulkan.1.dylib)
 // via headers/vulkan.krh. Every Vulkan entry point takes pointers; structs
@@ -28,7 +28,7 @@
 //  apiVersion = (variant << 29) | (major << 22) | (minor << 12) | patch;
 //  VK_API_VERSION_1_0 = 1 << 22 = 4194304.
 
-module smack_vulkan
+module kapsuleui_vulkan
 
 import "head:vulkan"
 
@@ -38,13 +38,13 @@ func VK_API_VERSION_1_0() { emit 4194304 }
 func VK_STRUCTURE_TYPE_APPLICATION_INFO() { emit 0 }
 func VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO() { emit 1 }
 
-func smackVkMajor(v) { emit toInt(v) / 4194304 }
-func smackVkMinor(v) { emit (toInt(v) / 4096) % 1024 }
-func smackVkPatch(v) { emit toInt(v) % 4096 }
+func vkMajor(v) { emit toInt(v) / 4194304 }
+func vkMinor(v) { emit (toInt(v) / 4096) % 1024 }
+func vkPatch(v) { emit toInt(v) % 4096 }
 
 // Probe the loader's API version (works with no ICD installed).
 // Returns struct { rc, version }.
-func smackVkProbe() {
+func vkProbe() {
     let p = bufNew(8)
     bufSetQwordAt(p, 0, 0)
     let rc = vkEnumerateInstanceVersion(p)
@@ -72,7 +72,7 @@ func _strEqBytes(buf, off, s) {
 // Is `name` among the instance's supported extensions? Two-step enumeration:
 // vkEnumerateInstanceExtensionProperties(0, count, 0) then with a buffer.
 // VkExtensionProperties stride = 260 bytes (char[256] + uint32).
-func smackVkHasExtension(name) {
+func vkHasExtension(name) {
     let p = bufNew(8)
     bufSetQwordAt(p, 0, 0)
     let rc = vkEnumerateInstanceExtensionProperties(0, p, 0)
@@ -99,7 +99,7 @@ func VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR() { emit 1 }
 // Build a NUL-free Krypton comma-list into a heap block of char* pointers,
 // one slot per entry (pointers to the Krypton string bytes). Returns the
 // block pointer. Entries must contain no commas or spaces.
-func smackVkStrListBlock(commaList) {
+func vkStrListBlock(commaList) {
     let n = 0
     if len(commaList) > 0 { n = count(commaList) }
     if n == 0 { emit 0 }
@@ -112,13 +112,13 @@ func smackVkStrListBlock(commaList) {
     emit arr
 }
 
-func smackVkInstanceInit() {
+func vkInstanceInit() {
     let app = bufNew(48)
     bufSetQwordAt(app, 0, VK_STRUCTURE_TYPE_APPLICATION_INFO())
     bufSetQwordAt(app, 8, 0)
-    bufSetQwordAt(app, 16, "smack-probe")
+    bufSetQwordAt(app, 16, "kapsule-probe")
     bufSetQwordAt(app, 24, 0)
-    bufSetQwordAt(app, 32, "smack")
+    bufSetQwordAt(app, 32, "kapsule")
     bufSetQwordAt(app, 40, 0)
     bufSetQwordAt(app, 44, VK_API_VERSION_1_0())
 
@@ -126,16 +126,16 @@ func smackVkInstanceInit() {
     // be enabled or vkCreateInstance returns VK_ERROR_INCOMPATIBLE_DRIVER.
     // VK_KHR_surface + VK_EXT_metal_surface are required for any Metal
     // surface creation later.
-    let usePortability = smackVkHasExtension("VK_KHR_portability_enumeration")
+    let usePortability = vkHasExtension("VK_KHR_portability_enumeration")
     let flags = 0
     let extCount = 2
     let extNamesPtr = 0
     if usePortability == 1 {
         flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR()
-        extNamesPtr = smackVkStrListBlock("VK_KHR_surface,VK_EXT_metal_surface,VK_KHR_portability_enumeration")
+        extNamesPtr = vkStrListBlock("VK_KHR_surface,VK_EXT_metal_surface,VK_KHR_portability_enumeration")
         extCount = 3
     } else {
-        extNamesPtr = smackVkStrListBlock("VK_KHR_surface,VK_EXT_metal_surface")
+        extNamesPtr = vkStrListBlock("VK_KHR_surface,VK_EXT_metal_surface")
         extCount = 2
     }
 
@@ -159,8 +159,8 @@ func smackVkInstanceInit() {
     emit r
 }
 
-// Destroy an instance created by smackVkInstanceInit. rc is ignored.
-func smackVkInstanceDestroy(handle) {
+// Destroy an instance created by vkInstanceInit. rc is ignored.
+func vkInstanceDestroy(handle) {
     if toInt(handle) == 0 { emit 0 }
     vkDestroyInstance(handle, 0)
     emit 1
@@ -169,7 +169,7 @@ func smackVkInstanceDestroy(handle) {
 // Enumerate physical devices. Returns struct { rc, count, devices }.
 // `devices` is the raw buffer of VkPhysicalDevice handles (8 bytes each),
 // indexable via bufGetQwordAt(devices, i * 8).
-func smackVkDeviceList(instance, maxDevices) {
+func vkDeviceList(instance, maxDevices) {
     let p = bufNew(8)
     bufSetQwordAt(p, 0, toInt(maxDevices))
     let devices = bufNew(8 * toInt(maxDevices))
@@ -184,7 +184,7 @@ func smackVkDeviceList(instance, maxDevices) {
 // Query core properties of a physical device into an 824-byte buffer.
 // Returns the buffer pointer (caller reads deviceType/deviceName/... at known
 // offsets; see docs for the VkPhysicalDeviceProperties layout).
-func smackVkDeviceProperties(physicalDevice) {
+func vkDeviceProperties(physicalDevice) {
     let props = bufNew(824)
     vkGetPhysicalDeviceProperties(physicalDevice, props)
     emit props
@@ -192,7 +192,7 @@ func smackVkDeviceProperties(physicalDevice) {
 
 // VkPhysicalDeviceProperties: deviceName is char[256] at offset 20.
 // Rebuild the Krypton string from raw bytes (NUL-terminated).
-func smackVkDeviceName(props) {
+func vkDeviceName(props) {
     let sb = sbNew()
     let i = 0
     while i < 256 {
@@ -204,7 +204,7 @@ func smackVkDeviceName(props) {
     emit sbToString(sb)
 }
 // Human-readable deviceType (offset 16, u32).
-func smackVkDeviceTypeName(props) {
+func vkDeviceTypeName(props) {
     let t = bufGetDwordAt(props, 16)
     if t == 1 { emit "discrete" }
     if t == 2 { emit "integrated" }

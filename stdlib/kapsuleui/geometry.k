@@ -1,20 +1,20 @@
 // Copyright 2026 The Krypton Authors.
 // Licensed under the Apache License, Version 2.0 (see LICENSE or
 // http://www.apache.org/licenses/LICENSE-2.0).
-// stdlib/smack/geometry.k — core geometry primitives (pure Krypton).
+// stdlib/kapsuleui/geometry.k — core geometry primitives (pure Krypton).
 //
-//  SmackPoint / SmackSize / SmackRect are structs with fields:
+//  Point / Size / Rect are structs with fields:
 //    point: { x, y }
 //    size:  { width, height }
 //    rect:  { x, y, width, height }
-//  SmackColor is a "r,g,b,a" comma-string (see the Colors section below).
+//  Color is a "r,g,b,a" comma-string (see the Colors section below).
 //
 //  Portability notes: min/max are x86_64-Linux-only runtime builtins, not
 //  available on the macOS arm64 backend, so this module uses inline _min/_max.
 //  Krypton's native int range tops out near 0x7EFFFFFF, so no >2^24 arithmetic
 //  is used anywhere in this module.
 
-module smack_geometry
+module kapsuleui_geometry
 
 
 // ── internal numeric helpers ─────────────────────────────────────

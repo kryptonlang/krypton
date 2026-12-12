@@ -1,7 +1,7 @@
 // Copyright 2026 The Krypton Authors.
 // Licensed under the Apache License, Version 2.0 (see LICENSE or
 // http://www.apache.org/licenses/LICENSE-2.0).
-// stdlib/smack/view.k — SmackView base view hierarchy (pure Krypton).
+// stdlib/kapsuleui/view.k — KapsuleUI view base view hierarchy (pure Krypton).
 //
 //  Views are env-struct values. Krypton structs are immutable values
 //  (setField returns a new value), so the tree is built with O(1) prepend
@@ -21,9 +21,9 @@
 //          firstSubview (view or ""), nextSibling (view or ""),
 //          isUserInteractionEnabled ("1"/"0"), tag (int).
 
-module smack_view
+module kapsuleui_view
 
-import "k:smack/geometry"
+import "k:kapsuleui/geometry"
 
 func _vres(head, removed, detached) {
     let r = structNew()
@@ -57,11 +57,11 @@ func _sameChildren(a, b) {
     if _sameChildren(getField(a, "nextSibling"), getField(b, "nextSibling")) == 0 { emit 0 }
     emit 1
 }
-func smackSameView(a, b) { emit _sameView(a, b) }
+func sameView(a, b) { emit _sameView(a, b) }
 
 // ── Construction ─────────────────────────────────────────────────
 
-func smackView(x, y, width, height, bg) {
+func view(x, y, width, height, bg) {
     let v = structNew()
     v = setField(v, "x", toInt(x))
     v = setField(v, "y", toInt(y))
@@ -74,27 +74,27 @@ func smackView(x, y, width, height, bg) {
     v = setField(v, "tag", "0")
     emit v
 }
-func smackViewAtOrigin(x, y, width, height) {
-    emit smackView(x, y, width, height, colorRGB(200, 200, 200))
+func viewAtOrigin(x, y, width, height) {
+    emit view(x, y, width, height, colorRGB(200, 200, 200))
 }
 
 // ── Accessors ────────────────────────────────────────────────────
 
-func smackX(v)      { if v == "" { emit 0 }  emit getField(v, "x") }
-func smackY(v)      { if v == "" { emit 0 }  emit getField(v, "y") }
-func smackWidth(v)  { if v == "" { emit 0 }  emit getField(v, "width") }
-func smackHeight(v) { if v == "" { emit 0 }  emit getField(v, "height") }
-func smackBg(v)     { if v == "" { emit 0 }  emit getField(v, "bg") }
-func smackTag(v)    { if v == "" { emit 0 }  emit getField(v, "tag") }
-func smackFrame(v) {
+func viewX(v)      { if v == "" { emit 0 }  emit getField(v, "x") }
+func viewY(v)      { if v == "" { emit 0 }  emit getField(v, "y") }
+func viewWidth(v)  { if v == "" { emit 0 }  emit getField(v, "width") }
+func viewHeight(v) { if v == "" { emit 0 }  emit getField(v, "height") }
+func viewBg(v)     { if v == "" { emit 0 }  emit getField(v, "bg") }
+func viewTag(v)    { if v == "" { emit 0 }  emit getField(v, "tag") }
+func viewFrame(v) {
     if v == "" { emit rect(0, 0, 0, 0) }
     emit rect(getField(v, "x"), getField(v, "y"), getField(v, "width"), getField(v, "height"))
 }
-func smackFrameOriginX(v) { if v == "" { emit 0 }  emit getField(v, "x") }
-func smackFrameOriginY(v) { if v == "" { emit 0 }  emit getField(v, "y") }
-func smackFrameWidth(v)   { if v == "" { emit 0 }  emit getField(v, "width") }
-func smackFrameHeight(v)  { if v == "" { emit 0 }  emit getField(v, "height") }
-func smackSetFrame(v, x, y, width, height) {
+func viewFrameOriginX(v) { if v == "" { emit 0 }  emit getField(v, "x") }
+func viewFrameOriginY(v) { if v == "" { emit 0 }  emit getField(v, "y") }
+func viewFrameWidth(v)   { if v == "" { emit 0 }  emit getField(v, "width") }
+func viewFrameHeight(v)  { if v == "" { emit 0 }  emit getField(v, "height") }
+func setViewFrame(v, x, y, width, height) {
     if v == "" { emit v }
     v = setField(v, "x", toInt(x))
     v = setField(v, "y", toInt(y))
@@ -102,14 +102,14 @@ func smackSetFrame(v, x, y, width, height) {
     v = setField(v, "height", toInt(height))
     emit v
 }
-func smackSetBg(v, bg) { if v == "" { emit v }  emit setField(v, "bg", bg) }
-func smackSetUserInteractionEnabled(v, yes) {
+func setViewBg(v, bg) { if v == "" { emit v }  emit setField(v, "bg", bg) }
+func setViewUserInteractionEnabled(v, yes) {
     if v == "" { emit v }
     if toInt(yes) == 0 { emit setField(v, "isUserInteractionEnabled", "0") }
     emit setField(v, "isUserInteractionEnabled", "1")
 }
-func smackSetTag(v, t) { if v == "" { emit v }  emit setField(v, "tag", toInt(t)) }
-func smackUserInteractionEnabled(v) {
+func setViewTag(v, t) { if v == "" { emit v }  emit setField(v, "tag", toInt(t)) }
+func viewUserInteractionEnabled(v) {
     if v == "" { emit 0 }
     if getField(v, "isUserInteractionEnabled") == "1" { emit 1 }
     emit 0
@@ -118,7 +118,7 @@ func smackUserInteractionEnabled(v) {
 // ── Child list helpers ───────────────────────────────────────────
 //  List is prepend-linked (head = most recently added = front-most).
 
-func smackSubviewCount(v) {
+func subviewCount(v) {
     if v == "" { emit 0 }
     let n = 0
     let cur = getField(v, "firstSubview")
@@ -129,7 +129,7 @@ func smackSubviewCount(v) {
     emit n
 }
 // i-th child, counting from the head (0 = front-most). "" when out of range.
-func smackGetSubviewAt(v, i) {
+func subviewAt(v, i) {
     if v == "" { emit "" }
     let cur = getField(v, "firstSubview")
     let k = 0
@@ -141,7 +141,7 @@ func smackGetSubviewAt(v, i) {
     emit ""
 }
 // Add child as the new head (front-most). Returns the updated view.
-func smackAddSubview(parent, child) {
+func addSubview(parent, child) {
     if parent == "" || child == "" { emit parent }
     let newChild = setField(child, "nextSibling", getField(parent, "firstSubview"))
     emit setField(parent, "firstSubview", newChild)
@@ -202,7 +202,7 @@ func _detachInView(node, target) {
 }
 
 // Remove `target` from anywhere in root's tree. Returns the updated root.
-func smackRemoveFromSuperview(root, target) {
+func removeFromSuperview(root, target) {
     if root == "" || target == "" { emit root }
     let sub = _detachInView(root, target)
     emit getField(sub, "node")
@@ -242,7 +242,7 @@ func _findAccum(node, target, dx, dy) {
 // Convert `point` from fromView's coordinate system into toView's,
 // computing relative placement by tree search. Both views must live in a
 // shared hierarchy; if the two trees are unrelated, the offset defaults to 0.
-func smackConvertPoint(point, fromView, toView) {
+func convertPoint(point, fromView, toView) {
     if fromView == "" || toView == "" { emit point }
     if _sameView(fromView, toView) == 1 { emit point }
     // case 1: fromView lives under toView
@@ -265,17 +265,17 @@ func smackConvertPoint(point, fromView, toView) {
 //  frame contains `point` (in v's coordinate system; v's own frame is
 //  expressed in v's parent's space, i.e. pass the point in v's parent space).
 //  "" when nothing hits.
-func smackHitTest(v, point) {
+func hitTest(v, point) {
     if v == "" { emit "" }
-    if smackUserInteractionEnabled(v) == 0 { emit "" }
-    let r = smackFrame(v)
+    if viewUserInteractionEnabled(v) == 0 { emit "" }
+    let r = viewFrame(v)
     if rectContainsPoint(r, point) == 0 { emit "" }
     let childPoint = point(toInt(pointX(point)) - toInt(getField(v, "x")),
                            toInt(pointY(point)) - toInt(getField(v, "y")))
     // head = front-most → hit it first (reverse subview order)
     let cur = getField(v, "firstSubview")
     while cur != "" {
-        let hit = smackHitTest(cur, childPoint)
+        let hit = hitTest(cur, childPoint)
         if hit != "" { emit hit }
         cur = getField(cur, "nextSibling")
     }
@@ -283,12 +283,12 @@ func smackHitTest(v, point) {
 }
 
 // ── Tag lookup ───────────────────────────────────────────────────
-func smackFindByTag(v, tag) {
+func findByTag(v, tag) {
     if v == "" { emit "" }
     if getField(v, "tag") == toInt(tag) { emit v }
     let cur = getField(v, "firstSubview")
     while cur != "" {
-        let hit = smackFindByTag(cur, tag)
+        let hit = findByTag(cur, tag)
         if hit != "" { emit hit }
         cur = getField(cur, "nextSibling")
     }

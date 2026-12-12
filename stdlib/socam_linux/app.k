@@ -7,7 +7,7 @@
 module socam_linux_app
 
 import "k:wayland"
-import "k:smack/compositor"
+import "k:kapsuleui/compositor"
 import "k:socam_linux/delegate"
 import "k:socam_linux/events"
 
@@ -184,8 +184,8 @@ func appidOf(title) {
     emit out
 }
 
-// Commit a window surface by allocating a wlbuffer backed by the smack
-// surface pixels. If the caller passes a nil surface this is a no-op.
+// Commit a window surface by allocating a buffer backed by the
+// KapsuleUI surface pixels. If the caller passes a nil surface this is a no-op.
 // Per-frame bookkeeping (nextId / prevBuf / prevPool / prevMfd) lives in the
 // WIN struct — module-level `let` state does not persist across imports.
 // Emits the updated win (caller must reassign), or 0 on failure.
@@ -213,7 +213,7 @@ func socamLinuxAppRepaint(app, win, surf) {
     let m = memfdCreate(sz)
     if m < 0 { sockClose(m); emit 0 }
     let px = mmapShared(m, sz)
-    let src = smackSurfaceBuffer(surf)
+    let src = surfaceBuffer(surf)
     let k = 0
     while k < sz {
         bufSetByte(px, k, bufGetByte(src, k))

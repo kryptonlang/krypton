@@ -2,7 +2,7 @@
 module socam_linux_window
 
 import "k:wayland"
-import "k:smack/compositor"
+import "k:kapsuleui/compositor"
 import "k:socam_linux/app"
 
 // Create a top-level Wayland surface + xdg toplevel, commit it.

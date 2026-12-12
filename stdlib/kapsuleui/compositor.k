@@ -1,9 +1,9 @@
 // Copyright 2026 The Krypton Authors.
 // Licensed under the Apache License, Version 2.0 (see LICENSE or
 // http://www.apache.org/licenses/LICENSE-2.0).
-// stdlib/smack/compositor.k — software SmackUI surface (pure Krypton).
+// stdlib/kapsuleui/compositor.k — software KapsuleUI surface (pure Krypton).
 //
-//  SmackSurface: an RGBA pixel buffer allocated via bufNew().
+//  KapsuleUI surface: an RGBA pixel buffer allocated via bufNew().
 //  Bytes in memory (both backends): RR GG BB AA, then width*height pixels.
 //
 //    offset = (y * width + x) * 4
@@ -12,15 +12,15 @@
 //  (calls through to a null function), so this module uses bufGetByte /
 //  bufSetByte exclusively — those are implemented on both backends.
 
-module smack_compositor
+module kapsuleui_compositor
 
-import "k:smack/geometry"
-import "k:smack/view"
+import "k:kapsuleui/geometry"
+import "k:kapsuleui/view"
 
 
 // ── Surface ──────────────────────────────────────────────────────
 
-func smackSurface(width, height) {
+func surface(width, height) {
     if toInt(width) <= 0 { emit "" }
     if toInt(height) <= 0 { emit "" }
     let buf = bufNew(toInt(width) * toInt(height) * 4)
@@ -31,12 +31,12 @@ func smackSurface(width, height) {
     s = setField(s, "buf", buf)
     emit s
 }
-func smackSurfaceWidth(s)  { if s == "" { emit 0 }  emit getField(s, "width") }
-func smackSurfaceHeight(s) { if s == "" { emit 0 }  emit getField(s, "height") }
-func smackSurfaceStride(s) { if s == "" { emit 0 }  emit getField(s, "stride") }
-func smackSurfaceBuffer(s) { if s == "" { emit "" } emit getField(s, "buf") }
+func surfaceWidth(s)  { if s == "" { emit 0 }  emit getField(s, "width") }
+func surfaceHeight(s) { if s == "" { emit 0 }  emit getField(s, "height") }
+func surfaceStride(s) { if s == "" { emit 0 }  emit getField(s, "stride") }
+func surfaceBuffer(s) { if s == "" { emit "" } emit getField(s, "buf") }
 
-func smackSurfacePixel(s, x, y) {
+func surfacePixel(s, x, y) {
     if s == "" { emit 0 }
     let w = toInt(getField(s, "width"))
     let h = toInt(getField(s, "height"))
@@ -51,7 +51,7 @@ func smackSurfacePixel(s, x, y) {
     emit color(r, g, b, a)
 }
 
-func smackSurfaceSetPixel(s, x, y, color) {
+func surfaceSetPixel(s, x, y, color) {
     if s == "" { emit 0 }
     let w = toInt(getField(s, "width"))
     let h = toInt(getField(s, "height"))
@@ -87,20 +87,20 @@ func smackSurfaceSetPixel(s, x, y, color) {
     }
 }
 
-func smackSurfaceClear(s, color) {
+func surfaceClear(s, color) {
     if s == "" { emit 0 }
     let w = toInt(getField(s, "width"))
     let h = toInt(getField(s, "height"))
     let total = w * h
     let i = 0
     while i < total {
-        smackSurfaceSetPixel(s, i % w, i / w, color)
+        surfaceSetPixel(s, i % w, i / w, color)
         i += 1
     }
     emit 1
 }
 
-func smackSurfaceFillRect(s, rx, ry, rw, rh, color) {
+func surfaceFillRect(s, rx, ry, rw, rh, color) {
     if s == "" { emit 0 }
     if toInt(rw) <= 0 || toInt(rh) <= 0 { emit 0 }
     let sw = toInt(getField(s, "width"))
@@ -117,7 +117,7 @@ func smackSurfaceFillRect(s, rx, ry, rw, rh, color) {
     while y < y1 {
         let x = x0
         while x < x1 {
-            smackSurfaceSetPixel(s, x, y, color)
+            surfaceSetPixel(s, x, y, color)
             x += 1
         }
         y += 1
@@ -125,14 +125,14 @@ func smackSurfaceFillRect(s, rx, ry, rw, rh, color) {
     emit 1
 }
 
-func smackSurfaceStrokeRect(s, rx, ry, rw, rh, color, borderWidth) {
+func surfaceStrokeRect(s, rx, ry, rw, rh, color, borderWidth) {
     if s == "" { emit 0 }
     let bw = toInt(borderWidth)
     if bw < 1 { bw = 1 }
-    smackSurfaceFillRect(s, rx, ry, rw, bw, color)
-    smackSurfaceFillRect(s, rx, toInt(ry) + toInt(rh) - bw, rw, bw, color)
-    smackSurfaceFillRect(s, rx, ry, bw, rh, color)
-    smackSurfaceFillRect(s, toInt(rx) + toInt(rw) - bw, ry, bw, rh, color)
+    surfaceFillRect(s, rx, ry, rw, bw, color)
+    surfaceFillRect(s, rx, toInt(ry) + toInt(rh) - bw, rw, bw, color)
+    surfaceFillRect(s, rx, ry, bw, rh, color)
+    surfaceFillRect(s, toInt(rx) + toInt(rw) - bw, ry, bw, rh, color)
     emit 1
 }
 
@@ -142,8 +142,8 @@ func smackSurfaceStrokeRect(s, rx, ry, rw, rh, color, borderWidth) {
 //  of the current coordinate system's origin (0,0). Painter's order:
 //  back-to-front — background first, then children oldest-first (subview
 //  head is the front-most/newest, so iterate from tail to head).
-//  Views are clipped to the surface bounds by smackSurfaceFillRect.
-func smackViewDisplayRect(v, s, ax, ay) {
+//  Views are clipped to the surface bounds by surfaceFillRect.
+func viewDisplayRect(v, s, ax, ay) {
     if v == "" { emit 0 }
     if s == "" { emit 0 }
     let fx = toInt(ax) + toInt(getField(v, "x"))
@@ -151,11 +151,11 @@ func smackViewDisplayRect(v, s, ax, ay) {
     let fw = toInt(getField(v, "width"))
     let fh = toInt(getField(v, "height"))
     if fw <= 0 || fh <= 0 { emit 0 }
-    smackSurfaceFillRect(s, fx, fy, fw, fh, getField(v, "bg"))
-    let n = smackSubviewCount(v)
+    surfaceFillRect(s, fx, fy, fw, fh, getField(v, "bg"))
+    let n = subviewCount(v)
     let i = n - 1
     while i >= 0 {
-        smackViewDisplayRect(smackGetSubviewAt(v, i), s, fx, fy)
+        viewDisplayRect(subviewAt(v, i), s, fx, fy)
         i -= 1
     }
     emit 1

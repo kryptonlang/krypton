@@ -5,7 +5,7 @@
 // choc_macos.k binds AppKit through the Objective-C FFI; Linux has neither
 // AppKit nor a usable foreign-call path in the ELF backend (no libc linking,
 // raw syscalls only). This slice therefore talks the Wayland wire protocol
-// directly (k:wayland) and renders into an in-arena SmackSurface, blitting
+// directly (k:wayland) and renders into an in-arena KapsuleUI surface, blitting
 // pixels via wl_shm. No libwayland, no GTK, no FFI — works on the same
 // static-syscall ELF pipeline as cortex_wl.k.
 //
@@ -24,7 +24,7 @@
 module choc_linux
 
 import "k:wayland"
-import "k:smack/compositor"
+import "k:kapsuleui/compositor"
 
 // Mutable state lives in the win struct (krypton module-level `let` does NOT
 // persist across an import boundary — see k:server_native's header note;
@@ -146,7 +146,7 @@ func chocWindow(app, title, w, h) {
     // is a no-op. Revisit if Hyprland's TI creation is fixed upstream.
 
     let font = wlFontLoad()
-    let smack = smackSurface(w, h)
+    let surf = surface(w, h)
     let state = structNew()
     state = setField(state, "fd", fd)
     state = setField(state, "w", toInt(w))
@@ -170,7 +170,7 @@ func chocWindow(app, title, w, h) {
     state = setField(state, "pointerX", 0)
     state = setField(state, "pointerY", 0)
     state = setField(state, "scale", 1)
-    state = setField(state, "smack", smack)
+    state = setField(state, "kapsule", surf)
     state = setField(state, "font", font)
     state = setField(state, "nextId", nextId)
     state = setField(state, "prevBuf", 0)
@@ -235,26 +235,26 @@ func appidOf(title) {
 // ── drawing ─────────────────────────────────────────────────────────
 func chocClear(win, color) {
     if win == "" { emit 0 }
-    smackSurfaceClear(getField(win, "smack"), color)
+    surfaceClear(getField(win, "kapsule"), color)
     emit 1
 }
 func chocFillRect(win, x, y, w, h, color) {
     if win == "" { emit 0 }
-    smackSurfaceFillRect(getField(win, "smack"), toInt(x), toInt(y), toInt(w), toInt(h), color)
+    surfaceFillRect(getField(win, "kapsule"), toInt(x), toInt(y), toInt(w), toInt(h), color)
     emit 1
 }
 func chocStrokeRect(win, x, y, w, h, color, borderWidth) {
     if win == "" { emit 0 }
-    smackSurfaceStrokeRect(getField(win, "smack"), toInt(x), toInt(y), toInt(w), toInt(h), color, toInt(borderWidth))
+    surfaceStrokeRect(getField(win, "kapsule"), toInt(x), toInt(y), toInt(w), toInt(h), color, toInt(borderWidth))
     emit 1
 }
 func chocDrawText(win, x, y, text, color) {
     if win == "" { emit 0 }
     let font = getField(win, "font")
-    let smack = getField(win, "smack")
-    let px = smackSurfaceBuffer(smack)
-    let w = smackSurfaceWidth(smack)
-    let h = smackSurfaceHeight(smack)
+    let surf = getField(win, "kapsule")
+    let px = surfaceBuffer(surf)
+    let w = surfaceWidth(surf)
+    let h = surfaceHeight(surf)
     // No px == "" guard: buf handles compare equal to "" on the seed ELF
     // frontends, which silently disabled all text drawing.
     if w <= 0 || h <= 0 { emit 0 }
@@ -263,7 +263,7 @@ func chocDrawText(win, x, y, text, color) {
 }
 
 // ── present + event dispatch ─────────────────────────────────────────
-// Blit the SmackSurface into a fresh wl_buffer (memfd + pool) and attach it.
+// Blit the KapsuleUI surface into a fresh wl_buffer (memfd + pool) and attach it.
 // Fresh ids per frame; previous frame is destroyed (ids never reused).
 func chocPresent(win) {
     if win == "" { emit 0 }
@@ -284,32 +284,32 @@ func chocPresent(win) {
     let fd = getField(win, "fd")
     let W = getField(win, "w")
     let H = getField(win, "h")
-    let smack = getField(win, "smack")
-    // Compositor-configured size may differ from the SmackSurface size
+    let surf = getField(win, "kapsule")
+    // Compositor-configured size may differ from the KapsuleUI surface size
     // (Hyprland configures 720x852 for a 480x260 request; weston keeps the
     // requested size). Reallocate the surface to the configured size,
     // preserving already-painted pixels, so the blit below stays in bounds.
-    let smackW = smackSurfaceWidth(smack)
-    let smackH = smackSurfaceHeight(smack)
-    if smackW != W || smackH != H {
-        let ns = smackSurface(W, H)
-        let oldBuf = smackSurfaceBuffer(smack)
-        let newBuf = smackSurfaceBuffer(ns)
+    let surfW = surfaceWidth(surf)
+    let surfH = surfaceHeight(surf)
+    if surfW != W || surfH != H {
+        let ns = surface(W, H)
+        let oldBuf = surfaceBuffer(surf)
+        let newBuf = surfaceBuffer(ns)
         let copyW = W
-        if smackW < copyW { copyW = smackW }
+        if surfW < copyW { copyW = surfW }
         let copyH = H
-        if smackH < copyH { copyH = smackH }
+        if surfH < copyH { copyH = surfH }
         let row = 0
         while row < copyH {
             let col = 0
             while col < copyW * 4 {
-                bufSetByte(newBuf, row * W * 4 + col, bufGetByte(oldBuf, row * smackW * 4 + col))
+                bufSetByte(newBuf, row * W * 4 + col, bufGetByte(oldBuf, row * surfW * 4 + col))
                 col += 1
             }
             row += 1
         }
-        win = setField(win, "smack", ns)
-        smack = ns
+        win = setField(win, "kapsule", ns)
+        surf = ns
     }
     let stride = W * 4
     let sz = stride * H
@@ -336,7 +336,7 @@ func chocPresent(win) {
     let m = memfdCreate(sz)
     if m < 0 { print("choc_linux: memfdCreate failed"); exit("1") }
     let px = mmapShared(m, sz)
-    let sb = smackSurfaceBuffer(smack)
+    let sb = surfaceBuffer(surf)
     let i = 0
     while i < sz {
         bufSetByte(px, i, bufGetByte(sb, i))

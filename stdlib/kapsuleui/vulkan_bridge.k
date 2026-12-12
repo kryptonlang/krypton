@@ -1,7 +1,7 @@
-// stdlib/smack/vulkan_bridge.k — SmackSurface -> Vulkan staging bridge (pure Krypton).
+// stdlib/kapsuleui/vulkan_bridge.k — KapsuleUI surface -> Vulkan staging bridge (pure Krypton).
 //
 // Allocates a host-visible, host-coherent Vulkan staging buffer, maps it, and
-// exposes its raw pointer so SmackSurface pixels can be uploaded byte-for-byte
+// exposes its raw pointer so KapsuleUI surface pixels can be uploaded byte-for-byte
 // or word-for-word directly into GPU-accessible memory. No C helpers.
 //
 // Struct layouts (ARM64 LP64, u32 + 4B pad):
@@ -41,10 +41,10 @@
 //     32 imageOffset       { x u32, y u32, z u32 }  (12B)
 //     44 imageExtent       { width u32, height u32, depth u32 } (12B)
 
-module smack_vulkan_bridge
+module kapsuleui_vulkan_bridge
 
 import "head:vulkan"
-import "k:smack/vulkan"
+import "k:kapsuleui/vulkan"
 
 func VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO() { emit 12 }
 func VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO() { emit 5 }
@@ -72,7 +72,7 @@ func VK_PIPELINE_STAGE_TRANSFER_BIT() { emit 4096 }
 
 // Find a host-visible, host-coherent memory type index satisfying
 // `requirementsMemoryTypeBits`. Returns the type index, or 0 - 1 on failure.
-func smackVkFindHostCoherentType(physicalDevice, requirementsMemoryTypeBits) {
+func vkFindHostCoherentType(physicalDevice, requirementsMemoryTypeBits) {
     let want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT() + VK_MEMORY_PROPERTY_HOST_COHERENT_BIT()
     let props = bufNew(520)
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, props)
@@ -93,7 +93,7 @@ func smackVkFindHostCoherentType(physicalDevice, requirementsMemoryTypeBits) {
 
 // Allocate a host-visible, host-coherent staging buffer of `size` bytes.
 // Returns struct { rc, buffer, memory } on success, or { rc } on failure.
-func smackVkStagingCreate(device, physicalDevice, size) {
+func vkStagingCreate(device, physicalDevice, size) {
     let bci = bufNew(56)
     bufSetQwordAt(bci, 0, VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO())
     bufSetQwordAt(bci, 8, 0)
@@ -126,7 +126,7 @@ func smackVkStagingCreate(device, physicalDevice, size) {
     let memTypeBits = bufGetDwordAt(reqs, 16)
     let memSize = bufGetQwordAt(reqs, 0)
 
-    let memTypeIndex = smackVkFindHostCoherentType(physicalDevice, memTypeBits)
+    let memTypeIndex = vkFindHostCoherentType(physicalDevice, memTypeBits)
     if memTypeIndex == 0 - 1 {
         vkDestroyBuffer(device, buffer, 0)
         let r = structNew()
@@ -172,8 +172,8 @@ func smackVkStagingCreate(device, physicalDevice, size) {
     emit r
 }
 
-// Destroy a staging buffer + memory created by smackVkStagingCreate.
-func smackVkStagingDestroy(device, staging) {
+// Destroy a staging buffer + memory created by vkStagingCreate.
+func vkStagingDestroy(device, staging) {
     if staging == "" { emit 0 }
     let buffer = getField(staging, "buffer")
     let memory = getField(staging, "memory")
@@ -184,7 +184,7 @@ func smackVkStagingDestroy(device, staging) {
 
 // Upload `length` bytes from `srcBuf` into the mapped staging buffer.
 // Copies via qword loads/stores (fast path), tail bytes handled individually.
-func smackVkStagingUpload(staging, srcBuf, length) {
+func vkStagingUpload(staging, srcBuf, length) {
     if staging == "" { emit 0 }
     let device = getField(staging, "device")
     let memory = getField(staging, "memory")

@@ -3,7 +3,7 @@
 //
 // Every Vulkan entry point takes POINTERS (structs by address), which is all
 // Krypton's foreign-call ABI needs. Structs are materialized in bufNew()
-// arenas by the caller; see stdlib/smack/vulkan.k for the VkApplicationInfo /
+// arenas by the caller; see stdlib/kapsuleui/vulkan.k for the VkApplicationInfo /
 // VkInstanceCreateInfo byte layout and probe usage.
 //
 // The binary imports only symbols the program actually calls (detectForeign
