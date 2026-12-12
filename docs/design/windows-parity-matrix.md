@@ -7,14 +7,14 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 |---|---|---|---|
 | Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
 | Compiler (frontend + driver on Windows) | **missing** | - | M4 driver wiring; `kcc` on Windows still uses the x86 backend |
-| Corpus (`tests/*.k`) | **partial: 116/150** | full sweep | 21 backend IR gaps, 13 frontend platform gaps (below) |
+| Corpus (`tests/*.k`) | **partial: 116/150** | full sweep (re-run after frontend param/capture fixes) | 21 backend IR gaps, 13 frontend platform gaps (below) |
 | libobjk runtime | **works** | `tests/test_libobjk_windows_arm64.k`: `[PASS] Windows ARM64 libobjk runtime` | - |
 | kryptonfoundation.dll | **works** | `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 | - |
 | Objective-K (Windows facade `objkwin`) | **partial** | compiles | ObjC interop (`objc_getClass`) and platform bindings; `environ` now supported |
 | SmackUI -> KapsuleUI (core) | **works at runtime** | `tests/test_kapsuleui_smoke.k` all `[PASS]` (geometry, view tree, software surface) | - |
 | KapsuleUI Vulkan bridge | **missing** | - | `vkEnumerateInstanceVersion` call unsupported; no Vulkan import table on Windows ARM64 |
 | Socam | **missing on Windows** | `stdlib/socam` compiles but is ObjC/AppKit | no ObjC runtime on Windows; no Win32 Socam sibling yet |
-| Closures (`CALL f N`) | **partial** | `tests/closures.k` fully passes | argc >= 2 leaves stack drift; `callPtr` returns a double-tagged value in one path |
+| Closures (`CALL f N`) | **works** | `tests/closures.k` fully passes (incl. capture snapshot: `h1(0)` stays 5 after `m = 100`); `lambda_typed_param`, `lambda_higher`, `lambda_native` all pass (apply=36/25/17, twice=81, apply(inc,9)=10, f(7)=14, g(3,4)=43, h(11)=22, h(15)=30) | 2-arg closure calls leak stack slots (value-correct, pointer drift) |
 
 ## Missing IR (backend), grouped
 
@@ -31,6 +31,20 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 | `hex`, `bufGetQword`, `fround`, `range`, `parseInt` | 1 each (several now implemented) |
 | `EXPORT` | implemented |
 | `THROW` / `TRY` / `ENDTRY` | 1 |
+
+## Frontend fixes (self-hosted compiler)
+
+- Type annotations in function params (`func apply(cb: closure, x)`) now
+  parse as one param (the annotation type is skipped). Previously the
+  frontend mis-parsed `name: type` into an extra parameter, so callee
+  param counts and caller arg counts desynced (closure/higher-order
+  programs crashed).
+- `let NAME = funcptr(IDENT)` locals are tagged `fp`, so `NAME(args)`
+  routes through `callPtr` (raw blr) instead of closure dispatch.
+- Closure capture rewrite is active on the self-hosted frontend:
+  a load of a var typed `__cap__:<name>` rewrites to
+  `LOAD __env; PUSH "<name>"; envGet 2`, giving creation-time
+  snapshot semantics (closures.k: `h1(0)` stays 5 after `m = 100`).
 
 ## Known runtime defects
 
