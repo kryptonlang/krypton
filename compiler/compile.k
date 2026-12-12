@@ -2137,7 +2137,7 @@ func irPrimary(tokens, pos, ntoks, lc, types) {
             // means `tv` is a captured free var; rewrite the load as
             // `LOAD __env; PUSH "<name>"; envGet 2`. The lambda body
             // has __env as its first PARAM (added by irLambdaIR).
-            if startsWith(varType, "__cap__:") == "1" {
+            if len(varType) >= 8 && substring(varType, 0, 8) == "__cap__:" {
                 let capName = substring(varType, 8, len(varType))
                 emit "LOAD __env\nPUSH \"" + capName + "\"\nBUILTIN envGet 2\n," + (pos + 1)
             }
