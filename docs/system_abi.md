@@ -235,6 +235,28 @@ KryptOS services must not call back into hooks re-entrantly.
 built against KSABI v1 must refuse to run on images reporting `< 10000`,
 or degrade explicitly.
 
+### 3.4 Kapsule layout and shell entry points
+
+A **kapsule** is a sealed install unit. Kapsules install **first**,
+before first run (install-first), under `/kapsules/<lowercase-name>`;
+the seal is verified at install and the installed tree is treated as
+read-only by convention. `/kapsules/` is an install-layout prefix, not
+an import prefix (see `docs/imports.md`).
+
+Locked entry points:
+
+- **KASH** (Krypton Atomic Shell): installed at `/kapsules/kash`.
+  Scripts run under KASH with shebang `#!/kapsules/kash`. KASH becomes
+  the Kryptos system shell very soon.
+- **kst runner**: test and runner scripts use shebang
+  `#!/kapsules/kst`.
+
+Naming rules: `KASH` and `kst` runner naming follows prose case for
+KASH (all-caps) and lowercase only inside paths; kapsule directory
+names are lowercase. Stewardship: Krypton Foundation. KASH material
+is hidden and unlisted until Brian approves release; userland
+documents must not link to it as a shipped service before then.
+
 ## 4. Portability and stability guarantees
 
 | Guarantee | v1 status |

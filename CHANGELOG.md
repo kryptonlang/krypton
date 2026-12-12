@@ -4,6 +4,10 @@ All notable changes to the Krypton language and compiler.
 
 ## [Unreleased]
 
+- Document KASH (Krypton Atomic Shell): locked name, sealed install-first
+  kapsule at `/kapsules/kash` (shebang `#!/kapsules/kash`), kst runner
+  (`#!/kapsules/kst`), Kryptos system shell very soon, Krypton Foundation
+  stewardship and naming rules. Hidden/unlisted; not deployed.
 - Synchronize the current source version on 2.5.0-alpha; 2.4.9 remains the
   latest stable macOS release.
 - Add native Linux aarch64 boxed-f64 arithmetic, comparisons, conversions,

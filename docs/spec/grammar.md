@@ -310,7 +310,11 @@ separately requires an entry point; it does not impose that requirement on
   parser. `.k` is the default; `.ks` (KryptScript, 2.2+) signals "script"
   and is what installer associations / VS Code activation patterns key on.
   Either may begin with a `#!/usr/bin/env kr` shebang — the tokenizer
-  drops the first line when it starts with `#!`. On Windows the installer
+  drops the first line when it starts with `#!`. Sealed kapsule entry
+  points use the same rule: KASH scripts begin `#!/kapsules/kash` and
+  kst runner scripts begin `#!/kapsules/kst` (see `docs/system_abi.md`
+  §3.4). Kapsule shebangs are ordinary first lines; the tokenizer does
+  not special-case them. On Windows the installer
   associates `.ks` with `kr.exe` (a tiny native PE wrapper that runs
   `kcc -r` internally), so cmd.exe `myscript.ks args` and Explorer
   double-click both invoke the script directly — the Windows equivalent

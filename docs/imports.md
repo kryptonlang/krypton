@@ -108,6 +108,16 @@ if prefix == "vendor" { fullPath = projectRoot + "/vendor/" + sub + ".k" }
 
 Then rebuild kcc (canonical path is in `project_v181_shipped.md`).
 
+## Kapsule paths are not import prefixes
+
+`/kapsules/<lowercase-name>` is the sealed install layout (install-first),
+not an import prefix: `import "k:..."` / `head:...` resolution never
+consults `/kapsules/`. Locked kapsule entry points are
+`/kapsules/kash` (KASH, Krypton Atomic Shell; shebang
+`#!/kapsules/kash`) and `/kapsules/kst` (kst runner; shebang
+`#!/kapsules/kst`). Kapsule names are lowercase in paths; `KASH` is
+all-caps in prose. See `docs/system_abi.md` §3.4.
+
 ## Removed: `--headers` flag
 
 Versions through 1.8.3 accepted `kcc --headers PATH source.k` to override

@@ -345,6 +345,12 @@ file, so re-running is safe but not resumable.
 Do not enter `public_html` for Hostinger-style FTP accounts that already log in
 inside the website root; that nests the site one level too deep.
 
+> **Hidden/unlisted rule:** content marked hidden/unlisted (for example
+> KASH — Krypton Atomic Shell — while in development) must not be linked,
+> indexed, or deployed from a kweb site until Brian approves release.
+> KASH ships as a sealed kapsule at `/kapsules/kash` (`#!/kapsules/kash`;
+> kst runner `#!/kapsules/kst`) and is not website material yet.
+
 ### Caveats
 
 - Deploy is FTP with `--insecure`: credentials and file contents cross the

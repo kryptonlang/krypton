@@ -276,6 +276,16 @@ separate from the macOS compiler version.
   `kweb deploy <host> <user>`). macOS 2.4.8 also ships `kweb.app` for build
   and FTP deploy.
 
+**KASH — Krypton Atomic Shell (locked, hidden/unlisted):** KASH is the Krypton
+shell, built to excite: atomic, sealed, and install-first. It ships as a
+sealed kapsule installed at `/kapsules/kash`; scripts use the shebang
+`#!/kapsules/kash`, and test/runner scripts use the kst runner
+(`#!/kapsules/kst`). KASH becomes the Kryptos system shell very soon. Naming
+rules: `KASH` all-caps in prose, lowercase `kash`/`kst` only in paths;
+kapsules live under `/kapsules/<lowercase-name>` and are sealed before first
+run. Stewardship: Krypton Foundation. KASH is hidden and unlisted while in
+development — do not deploy, link, or announce it until released by Brian.
+
 Krypton is a dynamically typed language with clean syntax, ~150 built-in functions, and a compiler written in itself.
 
 **2.0 highlights** (see [`CHANGELOG.md`](CHANGELOG.md) for the full list):

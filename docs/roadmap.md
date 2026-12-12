@@ -13,6 +13,19 @@ See [spec and validation gates](../spec.md) and
 a Cocoa replacement or a new release announcement. Older version/GC notes
 below are historical, not the status of this Objective-K work.
 
+## KASH — Krypton Atomic Shell
+
+KASH is locked as the Krypton shell: atomic, sealed, and install-first.
+It ships as a sealed kapsule installed at `/kapsules/kash`, with script
+shebang `#!/kapsules/kash`; test and runner scripts use the kst runner
+(`#!/kapsules/kst`). KASH becomes the Kryptos system shell very soon.
+Naming rules: `KASH` all-caps in prose, lowercase `kash`/`kst` only in
+paths; kapsules live under `/kapsules/<lowercase-name>` and are sealed
+before first run. Stewardship: Krypton Foundation. Status: hidden and
+unlisted while in development — do not deploy, link, or announce until
+Brian approves release. Implementation lives in its own KASH effort;
+this roadmap only fixes the name, layout, and rules.
+
 Current released version: **1.7.5** (2026-05-04). Internal builds beyond
 1.7.5 (1.7.6 / 1.7.7 / 1.7.8) are kept under `versions/kcc_v17X.exe`
 snapshots and ship features incrementally as the GC machinery is built

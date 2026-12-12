@@ -16,6 +16,15 @@ into the core runtime. This document is the authority for every platform.
   portable.
 - Exactly **one runtime version number**, shared by the core library and the
   optional UI libraries.
+- **KASH stewardship.** KASH (Krypton Atomic Shell) is a Krypton Foundation
+  shell product built on this runtime: a sealed, install-first kapsule at
+  `/kapsules/kash` (shebang `#!/kapsules/kash`), with the kst runner at
+  `/kapsules/kst` (shebang `#!/kapsules/kst`). KASH becomes the Kryptos
+  system shell very soon. Naming rules: `KASH` all-caps in prose,
+  lowercase `kash`/`kst` only in paths; kapsule names are lowercase and
+  live under `/kapsules/<lowercase-name>`, sealed before first run.
+  KASH is hidden and unlisted until Brian approves release; it must not
+  be presented as a shipped Foundation service before then.
 
 ## What lives inside the core runtime
 

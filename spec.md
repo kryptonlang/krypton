@@ -15,6 +15,18 @@ macOS arm64 only. Checkout capabilities do not establish a published version.
 The macOS AppKit event adapter is specified separately from the K-owned core.
 For a human/AI entry point, see [Objective-K: start here](docs/objective_k.md).
 
+## KASH Scope
+
+KASH (Krypton Atomic Shell) is locked as the Krypton shell: a sealed,
+install-first kapsule installed at `/kapsules/kash` (shebang
+`#!/kapsules/kash`), with the kst runner at `/kapsules/kst` (shebang
+`#!/kapsules/kst`). KASH becomes the Kryptos system shell very soon.
+Naming rules: `KASH` all-caps in prose, lowercase `kash`/`kst` only in
+paths; kapsules live under `/kapsules/<lowercase-name>`, sealed before
+first run. Stewardship: Krypton Foundation. KASH is hidden/unlisted and
+not a shipped component of this checkout; layout and shebang rules are
+specified in `docs/system_abi.md` §3.4 and `docs/spec/grammar.md`.
+
 ## Language And Compiler Contract
 
 `.k` and `.ks` use the same compiler and syntax. KryptScript can import
