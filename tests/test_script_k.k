@@ -65,6 +65,72 @@ just run {
     check("csv rows incl header", 3, scCsvRowsFile(csv))
     check("csv cell", "4", scCsvCellFile(csv, 2, 1))
 
+    // verified math wrappers (builtins min/max/abs/sqrt are not used)
+    check("scmin", 4, scMin(4, 9))
+    check("scmin rev", 4, scMin(9, 4))
+    check("scmax", 9, scMax(4, 9))
+    check("scabsint", 7, scAbsInt(0 - 7))
+    check("scisqrt 17", 4, scIsqrt(17))
+    check("scisqrt 16", 4, scIsqrt(16))
+    check("scisqrt 0", 0, scIsqrt(0))
+    check("scclamp hi", 10, scClamp(15, 0, 10))
+    check("scclamp lo", 0, scClamp(0 - 3, 0, 10))
+
+    // env for child command only
+    check("env child", "v1", scEnvRun("KR_CHILD_ENV", "v1", "printenv KR_CHILD_ENV"))
+    check("env bad name", "", scEnvRun("9BAD", "v1", "printf x"))
+
+    // dates
+    check("date epoch0", "1970-01-01T00:00:00Z", scDateOfEpoch(0))
+
+    // regex basics (POSIX ERE)
+    check("regex search hit", "1", scRegexSearch("x123y", "[0-9]+"))
+    check("regex search miss", "0", scRegexSearch("x123y", "z+"))
+    check("regex find", "123", scRegexFind("x123y", "[0-9]+"))
+
+    // encodings + uuid
+    check("urlencode", "a%20b%26c", scUrlEncode("a b&c"))
+    check("urldecode", "a b&c", scUrlDecode("a%20b%26c"))
+    check("urldecodequery", "a b", scUrlDecodeQuery("a+b"))
+    check("b64 encode", "aGVsbG8=", scBase64Encode("hello"))
+    check("b64 roundtrip", "hello", scBase64Decode(scBase64Encode("hello")))
+    let uid = scUuid()
+    check("uuid len", 36, len(uid))
+    check("uuid dashes", "1", (substring(uid, 8, 9) == "-" && substring(uid, 14, 15) == "4") ? "1" : "0")
+    check("uuid variant", "1", (substring(uid, 19, 20) == "8" || substring(uid, 19, 20) == "9" || substring(uid, 19, 20) == "a" || substring(uid, 19, 20) == "b") ? "1" : "0")
+
+    // http guards (live local-server checks are in tests/test_script_http.sh)
+    check("http bad url get", "", scHttpGet("ftp://example.invalid/x"))
+    check("http bad url status", "0", scHttpStatus("ftp://example.invalid/x"))
+
+    // timer
+    let t0 = scTimerStart()
+    scSleepMs(60)
+    check("timer elapsed >=50ms", "1", scTimerElapsedMs(t0) >= 50 ? "1" : "0")
+
+    // sqlite (stock CLI, file in test temp dir)
+    let db = scJoin(dir, "t.db")
+    scSqlite(db, "create table t(a text, b integer); insert into t values('hello', 42);")
+    check("sqlite select", "hello|42", scSqliteTrim(db, "select a, b from t;"))
+
+    // zip round-trip
+    let zf = scJoin(dir, "zipin.txt")
+    scWriteText(zf, "zipdata\n")
+    let zpath = scJoin(dir, "a.zip")
+    check("zip create ok", "1", scZipCreate(zpath, zf))
+    check("zip list has file", "1", contains(scZipList(zpath), "zipin.txt") ? "1" : "0")
+    let zout = scJoin(dir, "zipout")
+    check("unzip ok", "1", scUnzip(zpath, zout))
+    check("unzip content", "zipdata\n", scReadText(scJoin(zout, zf)))
+
+    // tar round-trip
+    let tpath = scJoin(dir, "a.tar")
+    check("tar create ok", "1", scTarCreate(tpath, zf))
+    check("tar list has file", "1", contains(scTarList(tpath), "zipin.txt") ? "1" : "0")
+    let tout = scJoin(dir, "tarout")
+    scTarExtract(tpath, tout)
+    check("tar content", "zipdata\n", scReadText(scJoin(tout, zf)))
+
     scRemove(dir)
     check("removed", "0", scExists(dir))
     print("script-mac-ok")
