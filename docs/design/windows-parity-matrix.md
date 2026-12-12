@@ -7,7 +7,7 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 |---|---|---|---|
 | Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
 | Compiler (frontend + driver on Windows) | **missing** | - | M4 driver wiring; `kcc` on Windows still uses the x86 backend |
-| Corpus (`tests/*.k`) | **partial: 111/150** | full sweep | 26 backend IR gaps, 13 frontend platform gaps (below) |
+| Corpus (`tests/*.k`) | **partial: 116/150** | full sweep | 21 backend IR gaps, 13 frontend platform gaps (below) |
 | libobjk runtime | **works** | `tests/test_libobjk_windows_arm64.k`: `[PASS] Windows ARM64 libobjk runtime` | - |
 | kryptonfoundation.dll | **works** | `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 | - |
 | Objective-K (Windows facade `objkwin`) | **partial** | compiles | ObjC interop (`objc_getClass`) and platform bindings; `environ` now supported |
@@ -20,8 +20,8 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 
 | Item | Tests |
 |---|---|
-| `BUILTIN exec` | 10 (compiles; runtime crashes inside CreateProcessA in KERNELBASE even with dwFlags=0, bInheritHandles=0, writable command line, correct &SI/&PI; CreatePipe and the post-call path are proven by patching the call out) |
-| indirect `CALL` of a non-function value | 6 |
+| `BUILTIN exec` | 10 compile; runtime crashes inside CreateProcessA in KERNELBASE even with dwFlags=0, bInheritHandles=0, writable command line, correct &SI/&PI; CreatePipe and the post-call path are proven by patching the call out |
+| indirect `CALL` of a non-function value | lowered; `closures.k` passes, higher-order cases crash, one slot drifts per call |
 | `environ` | 3 (now implemented; re-sweep pending) |
 | `readLine` | implemented and runtime-proven (`test_readline`: `Hello, hello world!`) |
 | `rawAlloc`/`rawFree`/`rawRealloc` | 3 |

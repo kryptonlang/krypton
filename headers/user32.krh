@@ -78,7 +78,7 @@ jxt {
     func ReleaseCapture()
 
     // ── Timers ────────────────────────────────────────────────────
-    func SetTimer(hwnd, id, elapseMs, callback)
+    func SetTimer(hwnd, id, elapseMs, timerProc)
     func KillTimer(hwnd, id)
 
     // ── Menus ─────────────────────────────────────────────────────

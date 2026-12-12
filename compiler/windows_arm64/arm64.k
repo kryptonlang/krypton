@@ -1984,6 +1984,7 @@ func runIR(inFile, outFile) {
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             else if tabHas(funcTab, cn) == "0" {
+                if tabHas(curSlots, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
                 // Indirect closure call: f is an env struct; insert it under the
                 // args, then call its __fp__ entry (head entry) with env+args.
                 let argc = toInt(callArgc(ln))
@@ -2031,8 +2032,9 @@ func runIR(inFile, outFile) {
                 let kc = sbNew()
                 kc = sbAppend(kc, e_addi(17, 20, (cargc - 1) * 16))
                 kc = sbAppend(kc, e_ldr0(16, 17) + e_blr(16))
-                // callee left its result at [x20]; move it to the IR slot
-                kc = sbAppend(kc, e_ldr0(0, 20) + e_subi(20, 20, (cargc - 1) * 16) + e_str0(0, 20))
+                // callee (argc-1 params) left its result at [x20]; move it up one
+                // slot so it sits directly under the pending values.
+                kc = sbAppend(kc, e_ldr0(0, 20) + e_addi(20, 20, 16) + e_str0(0, 20))
                 code = sbAppend(code, sbToString(kc))
                 off = off + 24
             }
