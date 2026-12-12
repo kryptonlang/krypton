@@ -14,6 +14,9 @@ into the core runtime. This document is the authority for every platform.
   registry conventions where Windows expects them, while keeping the same
   Krypton product names and APIs as macOS/Linux so code and docs stay
   portable.
+- Architectures: **ARM64 and x64** on every platform. The installer selects
+  the build matching the host architecture; there is one API and one
+  version number across both.
 - **Entry naming.** `excite` is the primary program entry function; `main`
   is a permanent alias, and `just run` remains grandfathered. Backends,
   tooling, and documentation accept all three.
@@ -52,6 +55,10 @@ Separate DLLs on top, each linking `kryptonfoundation`:
 1. `kapsuleui.dll` - KapsuleUI (views, geometry, compositor, Vulkan bridge).
 2. `socam.dll` - Socam (application/window/event lifecycle).
 
+KapsuleUI uses the **Kryptic Glass** plain API: the same UI code runs on
+every platform. The former product name is a transitional alias for
+`KapsuleUI` / `kapsuleui`; it is retired once public references reach zero.
+
 Rules:
 
 - **No UI in the core runtime DLL.**
@@ -63,8 +70,8 @@ Rules:
 | Layer | Status | Evidence |
 |---|---|---|
 | libobjk runtime (inside kryptonfoundation) | works | `tests/test_libobjk_windows_arm64.k` runs in the Windows 11 ARM64 guest: `[PASS] Windows ARM64 libobjk runtime` (4 KiB + 1 MiB arenas, 256 MiB heap) |
-| kryptonfoundation.dll packaging | next phase | needs PE export directory support (`EXPORT` IR op) |
-| Objective-K Windows facade (`objkwin`) | partial | blocked on `environ` (needs GetEnvironmentVariable import) |
+| kryptonfoundation.dll packaging | works | PE export directory + DLL mode; `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 |
+| Objective-K Windows facade (`objkwin`) | partial | `environ` now supported; remaining gaps are ObjC interop and platform bindings |
 | KapsuleUI core (geometry/view/compositor) | works at runtime | `tests/test_kapsuleui_smoke.k` all `[PASS]` on Windows ARM64 |
 | KapsuleUI Vulkan bridge | missing | `vkEnumerateInstanceVersion` call unsupported |
 | Socam | missing on Windows | `stdlib/socam` is ObjC/AppKit; compiles but cannot run without the ObjC runtime; no Win32 sibling yet |

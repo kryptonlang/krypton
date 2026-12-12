@@ -548,9 +548,9 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
         if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
-            // Win32 import call: pop args into x0.., bl thunk, push x0
+            // Win32 import call: pop args into x0.., bl thunk, tag 0/1, push
             let argc = toInt(callArgc(ln))
-            emit ((argc * 8 + 12) + "")
+            emit ((argc * 8 + 32) + "")
         }
         if indexOf(allFuncs, "\n" + cn + " ") < 0 {
             // indirect closure call: env insert + fp extract + blr
@@ -2007,9 +2007,11 @@ func runIR(inFile, outFile) {
                     ai = ai - 1
                 }
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 80 + impIdx * 12) - (off + argc * 8)))
+                // BOOL/NULL convention: 0/1 become tagged ints; real handles stay raw.
+                kc = sbAppend(kc, e_movz(9, 2) + e_cmp(0, 9) + e_bhs(8) + e_lsl1(0, 0) + e_orrImm1(0, 0))
                 kc = sbAppend(kc, e_subi(20, 20, 16) + e_str0(0, 20))
                 code = sbAppend(code, sbToString(kc))
-                off = off + argc * 8 + 12
+                off = off + argc * 8 + 32
             }
             else if tabHas(funcTab, cn) == "0" {
                 if tabHas(curSlots, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
