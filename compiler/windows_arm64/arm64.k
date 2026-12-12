@@ -491,7 +491,7 @@ func buildSlots(ir, fStart, globalTab, isMain) {
     emit sbToString(out)
 }
 // M1 op sizes (bytes). Must match emitted sequences in runIR exactly.
-func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
+func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
     let ln = getLine(ir, i)
     let op = opcode(ln)
     if op == "FUNC" {
@@ -547,6 +547,11 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs) {
         if cn == "loadLibrary" { emit "20" }
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
+        if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
+            // Win32 import call: pop args into x0.., bl thunk, push x0
+            let argc = toInt(callArgc(ln))
+            emit ((argc * 8 + 12) + "")
+        }
         if indexOf(allFuncs, "\n" + cn + " ") < 0 {
             // indirect closure call: env insert + fp extract + blr
             let argc = toInt(callArgc(ln))
@@ -1674,11 +1679,16 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 236
+    let STUB = 248
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
+    // Imported kernel32 functions, in IAT/thunk order (offsets are computed
+    // from this list; never hardcode them).
+    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject\nDeleteFileA"
+    let nImp = toInt(lineCount(impNameList))
+
     let mainStart = 0 - 1
     let allFuncs = ""
     let i = 0
@@ -1717,7 +1727,7 @@ func runIR(inFile, outFile) {
         if op0 == "PARAM" || op0 == "LOCAL" { declared = declared + "\n" + operand(ln0) + " " }
         if op0 == "LABEL" { labelTabB = sbAppend(labelTabB, "\n" + scope + ":" + operand(ln0) + " " + (aoff + "")) }
         if op0 == "FUNC"  { funcTabB = sbAppend(funcTabB, "\n" + headName(ln0) + " " + (aoff + "")) }
-        let bs = toInt(opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs))
+        let bs = toInt(opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impNameList))
         aoff = aoff + bs
         codeSize = codeSize + bs
         i = i + 1
@@ -1798,9 +1808,6 @@ func runIR(inFile, outFile) {
     let gcSlotRva = gcRva + 864
     let textRaw = roundUpN(STUB + codeSize + 25088 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
-    // Import layout is computed from the name list (never hardcode offsets).
-    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject"
-    let nImp = toInt(lineCount(impNameList))
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
     let k2 = 0
@@ -1983,6 +1990,27 @@ func runIR(inFile, outFile) {
             else if cn == "getProcAddress" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
+            else if indexOf("\n" + impNameList + "\n", "\n" + cn + "\n") >= 0 {
+                // Win32 call: the last pushed arg is the last parameter.
+                let argc = toInt(callArgc(ln))
+                if argc > 8 { printErr("windows_arm64: Win32 call with >8 args (M1): " + cn + "\n")  exit(1) }
+                let impIdx = 0
+                let kk = 0
+                while kk < nImp {
+                    if getLine(impNameList, kk) == cn { impIdx = kk }
+                    kk = kk + 1
+                }
+                let kc = sbNew()
+                let ai = argc - 1
+                while ai >= 0 {
+                    kc = sbAppend(kc, e_ldrIdx(ai, 20, 0) + e_addi(20, 20, 16))
+                    ai = ai - 1
+                }
+                kc = sbAppend(kc, e_bl((RVA_TEXT + 80 + impIdx * 12) - (off + argc * 8)))
+                kc = sbAppend(kc, e_subi(20, 20, 16) + e_str0(0, 20))
+                code = sbAppend(code, sbToString(kc))
+                off = off + argc * 8 + 12
+            }
             else if tabHas(funcTab, cn) == "0" {
                 if tabHas(curSlots, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
                 // Indirect closure call: f is an env struct; insert it under the
@@ -2304,6 +2332,7 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 200, iatRva) + e_ldrOff(16, (iatRva % 4096) + 80) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 212, iatRva) + e_ldrOff(16, (iatRva % 4096) + 88) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 224, iatRva) + e_ldrOff(16, (iatRva % 4096) + 96) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 236, iatRva) + e_ldrOff(16, (iatRva % 4096) + 104) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
