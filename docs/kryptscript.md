@@ -7,7 +7,7 @@ primitives (`arg()`, `environ()`, `exec()`, `readFile`/`writeFile`, plus
 `k:args`, `k:sh`, `k:fsx`, `k:path`, `k:json_parse`, `k:json_emit`, `k:csv`).
 Booleans from this module are `"1"`/`"0"` strings.
 
-Verification: macOS arm64, `kcc version 2.5.0-alpha` checkout, `KRYPTON_ROOT`
+Verification: macOS arm64, `kcc version 2.5.0` checkout, `KRYPTON_ROOT`
 pinned to this repo. Suites: `tests/kr_smoke.sh` (full runner matrix),
 `tests/test_script_k.k` (module checks), `tests/test_script_http.sh`
 (localhost servers only).
@@ -74,7 +74,7 @@ Example: `examples/kryptscript/phase3_power.ks`,
 
 ## Broken / blocked on this build (probed, do not rely on)
 
-Probed 2026-12-12 on macOS arm64, `2.5.0-alpha`. These are compiler/dev-build
+Probed 2026-12-12 on macOS arm64, `2.5.0`. These are compiler/dev-build
 findings, kept here so scripts route around them via the `sc*` helpers above:
 
 - Builtins `min`/`max` return the **second** argument (either order) and the

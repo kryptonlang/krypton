@@ -2,14 +2,18 @@
 
 All notable changes to the Krypton language and compiler.
 
-## [Unreleased]
+## [2.5.0] — 2026-12-12
+
+Full release. The 2.5.0 line is no longer alpha: seed, drivers, libobjk
+runtime and docs all report and carry the plain 2.5.0 version.
+
 
 - Document KASH (Krypton Atomic Shell): locked name, sealed install-first
   kapsule at `/kapsules/kash` (shebang `#!/kapsules/kash`), kst runner
   (`#!/kapsules/kst`), Kryptos system shell very soon, Krypton Foundation
   stewardship and naming rules. Hidden/unlisted; not deployed.
-- Synchronize the current source version on 2.5.0-alpha; 2.4.9 remains the
-  latest stable macOS release.
+- Synchronize the current source version on 2.5.0 across the seed,
+  drivers, libobjk runtime and documentation.
 - Add native Linux aarch64 boxed-f64 arithmetic, comparisons, conversions,
   formatting, floor/ceil/round, and sqrt.
 - Start the native Windows ARM64 backend (`compiler/windows_arm64/`):

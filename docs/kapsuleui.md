@@ -103,7 +103,7 @@ KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 Browser previews in `kweb/runner.js` expose the same plain names
 (`view`, `addSubview`, `surface`, …) for the playground examples.
 
-## Known limits (probed 2026-12-12, macOS arm64 2.5.0-alpha)
+## Known limits (probed 2026-12-12, macOS arm64 2.5.0)
 
 - Fixed by the 2026-12-12 self-host rebuild: the shipped `macho_host`
   predated the Vulkan routing in `macho_arm64_self.k`, so every `vk*` call

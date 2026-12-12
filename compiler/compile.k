@@ -4532,7 +4532,7 @@ func emitPortWarnings(tokens, ntoks, fname) {
 
 
 just run {
-    let kccVer = "2.5.0-alpha"
+    let kccVer = "2.5.0"
 
     // Parse flags: --version, --ir, -o OUTFILE, --target TARGET, --port-1to2
     // 1.8.4: removed --headers. Install root is fixed at C:\krypton;

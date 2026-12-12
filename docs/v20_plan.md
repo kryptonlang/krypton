@@ -301,7 +301,7 @@ Estimated: 3-4 sessions on top of GC.
 - macOS arm64: `compiler/macos_arm64/macho_arm64_self.k`
 - Linux aarch64: native ELF backend (no C path)
 
-### Delivered in 2.5.0-alpha source
+### Delivered in 2.5.0 source
 
 `compiler/linux_aarch64/elf.k` is now a native self-hosted backend with an
 x86-hosted cross emitter. Frontend, backend, and optimizer artifacts reach

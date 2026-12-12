@@ -6,7 +6,7 @@
 
 **A self-hosting programming language that emits native machine code.**
 
-> **Current checkout: 2.5.0-alpha** — native Linux aarch64 toolchain and parity work.
+> **Current checkout: 2.5.0** — native Linux aarch64 toolchain and parity work.
 > Latest stable macOS release: **2.4.9**.
 > See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
 
@@ -251,13 +251,13 @@ run, imports, and self-host on macOS (arm64), Linux (x86-64), and Windows
 | Platform | Shipped version | Notes |
 |----------|-----------------|-------|
 | macOS arm64 | **2.4.9** | `.pkg`, tarball, or Homebrew. Includes `kweb`, `/usr/local/bin/kweb`, and `/Applications/Krypton/kweb.app`. |
-| Linux x86_64 | **2.5.0-alpha source** | Build from source. No C compiler. Self-hosting. The last tagged Linux x86_64 release remains 2.4.4. |
-| Linux aarch64 | **2.5.0-alpha source** | Native self-hosted frontend, ELF backend, optimizer, and driver; x86_64 hosts can cross-compile with `kcc --aarch64`. |
+| Linux x86_64 | **2.5.0 source** | Build from source. No C compiler. Self-hosting. The last tagged Linux x86_64 release remains 2.4.4. |
+| Linux aarch64 | **2.5.0 source** | Native self-hosted frontend, ELF backend, optimizer, and driver; x86_64 hosts can cross-compile with `kcc --aarch64`. |
 | Windows x86_64 | **2.3.0** | Inno Setup installer: `kcc.exe`/`kcc-bin.exe` driver/backend split, native `krypton_rt.dll`, `kr.exe` REPL, kweb, WASM, .k/.ks associations. |
 | **brain / VS Code / Antigravity ext.** | **2.4.8** | `krypton-language-2.4.8.vsix` on the 2.4.8 release. Objective-K highlighting, `print` snippets/completions, diagnostics, and outline. Bundles macOS arm64 `kls`; other platforms use an installed server. |
 
 macOS is on [`2.4.9`](https://github.com/t3m3d/krypton/releases/tag/v2.4.9).
-Linux source is 2.5.0-alpha; the last tagged Linux x86_64 release remains
+Linux source is 2.5.0; the last tagged Linux x86_64 release remains
 [`2.4.4`](https://github.com/t3m3d/krypton/releases/tag/2.4.4).
 Windows stays on [`2.3.0`](https://github.com/t3m3d/krypton/releases/tag/2.3.0).
 The editor extension remains [2.4.8](https://github.com/t3m3d/krypton/releases/tag/v2.4.8),

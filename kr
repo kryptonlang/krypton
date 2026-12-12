@@ -205,7 +205,7 @@ if [ "$#" -eq 0 ]; then
     exit $?
 fi
 
-if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ] || [ "${1:-}" = "-v" ]; then
     if [ ! -f "$1" ]; then
         echo "kr (KryptScript) — kcc $("$KCC" --version 2>/dev/null | awk '{print $NF}')"
         echo "cache: ${KR_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/krypton/kr}"

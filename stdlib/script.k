@@ -399,7 +399,7 @@ func scTemplate(tpl, keysCsv, valuesCsv) {
 }
 
 // ── verified math (do NOT delegate to min/max/abs/sqrt builtins: on the
-// 2.5.0-alpha macOS build probed for this module they return the second
+// 2.5.0 macOS build probed for this module they return the second
 // argument / identity; these use integer comparisons only) ─────────────
 
 func scMin(a, b) {
