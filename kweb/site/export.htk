@@ -2063,10 +2063,12 @@ just run {
     let dist = "dist"
     if environ("OS") == "Windows_NT" {
         shellRun("if not exist dist" + fromCharCode(92) + "assets mkdir dist" + fromCharCode(92) + "assets")
+        shellRun("if not exist dist" + fromCharCode(92) + ".well-known mkdir dist" + fromCharCode(92) + ".well-known")
         shellRun("copy /Y assets" + fromCharCode(92) + "zipforge-icon.png dist" + fromCharCode(92) + "assets" + fromCharCode(92) + "zipforge-icon.png >nul")
         shellRun("copy /Y .." + fromCharCode(92) + "runner.js dist" + fromCharCode(92) + "runner.js >nul")
     } else {
         shellRun("mkdir -p dist/assets")
+        shellRun("mkdir -p dist/.well-known")
         shellRun("cp assets/zipforge-icon.png dist/assets/zipforge-icon.png")
         shellRun("cp ../runner.js dist/runner.js")
     }
@@ -2101,6 +2103,7 @@ just run {
     writePage(dist + "/sitemap.xml", buildSitemap())
     writePage(dist + "/robots.txt", buildRobots())
     writePage(dist + "/atom.xml", buildAtomFeed())
+    writePage(dist + "/.well-known/funding-manifest-urls", "https://github.com/kryptonlang/krypton/blob/main/funding.json" + NL())
 
     writePage(dist + "/docs.html", pageDocsIndex())
     shellRun("mkdir dist" + fromCharCode(47) + "docs")
