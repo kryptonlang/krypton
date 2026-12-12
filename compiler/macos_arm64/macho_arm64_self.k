@@ -6522,7 +6522,7 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
                     instrIdx = instrIdx + 2
                 }
                 s = sbAppend(s, arm64_push_x0())
-                instrIdx += 7
+                instrIdx += 5   // pop16+cbnz+brk+blr+push (arg pops counted above); must match cfCount argc+4
             } else if cname == "objc_msgSend_rect" {
                 s = sbAppend(s, arm64_pop(4))  instrIdx = instrIdx + 1   // defer
                 s = sbAppend(s, arm64_pop(3))  instrIdx = instrIdx + 1   // backing
