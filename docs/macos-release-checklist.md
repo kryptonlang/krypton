@@ -33,7 +33,7 @@ Each row is an actually-run result, not an expectation.
 | What libobjk is in this repo | Pure-Krypton `stdlib/objk_runtime.k` (+ macOS `objk_runtime_macos.k`); there is no separate dylib build target |
 | System install to `/usr/local/krypton` | **BLOCKED** — `sudo` requires an interactive password on this host; Brian command: `sudo rsync -a --delete bootstrap compiler headers stdlib kr /usr/local/krypton/` plus the `kryptscript` symlink (verify with the gate rows below against `KRYPTON_ROOT=/usr/local/krypton`) |
 | Local-prefix install (fresh copy of checkout toolchain) | PASS — prefix driver `--version` = 2.5.0-alpha; `tests/test_libobjk_linux.k` compiled against the prefix stdlib runs `[PASS] Linux libobjk runtime` on macOS; `tests/test_script_k.k` against the prefix prints `script-mac-ok` |
-| macOS ObjK gate `scripts/check_objk_runtime_macos.ks` | **FAIL** — 29 OK checks, then SIGBUS (138) in `tests/macos/test_objk_lifecycle.k` at the proxy `application:openFile:` dispatch (`_chocAppOpenFile` in `stdlib/choc_macos.k`; minimal repro: register `okAppOnOpenFile`, then `msg_2(proxy, "application:openFile:", …)` crashes nondeterministically inside the `callPtr` callback — GC/rooting across the ObjC boundary). The backup (pre-rebuild) toolchain cannot compile this test at all, so this is a Dec-11 ObjK-path bug, not a rebuild regression |
+| macOS ObjK gate `scripts/check_objk_runtime_macos.ks` | PASS — rc=0, 128 OK checks. Two fixes this required: (1) backend `callPtr` emission overcounted `instrIdx` by 2 (emitted 7 instructions, counted 9 at argc=3), desyncing every later `bl` offset — every `callPtr` return path crashed with PC in the GC heap; count now matches `cfCount` (`argc+4`). (2) `okKPutQ` byte-pack arithmetic (`r/256`) corrupted pointer values ≥2³¹ stored in the arena (method `fn` pointers failed round-trip equality and dispatched to garbage); pack/unpack now round-trips through an 8-byte scratch qword, on-arena format unchanged. `test_objk_lifecycle.k` and `test_objk_runtime.k` both pass in full |
 | Smallest ObjK GUI runnable | PASS — skill `app.ks` (field/label/button/menus) compiled, launched, window verified on screen (Name field + Clear button, Quit menu), terminated cleanly |
 
 ## Socam (macOS)
@@ -80,7 +80,6 @@ Each row is an actually-run result, not an expectation.
 
 ## Remaining blockers (exact)
 
-1. ObjK gate lifecycle: SIGBUS in `_chocAppOpenFile` `callPtr` dispatch (above).
-2. System install: needs Brian's interactive `sudo` (command above); local-prefix install is verified instead.
-3. Socam binary: `version`/`explain` chain failures inside the sibling socam repo binary.
-4. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).
+1. System install: needs Brian's interactive `sudo` (command above); local-prefix install is verified instead.
+2. Socam binary: `version`/`explain` chain failures inside the sibling socam repo binary.
+3. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).
