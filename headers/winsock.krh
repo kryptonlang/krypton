@@ -9,7 +9,7 @@ jxt {
     func WSACleanup()                            -> INT
 
     // BSD-style socket API exposed by ws2_32.
-    func socket(family, type, protocol)          -> HANDLE
+    func socket(family, protoType, protocol)          -> HANDLE
     func bind(sock, addr, addrLen)               -> INT
     func listen(sock, backlog)                   -> INT
     func accept(sock, addr, addrLen)             -> HANDLE

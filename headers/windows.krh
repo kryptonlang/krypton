@@ -189,7 +189,7 @@ jxt {
 
     // ── Registry ───────────────────────────────────────────────
     func RegOpenKeyExA(hive, path, opts, access, out)
-    func RegQueryValueExA(key, name, reserved, type, data, size)
+    func RegQueryValueExA(key, name, reserved, valType, data, size)
     func RegCloseKey(key)
     func RegEnumKeyExA(key, idx, name, size, reserved, cls, clsSize, lastWrite) -> LONG
 
@@ -219,8 +219,8 @@ jxt {
 
     // ── Dynamic library loading ────────────────────────────────
     func LoadLibraryA(name)
-    func GetProcAddress(module, procName)
-    func FreeLibrary(module)
+    func GetProcAddress(dllName, procName)
+    func FreeLibrary(dllName)
 
     // ── PDH (Performance Data Helper) ─────────────────────────
     func PdhOpenQueryA(source, userdata, out) -> LONG
@@ -319,7 +319,7 @@ jxt {
     func CreateProcessA(appName, cmdLine, procAttr, threadAttr, inherit, flags, env, dir, si, pi) -> BOOL
     func CreateProcessW(appName, cmdLine, procAttr, threadAttr, inherit, flags, env, dir, si, pi) -> BOOL
     func CreateJobObjectW(sa, name)
-    func AssignProcessToJobObject(job, process)                                    -> BOOL
+    func AssignProcessToJobObject(job, jobObj)                                    -> BOOL
     func TerminateJobObject(job, exitCode)                                         -> BOOL
     func ResumeThread(thread)                                                       -> DWORD
     func GetEnvironmentStringsW()
