@@ -3875,6 +3875,8 @@ func opByteSize(op) {
     if op == "BUILTIN_ISTRUTHY"  { emit 7 }  // POP RDI + CALL + PUSH RAX
     if op == "BUILTIN_LINECOUNT" { emit 7 }  // POP RDI + CALL + PUSH RAX
     if op == "BUILTIN_GETLINE"   { emit 8 }  // POP RSI + POP RDI + CALL + PUSH RAX
+    if op == "BUILTIN_READLINE0" { emit 70 }  // inline: alloc 4097, byte-wise read to LF/EOF/4096, push buf
+    if op == "BUILTIN_READLINE1" { emit 100 }  // inline: POP prompt, write it, then as READLINE0
     if op == "BUILTIN_TRIM"      { emit 7 }  // POP RDI + CALL + PUSH RAX
     if op == "BUILTIN_TOUPPER"   { emit 7 }  // POP RDI + CALL + PUSH RAX
     if op == "BUILTIN_TOLOWER"   { emit 7 }  // POP RDI + CALL + PUSH RAX
@@ -4000,7 +4002,7 @@ func opByteSize(op) {
     if op == "JUMPIF"     { emit 10 }   // POP RAX (1) + TEST RAX,RAX (3) + JNZ d32 (6)
     if op == "TRY"        { emit 54 }   // catch record save (depth, addr, rsp, rbp)
     if op == "ENDTRY"     { emit 19 }   // depth--
-    if op == "THROW"      { emit 49 }   // unwind to catch, restore rsp/rbp, jmp catchAddr
+    if op == "THROW"      { emit 66 }   // unwind to catch; depth==0 -> exit(1) stub
     if op == "END_FUNC"   { emit 8 }    // XOR RAX,RAX (3) + MOV RSP,RBP (3) + POP RBP (1) + RET (1)
     emit 0
 }
@@ -4283,6 +4285,14 @@ func parseIR(ir) {
                 if opCount > 0 { opSb = sbAppend(opSb, "\n") }
                 if cname == "getLine" {
                     opSb = sbAppend(opSb, "BUILTIN_GETLINE")
+                } else if cname == "readLine" {
+                    if substring(rest, cj, len(rest)) == " 1" {
+                        opSb = sbAppend(opSb, "BUILTIN_READLINE1")
+                    } else {
+                        opSb = sbAppend(opSb, "BUILTIN_READLINE0")
+                    }
+                } else if cname == "input" {
+                    opSb = sbAppend(opSb, "BUILTIN_READLINE0")
                 } else if cname == "lineCount" {
                     opSb = sbAppend(opSb, "BUILTIN_LINECOUNT")
                 } else if cname == "writeBytes" {
@@ -4383,6 +4393,15 @@ func parseIR(ir) {
                     opSb = sbAppend(opSb, "BUILTIN_LINECOUNT")
                 } else if bname == "getLine" {
                     opSb = sbAppend(opSb, "BUILTIN_GETLINE")
+                } else if bname == "readLine" {
+                    // Keep the arity: readLine(prompt) vs readLine().
+                    if substring(rest, bj, len(rest)) == " 1" {
+                        opSb = sbAppend(opSb, "BUILTIN_READLINE1")
+                    } else {
+                        opSb = sbAppend(opSb, "BUILTIN_READLINE0")
+                    }
+                } else if bname == "input" {
+                    opSb = sbAppend(opSb, "BUILTIN_READLINE0")
                 } else if bname == "trim" {
                     opSb = sbAppend(opSb, "BUILTIN_TRIM")
                 } else if bname == "toUpper" {
@@ -5109,6 +5128,8 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             c = sbAppend(c, hexByte(0x49) + hexByte(0x89) + hexByte(0xC3))              // mov r11, rax
             c = sbAppend(c, hexByte(0x48) + hexByte(0xB9) + hexQwordVaddr(catchBase))   // movabs rcx, catchBase
             c = sbAppend(c, hexByte(0x48) + hexByte(0x8B) + hexByte(0x11))              // mov rdx, [rcx]
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x85) + hexByte(0xD2))              // test rdx,rdx
+            c = sbAppend(c, hexByte(0x74) + hexByte(32))                                // jz +32 -> unhandled: exit(1)
             c = sbAppend(c, hexByte(0x48) + hexByte(0xFF) + hexByte(0xCA))              // dec rdx
             c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0x11))              // mov [rcx], rdx
             c = sbAppend(c, hexByte(0x48) + hexByte(0xC1) + hexByte(0xE2) + hexByte(0x05)) // shl rdx,5
@@ -5119,6 +5140,9 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             c = sbAppend(c, hexByte(0x4C) + hexByte(0x89) + hexByte(0xD4))              // mov rsp, r10
             c = sbAppend(c, hexByte(0x41) + hexByte(0x53))                              // push r11
             c = sbAppend(c, hexByte(0xFF) + hexByte(0xE0))                              // jmp rax
+            c = sbAppend(c, hexByte(0xBF) + hexDword(1))                                // unhandled: mov edi,1
+            c = sbAppend(c, hexByte(0xB8) + hexDword(60))                               // mov eax,60 (SYS_exit)
+            c = sbAppend(c, hexByte(0x0F) + hexByte(0x05))                              // syscall
         } else if op == "RETURN" {
             c = sbAppend(c, hexByte(0x58))
             c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xEC))
@@ -6012,6 +6036,54 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             let glDisp = krGetlineVAddr - (funcStartVAddr + off + 7)
             c = sbAppend(c, hexByte(0xE8) + hexDword(glDisp))
             c = sbAppend(c, hexByte(0x50))
+        } else if op == "BUILTIN_READLINE0" || op == "BUILTIN_READLINE1" {
+            // Inline readLine: optional prompt (write syscall), then alloc
+            // 4097 and read stdin one byte at a time until LF, EOF, or the
+            // 4096 cap; NUL-terminate and PUSH the buffer. Byte-wise reads
+            // keep successive readLine calls from losing buffered input.
+            // Emitted inline (not a runtime helper) so the helper layout --
+            // and every existing helper address -- is untouched.
+            // READLINE1 = 100 bytes, READLINE0 = 70 bytes (see opByteSize).
+            let rlBase = off
+            if op == "BUILTIN_READLINE1" {
+                c = sbAppend(c, hexByte(0x5F))                                // [0] pop rdi (prompt)
+                c = sbAppend(c, hexByte(0x48) + hexByte(0x85) + hexByte(0xFF)) // [1] test rdi,rdi
+                c = sbAppend(c, hexByte(0x74) + hexByte(26))                   // [4] jz +26 -> alloc (32)
+                c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xFB)) // [6] mov rbx,rdi
+                let rlStrlenDisp = krStrlenVAddr - (funcStartVAddr + rlBase + 14)
+                c = sbAppend(c, hexByte(0xE8) + hexDword(rlStrlenDisp))        // [9] call kr_strlen
+                c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xC2)) // [14] mov rdx,rax
+                c = sbAppend(c, hexByte(0x48) + hexByte(0x89) + hexByte(0xDE)) // [17] mov rsi,rbx
+                c = sbAppend(c, hexByte(0xBF) + hexDword(1))                   // [20] mov edi,1 (stdout)
+                c = sbAppend(c, hexByte(0xB8) + hexDword(1))                   // [25] mov eax,1 (SYS_write)
+                c = sbAppend(c, hexByte(0x0F) + hexByte(0x05))                 // [30] syscall
+            } else {
+                c = sbAppend(c, hexByte(0x31) + hexByte(0xFF))                 // [0] xor edi,edi (no prompt)
+            }
+            let rlAllocAt = rlBase + 32
+            if op == "BUILTIN_READLINE0" { rlAllocAt = rlBase + 2 }
+            c = sbAppend(c, hexByte(0xBF) + hexDword(4097))                    // alloc: mov edi,4097
+            let rlAllocDisp = krAllocVAddr - (funcStartVAddr + rlAllocAt + 10)
+            c = sbAppend(c, hexByte(0xE8) + hexDword(rlAllocDisp))             // call kr_alloc
+            c = sbAppend(c, hexByte(0x49) + hexByte(0x89) + hexByte(0xC4))     // mov r12,rax (buf)
+            c = sbAppend(c, hexByte(0x45) + hexByte(0x31) + hexByte(0xF6))     // xor r14d,r14d (len=0)
+            let rlLoopAt = rlAllocAt + 16
+            c = sbAppend(c, hexByte(0xBF) + hexDword(0))                       // loop: mov edi,0 (stdin)
+            c = sbAppend(c, hexByte(0x4B) + hexByte(0x8D) + hexByte(0x34) + hexByte(0x34)) // lea rsi,[r12+r14]
+            c = sbAppend(c, hexByte(0xBA) + hexDword(1))                       // mov edx,1
+            c = sbAppend(c, hexByte(0x31) + hexByte(0xC0))                     // xor eax,eax (SYS_read)
+            c = sbAppend(c, hexByte(0x0F) + hexByte(0x05))                     // syscall
+            c = sbAppend(c, hexByte(0x48) + hexByte(0x85) + hexByte(0xC0))     // test rax,rax
+            c = sbAppend(c, hexByte(0x7E) + hexByte(20))                       // jle +20 -> done
+            c = sbAppend(c, hexByte(0x43) + hexByte(0x8A) + hexByte(0x04) + hexByte(0x34)) // mov al,[r12+r14]
+            c = sbAppend(c, hexByte(0x3C) + hexByte(0x0A))                     // cmp al,10 (LF)
+            c = sbAppend(c, hexByte(0x74) + hexByte(12))                       // je +12 -> done
+            c = sbAppend(c, hexByte(0x49) + hexByte(0xFF) + hexByte(0xC6))     // inc r14
+            c = sbAppend(c, hexByte(0x49) + hexByte(0x81) + hexByte(0xFE) + hexDword(4096)) // cmp r14,4096
+            c = sbAppend(c, hexByte(0x72) + hexByte(213))                      // jb -43 -> loop
+            c = sbAppend(c, hexByte(0x43) + hexByte(0xC6) + hexByte(0x04) + hexByte(0x34) + hexByte(0x00)) // mov byte [r12+r14],0
+            c = sbAppend(c, hexByte(0x4C) + hexByte(0x89) + hexByte(0xE0))     // mov rax,r12
+            c = sbAppend(c, hexByte(0x50))                                     // push rax
         } else if op == "BUILTIN_TRIM" {
             // POP RDI ; CALL kr_trim ; PUSH RAX (7 bytes)
             c = sbAppend(c, hexByte(0x5F))
@@ -7161,7 +7233,6 @@ just run {
     let krFBoxVAddr       = krFLoad2VAddr + krFL2Sz
     let krFFormatVAddr    = krFBoxVAddr + krFBxSz
     let krFroundVAddr     = krFFormatVAddr + krFFmtSz
-
     // String virtual addresses (after all runtime helpers)
     let stringsBase = krFroundVAddr + krFRndSz
     let globalsBase = 0
