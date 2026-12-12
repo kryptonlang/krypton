@@ -85,6 +85,17 @@ Examples:
 EOF
 }
 
+# Hidden compile-and-run mode: strip the mode flag and fall through to
+# the normal script path below (compile to cached binary, exec it).
+# Deliberately absent from _krHelp and all docs.
+if [ "${1:-}" = "--t3m3d" ]; then
+    shift
+    if [ "$#" -lt 1 ]; then
+        echo "kr: compile-and-run needs a script" >&2
+        exit 2
+    fi
+fi
+
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
     _krHelp
     exit 0
@@ -183,8 +194,13 @@ _repl() {
     echo "bye"
 }
 
-# No args → REPL.
+# No args → REPL. Invoked as `kryptscript` (shebang name) with no
+# script is a usage error, never a REPL.
 if [ "$#" -eq 0 ]; then
+    if [ "$(basename "$0")" = "kryptscript" ]; then
+        echo "kr: compile-and-run needs a script" >&2
+        exit 2
+    fi
     _repl
     exit $?
 fi
