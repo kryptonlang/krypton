@@ -1297,6 +1297,7 @@ func bracketClass(tokens, pos, ntoks) {
     let ids = 0
     let sawColon = 0
     let sawComma = 0
+    let sawOp = 0
     while p < ntoks {
         let t = tokAt(tokens, p)
         if t == "LBRACE" || t == "LPAREN" || t == "LBRACK" {
@@ -1309,12 +1310,17 @@ func bracketClass(tokens, pos, ntoks) {
         } else if depth == 0 {
             if t == "COLON" { sawColon = 1 }
             else if t == "COMMA" { sawComma = 1 }
+            else if t == "PLUS" || t == "MINUS" || t == "STAR" || t == "SLASH" || t == "STARSTAR" || t == "EQ" || t == "NEQ" || t == "LT" || t == "GT" { sawOp = 1 }
             else if tokType(t) == "ID" { ids += 1 }
         }
         p += 1
     }
     if sawColon == 1 { emit "objk" }
     if sawComma == 1 { emit "list" }
+    // [a - b] / [la - 1 - i] are index expressions, not [receiver selector]
+    // message sends: a top-level binary operator means the identifiers are
+    // expression operands.
+    if sawOp == 1 { emit "list" }
     if ids >= 2 { emit "objk" }
     emit "list"
 }
