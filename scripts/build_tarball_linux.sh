@@ -42,6 +42,11 @@ install -D -m0755 compiler/linux_x86/kcc-x64   "$ROOT/compiler/linux_x86/kcc-x64
 install -D -m0755 compiler/linux_x86/elf_host  "$ROOT/compiler/linux_x86/elf_host"
 install -D -m0755 compiler/linux_x86/optimize_host "$ROOT/compiler/linux_x86/optimize_host"
 install -D -m0644 compiler/linux_x86/elf.k     "$ROOT/compiler/linux_x86/elf.k"
+# Keep the prebuilt hosts newer than their sources. `install` stamps the
+# source copy after the host, which otherwise makes the driver self-host a
+# fresh host on the first compile after every clean install (minutes of work
+# and a needless dependency on the seed path).
+touch "$ROOT/compiler/linux_x86/elf_host" "$ROOT/compiler/linux_x86/optimize_host"
 # aarch64 frontend + backend, and the x86-hosted cross emitter so
 # `kcc --aarch64` works out of the box from either tarball.
 if [[ -d compiler/linux_aarch64 ]]; then
@@ -50,6 +55,7 @@ if [[ -d compiler/linux_aarch64 ]]; then
   install -D -m0755 compiler/linux_aarch64/elf_host_x86  "$ROOT/compiler/linux_aarch64/elf_host_x86"
   install -D -m0755 compiler/linux_aarch64/optimize_host "$ROOT/compiler/linux_aarch64/optimize_host"
   install -D -m0644 compiler/linux_aarch64/elf.k         "$ROOT/compiler/linux_aarch64/elf.k"
+  touch "$ROOT/compiler/linux_aarch64/elf_host" "$ROOT/compiler/linux_aarch64/optimize_host"
 fi
 # Compiler sources
 install -D -m0644 compiler/compile.k  "$ROOT/compiler/compile.k"
@@ -103,6 +109,12 @@ ARCH="${KRYPTON_ARCH:-$(uname -m)}"
 SUDO=""; [[ -w "$(dirname "$PREFIX")" && -w "$(dirname "$BIN")" ]] || SUDO="sudo"
 echo "installing Krypton to $PREFIX ..."
 $SUDO rm -rf "$PREFIX"; $SUDO mkdir -p "$PREFIX"; $SUDO cp -R "$HERE"/. "$PREFIX"/
+# Keep prebuilt backend hosts newer than their sources so the first compile
+# after install does not self-host a rebuild (cp -R restamps mtimes).
+$SUDO touch "$PREFIX/compiler/linux_x86/elf_host" "$PREFIX/compiler/linux_x86/optimize_host" 2>/dev/null || true
+if [[ -d "$PREFIX/compiler/linux_aarch64" ]]; then
+  $SUDO touch "$PREFIX/compiler/linux_aarch64/elf_host" "$PREFIX/compiler/linux_aarch64/optimize_host" 2>/dev/null || true
+fi
 $SUDO mkdir -p "$BIN"
 $SUDO ln -sf "$PREFIX/bootstrap/kcc_driver_linux_${ARCH}" "$BIN/kcc"
 # kweb (Krypton Web Framework) — native ELF, wrapped so KRYPTON_ROOT resolves
