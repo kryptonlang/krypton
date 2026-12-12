@@ -372,11 +372,17 @@ func foreignLibFor(name) {
     if _isVulkan(name) == 1 { emit "/opt/homebrew/lib/libvulkan.1.dylib" }
     emit ""
 }
-// Prefix match: every vk* symbol goes to the Vulkan loader. Deliberately
-// broad — any caller typo lands here as an import of libvulkan instead of a
-// confusing unknown-function error, and unused symbols are never imported.
+// Exact-match list of Vulkan loader entry points (mirrors the declarations
+// in headers/vulkan.krh). A broad "vk" prefix match also routed locally
+// defined helper functions whose names start with "vk" (e.g. vkProbe,
+// vkHasExtension in stdlib/kapsuleui/vulkan.k) to libvulkan imports, which
+// dyld then rejects as missing symbols. Add new loader entry points here
+// and in vulkan.krh together.
 func _isVulkan(name) {
-    if len(name) >= 2 { if substring(name, 0, 2) == "vk" { emit 1 } }
+    let names = "vkEnumerateInstanceVersion\nvkCreateInstance\nvkDestroyInstance\nvkEnumerateInstanceExtensionProperties\nvkEnumeratePhysicalDevices\nvkGetPhysicalDeviceProperties\nvkGetPhysicalDeviceQueueFamilyProperties\nvkGetPhysicalDeviceMemoryProperties\nvkGetPhysicalDeviceFeatures\nvkCreateDevice\nvkDestroyDevice\nvkGetDeviceQueue\nvkGetDeviceProcAddr\nvkCreateMetalSurfaceEXT\nvkGetPhysicalDeviceSurfaceCapabilitiesKHR\nvkGetPhysicalDeviceSurfaceFormatsKHR\nvkGetPhysicalDeviceSurfacePresentModesKHR\nvkGetPhysicalDeviceSurfaceSupportKHR\nvkEnumerateDeviceExtensionProperties\nvkCreateSwapchainKHR\nvkDestroySwapchainKHR\nvkGetSwapchainImagesKHR\nvkAcquireNextImageKHR\nvkQueuePresentKHR\nvkQueueWaitIdle\nvkQueueSubmit\nvkCreateCommandPool\nvkDestroyCommandPool\nvkAllocateCommandBuffers\nvkBeginCommandBuffer\nvkEndCommandBuffer\nvkCmdPipelineBarrier\nvkCmdClearColorImage\nvkCreateBuffer\nvkDestroyBuffer\nvkGetBufferMemoryRequirements\nvkAllocateMemory\nvkFreeMemory\nvkBindBufferMemory\nvkMapMemory\nvkUnmapMemory\nvkCmdCopyBufferToImage\nvkCreateFence\nvkDestroyFence\nvkResetFences\nvkWaitForFences\nvkCreateSemaphore\nvkDestroySemaphore\nvkGetPhysicalDeviceDisplayPropertiesKHR\nvkCreateDebugUtilsMessengerEXT\nvkDestroyDebugUtilsMessengerEXT"
+    let i = 0
+    let n = lineCount(names)
+    while i < n { if getLine(names, i) == name { emit 1 }  i += 1 }
     emit 0
 }
 // Krypton call name → the C import symbol. The objc_msgSend_N/fpret wrappers all
