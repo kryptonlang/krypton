@@ -12,7 +12,7 @@ just run {
     let work = trim(exec("mktemp -d /tmp/check_macos_native.XXXXXX"))
     if work == "" { print("FAIL temporary directory"); exit(1) }
     let files = exec("find " + q(root + "/tests") + " -maxdepth 1 -name 'test_*.k' -print | LC_ALL=C sort")
-    let skips = ",test_bytes,test_bytes_win,test_conpty_win,test_dll_exports,test_fs_extended,test_process_win,test_process_win_argv,test_settings,"
+    let skips = ",test_bytes,test_bytes_win,test_choc_dispatch,test_conpty_win,test_dll_exports,test_fs_extended,test_linux_aarch64_parity,test_linux_fd,test_linux_pty,test_linux_socket,test_process_win,test_process_win_argv,test_settings,"
     let passed = 0
     let failed = 0
     let skipped = 0
@@ -32,6 +32,7 @@ just run {
                 if rc == "0" {
                     let args = ""
                     if name == "test_file_read" { args = " " + q(source) }
+                    if name == "test_script_k" { args = " --force --mode=fast alpha" }
                     rc = shellRun("cd " + q(work) + " && printf 'release test\\n' | " + q(binary) + args + " >" + q(log) + " 2>&1")
                 }
                 let output = readFile(log)
