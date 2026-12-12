@@ -83,9 +83,11 @@ plain `2.5.0` (verified: driver, frontend, and seed all report
 | `krypton-2.5.0-linux-aarch64.tar.gz` | PASS (staged) — same staging; `file` confirms ARM aarch64 static ELF |
 | Windows setup exe | **BLOCKED exactly** — no Wine/Inno Setup on this Mac (`iscc`/`wine` not found), and the payload binaries the `.iss` expects (`kcc.exe`, `kcc-bin.exe`, `tools\kr\kr.exe`, `web\kweb.exe`) are built on Windows per `installer/krypton-installer.iss` comments and are absent from the checkout. `KryptonVersion` in the `.iss` is `2.5.0` ready for a Windows-host build |
 
-SHA-256 (2026-12-12 builds): macOS pkg `ebb16fec…`, macOS tarball
-`c6c0b15f…`, Linux x86_64 `e2848d3e…`, Linux aarch64 `37aa00fd…`
-(full hashes in the `.sha256` sidecars next to the artifacts).
+SHA-256 (2026-12-12 final signed builds): macOS pkg `b45a7cf4…`
+(Developer-ID Installer signed, notarized Accepted, stapled), macOS
+tarball `ed04dceb…` (Developer-ID signed payload), Linux x86_64
+`e2848d3e…`, Linux aarch64 `a37c8efb…` (full hashes in the `.sha256`
+sidecars and `krypton-2.5.0-manifest.sha256`).
 
 ## ALL-OR-NOTHING macOS matrix (2026-12-12, plain 2.5.0)
 
@@ -117,19 +119,17 @@ unchanged: Windows setup.exe needs a Windows host; threads/setenv gaps.
 | `kweb.app` signing | PASS — signed after its contents (inside-out), `codesign --verify --deep --strict` OK |
 | Postinstall behavior | PASS — release-signed payloads carry `.developer-id-signed`; postinstall skips its ad-hoc re-sign so the Developer ID signature is not destroyed |
 | Tarball signing | PASS — `KRYPTON_RELEASE_SIGN=1` tarball build signs payload + app the same way (app verify OK in build log) |
-| `.pkg` package signature | **BLOCKED exactly** — no Developer ID Installer certificate in the keychain (only Apple Development + Developer ID Application are present). `scripts/build_pkg.sh` prints the blocker and ships the pkg unsigned in that case |
-| Notarization attempt | **Invalid** — `notarytool submit --keychain-profile krypton-notary --wait` on the signed-payload pkg: status Invalid (4000), log: `The binary is not signed` on `krypton-2.5.0-macos-arm64.pkg` (the package itself). Payload signatures alone do not satisfy the notary for installer packages |
-| Staple / spctl | BLOCKED — stapling requires an Accepted notarization first; `spctl --assess` rejects the unsigned pkg and payload executables until then |
-| Clean-prefix test (signed pkg) | PASS — payload extracted to a fresh prefix: driver reports plain 2.5.0 with Developer ID + runtime + timestamp signatures, libobjk runtime test PASS, KapsuleUI smoke PASS under hardened runtime |
+| `.pkg` package signature | PASS — Developer ID Installer cert present in the login keychain (`Developer ID Installer: BRIAN KEITH THOMPSON (SD4X94BA97)`; it does not appear under `find-identity -p codesigning` but `productbuild --sign` finds it). `scripts/build_pkg.sh` synthesizes a distribution and signs with productbuild (trusted timestamp); `pkgutil --check-signature` shows the Developer ID Installer chain |
+| Notarization | PASS — `notarytool submit --keychain-profile krypton-notary --wait` on the signed pkg: **Accepted**. (Earlier unsigned attempts returned Invalid 4000: `The binary is not signed`.) |
+| Staple / spctl | PASS — `stapler staple` + `stapler validate` worked; `spctl --assess --type install` → `accepted; source=Notarized Developer ID` |
+| Clean-prefix test (signed+stapled pkg) | PASS — distribution pkg payload extracted to a fresh prefix: driver reports plain 2.5.0 with Developer ID + runtime + timestamp signatures, libobjk runtime test PASS, KapsuleUI smoke PASS under hardened runtime |
 | Per-arch manifest | PASS — `releases/krypton-2.5.0-manifest.sha256` (552 lines): SHA-256 for headers/, stdlib/, runtime binaries per arch (macos-arm64 from signed staging; linux-x86_64/aarch64 from inside the tarballs) plus artifact hashes |
 
-To finish notarization Brian needs a **Developer ID Installer** certificate
-(Apple Developer portal → Certificates → Developer ID Installer for macOS;
-install into the login keychain), then:
+Reproduce the signed+notarized pkg end to end:
 
 ```sh
-KRYPTON_RELEASE_SIGN=1 KRYPTON_PKG_STAGE_DIR=/tmp/pkgstage250-signed \
-KRYPTON_INSTALLER_SIGN_IDENTITY="Developer ID Installer: BRIAN KEITH THOMPSON (TEAMID)" \
+KRYPTON_RELEASE_SIGN=1 KRYPTON_PKG_STAGE_DIR=/tmp/pkgstage250-final \
+KRYPTON_INSTALLER_SIGN_IDENTITY="Developer ID Installer: BRIAN KEITH THOMPSON (SD4X94BA97)" \
 bash scripts/build_pkg.sh
 xcrun notarytool submit releases/krypton-2.5.0-macos-arm64.pkg --keychain-profile krypton-notary --wait
 xcrun stapler staple releases/krypton-2.5.0-macos-arm64.pkg
@@ -149,6 +149,6 @@ sudo installer -pkg releases/krypton-2.5.0-macos-arm64.pkg -target /
 
 ## Remaining blockers (exact)
 
-1. Developer ID Installer certificate missing (see Signing section): pkg cannot be productbuild-signed, notarized, or stapled until Brian installs one; payload inside the pkg is Developer-ID signed already. System install itself needs Brian's interactive `sudo`; local-prefix/clean-prefix installs are verified instead.
+1. System install of the notarized pkg needs Brian's interactive `sudo installer -pkg …`; clean-prefix extraction installs are verified instead. (Installer cert now present; pkg is signed, notarized Accepted, and stapled.)
 2. Windows setup exe: needs a Windows host with Inno Setup 6 and the Windows-built payload binaries (see artifacts table).
 3. Threads: no runtime thread primitive (compiler/backend decision); async is process-based (`scAsync*`). Own-process `setenv`: no builtin (`scEnvRun` for children only).

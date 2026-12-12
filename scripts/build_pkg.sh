@@ -215,9 +215,12 @@ rm -rf "$PKG_CLEAN"
 if [[ "$RELEASE_SIGN" == "1" ]]; then
     if [[ -n "$INSTALLER_IDENTITY" ]]; then
         echo "signing package with productbuild: $INSTALLER_IDENTITY"
-        SIGNED_PKG="$(mktemp -d)/krypton-signed.pkg"
-        productbuild --sign "$INSTALLER_IDENTITY" "$PKG_FILE" "$SIGNED_PKG"
+        DIST_DIR="$(mktemp -d)"
+        SIGNED_PKG="$DIST_DIR/krypton-signed.pkg"
+        productbuild --synthesize --package "$PKG_FILE" "$DIST_DIR/distribution.xml"
+        productbuild --distribution "$DIST_DIR/distribution.xml" --package-path "$(dirname "$PKG_FILE")" --sign "$INSTALLER_IDENTITY" "$SIGNED_PKG"
         mv "$SIGNED_PKG" "$PKG_FILE"
+        rm -rf "$DIST_DIR"
     else
         echo "BLOCKER: no Developer ID Installer identity (set KRYPTON_INSTALLER_SIGN_IDENTITY); package remains unsigned and cannot be notarized/stapled as an installer."
     fi
