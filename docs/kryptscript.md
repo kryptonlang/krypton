@@ -30,7 +30,7 @@ export PATH="$PWD:$PATH"
 | Process | `scRun(cmd)`, `scRunTrim(cmd)`, `scRunOk(cmd)` → `"1"/"0"`, `scRunResult(cmd)` → struct `{out, rc, ok}`, `scMustRun(cmd)`, `scMustRunTrim(cmd)`, `scWhich(name)`, `scHasCmd(name)`, `scRunLines(cmd)` |
 | Files/paths | `scReadText`, `scReadTextOr`, `scWriteText` (creates parents), `scAppendText`, `scExists`, `scIsDir`, `scIsFile`, `scListDir`, `scGlob`, `scMkdirp`, `scTouch`, `scCopy`, `scMove`, `scRemove`, `scRemoveFile`, `scWalk`, `scWalkDirs`, `scJoin`, `scBase`, `scDir`, `scExt`, `scCwd` |
 | Strings | builtins (`len`, `substring`, `s[i]`, `indexOf`, `contains`, `replace`, `startsWith`, `endsWith`, `toUpper/toLower`, `repeat`, `reverse`) plus `k:string` (`upperk`, `lowerk`, `stripk`, `splitk` → comma list, `joink(sep, items)`, `findk`, `countk`, `zfillk`, `capitalizek`, …) and `scTemplate(tpl, keysCsv, valuesCsv)` |
-| Regex basics | `scRegexSearch(text, pattern)` → `"1"/"0"`, `scRegexFind`, `scRegexFindAll` — POSIX ERE via system `grep`, line-oriented (`.` does not cross newlines) |
+| Regex | `scRegexSearch(text, pattern)` → `"1"/"0"`, `scRegexFind`, `scRegexFindAll`, `scRegexFullMatch` — pure-Krypton engine (below) |
 | JSON | `scJsonParse(text)` / `scJsonParseFile(path)` (flat dot-path map), `scJsonGet(map, "a.b.0")`, `scJsonHas`, `scJsonType`, `scJsonArrLen`; emit `scJsonStr/Num/Bool/Null`, `scJsonObj2/3`, `scJsonArr(csv)` |
 | Dates/times | `scNowEpoch()`, `scNowMs()`, `scNowIso()` (UTC), `scDateOfEpoch(epoch)` → `YYYY-MM-DDTHH:MM:SSZ` |
 | Random | `scRandInt(n)` → `[0,n)`, `scRandRange(a, b)` inclusive — from `/dev/urandom` |
@@ -59,6 +59,7 @@ provides them on localhost).
 | Area | Calls |
 |---|---|
 | Timers | `scSleepMs(ms)`, `scTimerStart()` → start ms, `scTimerElapsedMs(start)` |
+| Async jobs | `scAsyncStart(cmd)` → job dir, `scAsyncDone(jobDir)`, `scAsyncResult(jobDir)` → `{done, rc, out, err}`, `scAsyncWait(jobDir)` — process-based background jobs (not threads; see below) |
 | SQLite | `scSqlite(dbPath, sql)` raw stdout, `scSqliteTrim(dbPath, sql)` — stock `sqlite3` CLI, `-batch`, list mode (`a\|b` rows). SQL is **trusted caller input**: never interpolate untrusted values without quoting/escaping |
 | zip/tar | `scZipCreate`, `scZipList`, `scUnzip`, `scTarCreate`, `scTarList`, `scTarExtract` — stock `zip`/`unzip`/`tar`, paths quoted |
 | HTTP server | `k:server_native` (BSD-socket builtins, pure Krypton): `serverListen(port)`, `serverAccept`, `serverRead`, `serverSend`/`serveText`/`serveJson`/`serveHtml`/`serve404`, `reqMethod/reqPath/reqQuery/reqBody/reqHeader`, `queryValue`, `formValue` |
@@ -88,17 +89,20 @@ findings, kept here so scripts route around them via the `sc*` helpers above:
   curl-backed `scHttp*`.
 - `k:hashlib`, `k:http`, `k:time` are Windows-bound (bcrypt/WinINet/
   GetTickCount64). Use `scSha256*`, `scHttp*`, `scNow*`/`scSleepMs`.
-- **Threads/async: blocked, needs a Brian decision.** No thread primitive
-  exists in the runtime (`docs/spec/functions.md` documents socket state
-  being "threaded explicitly" through values, not OS threads). Until a
-  thread/async primitive is approved and built, scripts must be
-  synchronous or use child processes (`scRunOk` with `&`, job control in
-  shell). No `scThread*` API is offered rather than faking one.
+- **Threads: blocked; async jobs exist.** No OS thread primitive exists
+  in the runtime (`docs/spec/functions.md` documents socket state being
+  "threaded explicitly" through values, not OS threads), and a thread
+  primitive is a compiler/backend decision. Until it lands, the supported
+  async style is process-based jobs (`scAsyncStart/Done/Result/Wait`).
+  No `scThread*` API is offered rather than faking one.
 - Setting the **own-process** environment is blocked the same way: no
   `setenv` builtin is exposed. `scEnvRun` covers child commands.
-- Regex is POSIX ERE, not Python/PCRE: no `\d`, `\w`, non-greedy `*?`, or
-  backreferences. A native regex engine is a compiler/runtime decision,
-  listed here rather than silently approximated.
+- Regex dialect (pure-Krypton engine in `k:script`, no external grep):
+  literals, `.` (not newline), classes `[a-z]`/`[^x]`, escapes
+  `\d \w \s \D \W \S` and escaped literals, quantifiers `* + ? {n} {n,}
+  {n,m}`, groups `(...)`, alternation `|`, anchors `^`/`$`. Semantics are
+  leftmost-longest (POSIX-style), not Perl backtracking order. No capture
+  groups, backreferences, non-greedy quantifiers, or lookaround.
 - `exec()`-captured HTTP bodies and command output are subject to capture
   size limits; use `scHttpDownload` (stream to file) for large payloads.
 - A stray file in the cwd named `--version`/`--help` shadows those `kr`

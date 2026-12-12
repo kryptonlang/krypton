@@ -44,8 +44,10 @@ The native UI toolkit is KapsuleUI (plain API: `surface`, `view`,
 `addSubview`, `vk*` — no framework, `wl`, or `NS` prefixes in its public
 names), in `stdlib/kapsuleui/` with examples `examples/kapsuleui_*.k` and
 smoke test `tests/test_kapsuleui_smoke.k`. See
-[`kapsuleui.md`](kapsuleui.md) for the API, naming rules, and the known
-`vkEnumerateInstanceVersion` codegen limit on the present path.
+[`kapsuleui.md`](kapsuleui.md) for the API and naming rules; the
+2026-12-12 macOS self-host rebuild fixed the `vkEnumerateInstanceVersion`
+codegen limit (present example verified). Exact per-item pass/fail for
+that release run: [`macos-release-checklist.md`](macos-release-checklist.md).
 
 Current released version: **1.7.5** (2026-05-04). Internal builds beyond
 1.7.5 (1.7.6 / 1.7.7 / 1.7.8) are kept under `versions/kcc_v17X.exe`

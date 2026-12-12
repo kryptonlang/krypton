@@ -69,6 +69,27 @@ just run {
   expose the plain KapsuleUI name at the boundary.
 - Module names are `kapsuleui_*`; import paths are `k:kapsuleui/<module>`.
 
+## Kryptic Glass scheme (approved)
+
+Semantic tokens in `stdlib/kapsuleui/geometry.k` as `glass*(dark)` where
+`dark` is 1 for dark mode, 0 for light. Approved values:
+
+| Token | Dark | Light |
+|---|---|---|
+| `glassWindowBg` | #1E1E22 (30,30,34) | #F5F5F7 (245,245,247) |
+| `glassSurface` | #26262B (38,38,43) | #FFFFFF (255,255,255) |
+| `glassRaised` | #2E2E35 (46,46,53) | #FFFFFF (255,255,255) |
+| `glassText` | #F2F2F5 (242,242,245) | #141417 (20,20,23) |
+| `glassSecondaryText` | #A7A7B0 (167,167,176) | #6E6E76 (110,110,118) |
+| `glassBorder` | #3A3A42 (58,58,66) | #D8D8DE (216,216,222) |
+| `glassAccent` | #5EEAD4 (94,234,212) | #0F766E (15,118,110) |
+| `glassAccentText` | #06201B (6,32,27) | #FFFFFF (255,255,255) |
+| `glassSelection` | #155E55 (21,94,85) | #CCFBF1 (204,251,241) |
+
+Native widgets should prefer the ObjK layer's `okSystem*` semantic colors
+(system-adaptive); the `glass*` tokens are the fixed Kryptic Glass palette
+for KapsuleUI surfaces drawn in pure Krypton.
+
 ## Examples and tests
 
 ```sh
@@ -84,14 +105,17 @@ Browser previews in `kweb/runner.js` expose the same plain names
 
 ## Known limits (probed 2026-12-12, macOS arm64 2.5.0-alpha)
 
-- `vkProbe` calls `vkEnumerateInstanceVersion`, which this backend does
-  not support: `examples/kapsuleui_present.k` and `tests/test_vulkan_probe.k`
-  currently fail native codegen with
-  `unknown function 'vkEnumerateInstanceVersion'`. The renamed
-  `vk*` calls themselves resolve; the missing piece is that one loader
-  entry point, tracked in `docs/design/kfoundation-architecture.md`.
-- The present example additionally needs MoltenVK + the Vulkan loader at
-  run time (macOS arm64 only) and is not part of the smoke test.
+- Fixed by the 2026-12-12 self-host rebuild: the shipped `macho_host`
+  predated the Vulkan routing in `macho_arm64_self.k`, so every `vk*` call
+  failed codegen as unknown. Rebuilding frontend + backend from source
+  (IR fixpoint verified) and narrowing `_isVulkan` to the exact loader
+  entry-point list (`headers/vulkan.krh` names; local `vk*` helpers such
+  as `vkProbe` are no longer misrouted to libvulkan) makes
+  `tests/test_vulkan_probe.k` pass (loader 1.4.363, `vkCreateInstance`
+  rc=0 over MoltenVK, device `Apple M4` enumerated) and
+  `examples/kapsuleui_present.k` compile and present 90 frames.
+- The present example needs MoltenVK + the Vulkan loader at run time
+  (macOS arm64 only) and is not part of the smoke test.
 
 Status of the surrounding trees: in-tree KapsuleUI (`stdlib/kapsuleui/*`)
 remains Apache-2.0; `ecosystem/kapsuleui/` is the reserved proprietary
