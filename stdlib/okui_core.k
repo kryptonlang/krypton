@@ -62,6 +62,8 @@ func doNoWrap(box)              { emit okNoWrap(box) }
 func textLength(box)            { emit okTextLength(box) }
 func doTextRangeColor(box, color, loc, n) { emit okTextColorRange(box, color, loc, n) }
 func doPlaceholder(control, v)  { emit okPlaceholder(control, v) }
+func doContentType(control, v)  { emit okSetContentType(control, v) }
+func doFieldOnChange(field, fnPtr) { emit okFieldOnChange(field, fnPtr) }
 func doEnable(control)          { emit okEnabled(control, 1) }
 func doDisable(control)         { emit okEnabled(control, 0) }
 func doHide(view)               { emit okHidden(view, 1) }

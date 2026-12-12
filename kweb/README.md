@@ -250,7 +250,11 @@ Examples live in `web/examples/`:
 
 It is KryptScript compiled by `kcc`, using `k:okui`, the app-facing
 Objective-K layer. `okui` routes to the macOS Choc/AppKit backend here and to
-Forge's Windows Choc/Win32 backend on Windows.
+Forge's Windows Choc/Win32 backend on Windows. Window, text, and log colors
+come from the Kryptic Glass tokens (`glassWindowBg`, `glassText`,
+`glassSurface`, `glassSecondaryText`) in `k:kapsuleui/geometry`, converted
+through the plain KapsuleUI accessors to native colors, adapting to dark
+and light mode.
 
 ### Building The App Bundle
 
@@ -297,13 +301,15 @@ before **Build** or **Deploy** will do anything.
 | --- | --- |
 | **Project** | Project root. **Build** runs here; **Deploy** uploads `<project>/dist`. **Choose** opens a folder picker. |
 | **kweb** | Path to the `kweb` CLI. Prefilled with the first that exists: the app's bundled `kweb-cli`, `<cwd>/web/kweb`, `/usr/local/krypton/web/kweb`, this checkout's `web/kweb`, then bare `web/kweb`. Override it if the CLI lives elsewhere. |
-| **Host** | FTP host name. `ftp://` and `sftp://` prefixes and trailing slashes are stripped; the transport is always plain FTP. |
-| **User** / **Pass** | FTP credentials. The password is masked. |
+| **Host** | Server host name or IP; content type `url`, so password managers recognize it. Scheme prefixes (`ftp://`, `ftps://`, `sftp://`, `http(s)://`) and trailing slashes are stripped. Typing a host pulls its saved Keychain login (see **Pull saved**). |
+| **Protocol** | Transport: **SFTP** (default), **FTPS**, **WebDAV** (HTTPS), **rsync/SSH**, or plain **FTP** (warns: plaintext). Secure transports verify TLS; no `--insecure` except FTP. |
+| **User** / **Pass** | Credentials. User field content type `username`; password is a masked secure field with content type `password`, so Apple Passwords and other managers recognize the pair. Secrets are stored only in the macOS login Keychain (internet-password entries), never in files or logs. **Deploy** saves/updates the entry; **Save login** saves on demand; **Pull saved** loads the entry for the current Host into User/Pass. rsync/SSH uses your SSH agent/key instead — the password field is not sent to rsync. |
 | **Remote dir** | Optional folder under the FTP login root. Blank, `.`, `./`, `""` and `''` all mean the login root; leading and trailing slashes are trimmed. Quote characters and `..` are rejected with a dialog. |
 
 Every button validates only what it needs and shows a dialog rather than running
 with an empty path or missing credentials. **Project** and **kweb** must both be
-set for **Build**; **Deploy** also needs **Host**, **User**, and **Pass**.
+set for **Build**; **Deploy** also needs **Host** and **User**, plus **Pass**
+unless the protocol is **rsync/SSH**.
 
 ### Buttons
 

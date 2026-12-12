@@ -44,6 +44,8 @@ func okSplitAdd(split, view)              { emit "0" }
 // Values/state
 func okText(control)                { emit chocGetText(control) }
 func okSetText(control, text)       { emit chocSetText(control, text) }
+func okSetContentType(control, kind) { emit "1" }
+func okFieldOnChange(field, fnPtr)  { emit "0" }
 func okAppend(tv, text)             { emit chocAppend(tv, text) }
 func okSetTextView(tv, text)        { emit chocSetText(tv, text) }
 func okTextViewText(tv)             { emit chocGetText(tv) }

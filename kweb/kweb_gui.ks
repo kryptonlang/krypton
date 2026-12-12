@@ -3,7 +3,10 @@
 //
 // Pure Krypton/Objective-K: no C, no Obj-C source, no Swift.
 
+import "k:kapsuleui/geometry"
 import "k:okui"
+
+let lastPulledHost = ""
 
 func dq() { emit fromCharCode(34) }
 func sq() { emit fromCharCode(39) }
@@ -41,7 +44,10 @@ func defaultKwebPath(cwd) {
 func normalizeHost(host) {
     let h = trim(host)
     if startsWith(h, "ftp://") { h = substring(h, 6, len(h)) }
+    if startsWith(h, "ftps://") { h = substring(h, 7, len(h)) }
     if startsWith(h, "sftp://") { h = substring(h, 7, len(h)) }
+    if startsWith(h, "https://") { h = substring(h, 8, len(h)) }
+    if startsWith(h, "http://") { h = substring(h, 7, len(h)) }
     while len(h) > 0 && h[len(h) - 1] == "/" { h = substring(h, 0, len(h) - 1) }
     emit h
 }
@@ -68,22 +74,17 @@ func isDarkMode() {
     emit 0
 }
 
-func kwebTextColor() {
-    if isDarkMode() == 1 { emit rgb(184, 178, 198) }
-    emit rgb(0, 0, 0)
-}
+// Kryptic Glass tokens (k:kapsuleui/geometry) are "r,g,b,a" strings;
+// convert through the plain accessors to native okui colors.
+func glassNative(c) { emit rgb(colorRed(c), colorGreen(c), colorBlue(c)) }
+
+func kwebTextColor() { emit glassNative(glassText(isDarkMode())) }
 
 func kwebLogTextColor() { emit kwebTextColor() }
 
-func kwebLogBgColor() {
-    if isDarkMode() == 1 { emit kwebWindowBgColor() }
-    emit textBackground()
-}
+func kwebLogBgColor() { emit glassNative(glassSurface(isDarkMode())) }
 
-func kwebWindowBgColor() {
-    if isDarkMode() == 1 { emit rgb(39, 24, 72) }
-    emit windowBackground()
-}
+func kwebWindowBgColor() { emit glassNative(glassWindowBg(isDarkMode())) }
 
 func recolorLog(tv) {
     doBackground(tv, kwebLogBgColor())
@@ -92,9 +93,7 @@ func recolorLog(tv) {
     emit "1"
 }
 
-func kwebLabelColor() {
-    emit kwebTextColor()
-}
+func kwebLabelColor() { emit glassNative(glassSecondaryText(isDarkMode())) }
 
 func tintField(field) {
     doTextColor(field, kwebTextColor())
@@ -124,6 +123,58 @@ func capturePath(name) {
     if dir == "" { dir = "/tmp" }
     if !endsWith(dir, "/") { dir = dir + "/" }
     emit dir + "kweb_gui_" + name + ".log"
+}
+
+// Keychain internet passwords via the platform security tool: secrets
+// live in the login Keychain only, never in files or logs.
+func findChar(s, ch, from) {
+    let i = from
+    while i < len(s) {
+        if s[i] == ch { emit i }
+        i = i + 1
+    }
+    emit 0 - 1
+}
+
+func quotedAfterEq(line) {
+    let eq = findChar(line, "=", 0)
+    if eq < 0 { emit "" }
+    let a = findChar(line, "\"", eq)
+    if a < 0 { emit "" }
+    let b = findChar(line, "\"", a + 1)
+    if b < 0 { emit "" }
+    emit substring(line, a + 1, b - a - 1)
+}
+
+func kcFindField(text, marker) {
+    let n = lineCount(text)
+    let i = 0
+    while i < n {
+        let line = getLine(text, i)
+        if contains(line, marker) { emit quotedAfterEq(line) }
+        i = i + 1
+    }
+    emit ""
+}
+
+func kcSave(host, user, pass) {
+    if host == "" || user == "" || pass == "" { emit "skip" }
+    let cmd = "/usr/bin/security add-internet-password -a " + shellQuote(user) +
+        " -s " + shellQuote(host) + " -l " + shellQuote("kweb") +
+        " -w " + shellQuote(pass) + " -U 2>/dev/null"
+    emit shellRun(cmd)
+}
+
+func pullSavedForHost(host, announce) {
+    if host == "" { emit "0" }
+    let out = exec("/usr/bin/security find-internet-password -s " + shellQuote(host) + " -g 2>&1")
+    let acct = kcFindField(out, "\"acct\"")
+    let pw = kcFindField(out, "password:")
+    if pw == "" { emit "0" }
+    if acct != "" { doText(get(appH(), "user"), acct) }
+    doText(get(appH(), "password"), pw)
+    if announce == "1" { appendLog(get(appH(), "log"), "Saved login loaded from Keychain for " + host) }
+    emit "1"
 }
 
 func setStatus(state, text) {
@@ -172,6 +223,54 @@ func onBuild(self, cmd, sender) {
     runInProject(appH(), "Build", "build")
 }
 
+func onHostChanged(field) {
+    let host = normalizeHost(stateField(appH(), "host"))
+    if host == "" || host == lastPulledHost { emit "1" }
+    if !contains(host, ".") { emit "1" }
+    lastPulledHost = host
+    pullSavedForHost(host, "1")
+    emit "1"
+}
+
+func onPullSaved(self, cmd, sender) {
+    let host = normalizeHost(stateField(appH(), "host"))
+    if host == "" {
+        alert("kweb", "Enter a host first.")
+        emit "1"
+    }
+    lastPulledHost = host
+    if pullSavedForHost(host, "1") != "1" {
+        appendLog(get(appH(), "log"), "No saved password in Keychain for " + host)
+        setStatus(appH(), "No saved login for host")
+    }
+    emit "1"
+}
+
+func onSaveLogin(self, cmd, sender) {
+    let state = appH()
+    let host = normalizeHost(stateField(state, "host"))
+    let user = stateField(state, "user")
+    let pass = stateField(state, "password")
+    if host == "" || user == "" || pass == "" {
+        alert("kweb", "Enter host, username, and password to save.")
+        emit "1"
+    }
+    let rc = kcSave(host, user, pass)
+    if rc == "0" {
+        appendLog(get(appH(), "log"), "Saved login to Keychain for " + host)
+        setStatus(state, "Login saved to Keychain")
+    }
+    if rc != "0" {
+        appendLog(get(appH(), "log"), "Keychain save failed for " + host)
+    }
+    emit "1"
+}
+
+func onProtocol(self, cmd, sender) {
+    setStatus(appH(), "Protocol: " + choice(get(appH(), "protocol")))
+    emit "1"
+}
+
 func onDeploy(self, cmd, sender) {
     let state = appH()
     let host = normalizeHost(stateField(state, "host"))
@@ -180,8 +279,9 @@ func onDeploy(self, cmd, sender) {
     let remoteFolder = normalizeRemoteFolder(stateField(state, "remoteFolder"))
     let project = stateField(state, "project")
     let log = get(appH(), "log")
-    if host == "" || user == "" || pass == "" {
-        alert("kweb deploy", "Enter FTP host, username, and password.")
+    let proto = choice(get(state, "protocol"))
+    if host == "" || user == "" || (pass == "" && proto != "rsync/SSH") {
+        alert("kweb deploy", "Enter host and username. Password required except for rsync/SSH (key/agent).")
         emit "1"
     }
     if project == "" {
@@ -193,8 +293,18 @@ func onDeploy(self, cmd, sender) {
         emit "1"
     }
 
+    if kcSave(host, user, pass) == "0" {
+        appendLog(log, "Saved login to Keychain for " + host)
+    }
+    if proto == "FTP" {
+        appendLog(log, "Warning: FTP is plaintext. Prefer SFTP, FTPS, or WebDAV.")
+    }
+    if proto == "rsync/SSH" && pass != "" {
+        appendLog(log, "rsync uses your SSH agent/key; the password field is not sent to rsync.")
+    }
+
     setStatus(state, "Deploy running")
-    appendLog(log, "FTP deploy to " + host + " as " + user)
+    appendLog(log, proto + " deploy to " + host + " as " + user)
     if remoteFolder != "" { appendLog(log, "Remote folder: " + remoteFolder) }
     let capture = capturePath("files")
     let findRc = shellRun("cd " + shellQuote(project) + " && find dist -type f >" +
@@ -210,6 +320,41 @@ func onDeploy(self, cmd, sender) {
     let i = 0
     let count = 0
     let batchCount = 0
+
+    if proto == "rsync/SSH" {
+        let remoteTarget = user + "@" + host + ":"
+        if remoteFolder == "" { remoteTarget = remoteTarget + "./" }
+        if remoteFolder != "" { remoteTarget = remoteTarget + remoteFolder + "/" }
+        let capture2 = capturePath("rsync")
+        let rsyncCmd = "rsync -az --timeout=120 -e " + shellQuote("ssh -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new") +
+            " " + shellQuote(project + "/dist/") + " " + shellQuote(remoteTarget) +
+            " >" + shellQuote(capture2) + " 2>&1"
+        appendLog(log, "$ rsync " + project + "/dist/ " + remoteTarget)
+        let rsyncRc = shellRun(rsyncCmd)
+        let rsyncOut = readFile(capture2)
+        shellRun("rm -f " + shellQuote(capture2))
+        appendLog(log, rsyncOut)
+        if rsyncRc != "0" {
+            setStatus(state, "Deploy failed")
+            alert("kweb deploy", "rsync failed. Check the output for details.")
+            emit "1"
+        }
+        appendLog(log, "Deploy complete: rsync synced dist/")
+        setStatus(state, "Deploy finished")
+        emit "1"
+    }
+
+    let scheme = "ftp://"
+    let tlsFlags = " --insecure"
+    let createDirs = " --ftp-create-dirs"
+    if proto == "FTPS" { scheme = "ftps://"; tlsFlags = " --ssl" }
+    if proto == "SFTP" { scheme = "sftp://" + user + "@"; tlsFlags = "" }
+    if proto == "WebDAV" { scheme = "https://"; tlsFlags = ""; createDirs = "" }
+    if proto == "WebDAV" && remoteFolder != "" {
+        let mk = exec("curl --silent --user " + shellQuote(user + ":" + pass) + " -X MKCOL " + shellQuote("https://" + host + "/" + remoteFolder + "/") + " 2>&1")
+        appendLog(log, "WebDAV MKCOL " + remoteFolder + "/ done (already-exists is fine)")
+    }
+
     let curl = "curl --fail-early"
     while i < n {
         let file = getLine(files, i)
@@ -219,13 +364,13 @@ func onDeploy(self, cmd, sender) {
             let local = project + "/dist/" + rel
             let remoteRel = rel
             if remoteFolder != "" { remoteRel = remoteFolder + "/" + rel }
-            let remote = "ftp://" + host + "/" + remoteRel
+            let remote = scheme + host + "/" + remoteRel
             appendLog(log, "upload " + rel)
             if batchCount > 0 { curl = curl + " --next" }
-            curl = curl + " --ftp-create-dirs --connect-timeout 15 --max-time 120" +
+            curl = curl + createDirs + tlsFlags + " --connect-timeout 15 --max-time 120" +
                 " --retry 5 --retry-delay 3 --retry-all-errors -T " + shellQuote(local) + " " +
                 shellQuote(remote) + " --user " + shellQuote(user + ":" + pass) +
-                " --insecure --silent --show-error"
+                " --silent --show-error"
             count = count + 1
             batchCount = batchCount + 1
             if batchCount == 10 {
@@ -233,7 +378,7 @@ func onDeploy(self, cmd, sender) {
                 if batchRc != "0" {
                     appendLog(log, "Deploy failed (curl exit " + batchRc + ")")
                     setStatus(state, "Deploy failed")
-                    alert("kweb deploy", "FTP connection failed after retries. Run Deploy again to retry.")
+                    alert("kweb deploy", "Deploy connection failed after retries. Run Deploy again to retry.")
                     emit "1"
                 }
                 curl = "curl --fail-early"
@@ -247,7 +392,7 @@ func onDeploy(self, cmd, sender) {
         if rc != "0" {
             appendLog(log, "Deploy failed (curl exit " + rc + ")")
             setStatus(state, "Deploy failed")
-            alert("kweb deploy", "FTP connection failed after retries. Run Deploy again to retry.")
+            alert("kweb deploy", "Deploy connection failed after retries. Run Deploy again to retry.")
             emit "1"
         }
     }
@@ -329,16 +474,36 @@ just run {
     doText(kweb, defaultKwebPath(cwd))
 
     putLabel(win, "Host", 24, 436, 76)
-    let host = field(win, area(104, 434, 302, 26))
+    let host = field(win, area(104, 434, 214, 26))
     tintField(host)
+    doContentType(host, "url")
+    doPlaceholder(host, "example.com or 203.0.113.10")
 
-    putLabel(win, "User", 420, 436, 50)
-    let user = field(win, area(474, 434, 188, 26))
+    putLabel(win, "Protocol", 324, 436, 60)
+    let protoRect = rect(388, 434, 96, 26)
+    let proto = choices(win, area(rectOriginX(protoRect), rectOriginY(protoRect), rectWidth(protoRect), rectHeight(protoRect)))
+    doAddChoice(proto, "SFTP")
+    doAddChoice(proto, "FTPS")
+    doAddChoice(proto, "WebDAV")
+    doAddChoice(proto, "rsync/SSH")
+    doAddChoice(proto, "FTP")
+    doChoose(proto, 0)
+
+    putLabel(win, "User", 488, 436, 40)
+    let user = field(win, area(530, 434, 132, 26))
     tintField(user)
+    doContentType(user, "username")
+    doPlaceholder(user, "username")
 
     putLabel(win, "Pass", 24, 400, 76)
-    let passField = password(win, area(104, 398, 558, 26))
+    let passField = password(win, area(104, 398, 330, 26))
     tintField(passField)
+    doContentType(passField, "password")
+    doPlaceholder(passField, "password")
+    let pullBtn = button(win, "Pull saved", area(442, 398, 110, 28))
+    tintButton(pullBtn)
+    let saveBtn = button(win, "Save login", area(560, 398, 102, 28))
+    tintButton(saveBtn)
 
     putLabel(win, "Remote dir", 24, 364, 76)
     putLabel(win, "(root default)", 104, 364, 116)
@@ -364,6 +529,7 @@ just run {
     doSet(application, "project", project)
     doSet(application, "kweb", kweb)
     doSet(application, "host", host)
+    doSet(application, "protocol", proto)
     doSet(application, "user", user)
     doSet(application, "password", passField)
     doSet(application, "remoteFolder", remoteFolder)
@@ -375,6 +541,10 @@ just run {
     wire(deployBtn, "deploy", funcptr(onDeploy))
     wire(distBtn, "dist", funcptr(onOpenDist))
     wire(clearBtn, "clear", funcptr(onClear))
+    doFieldOnChange(host, funcptr(onHostChanged))
+    wire(pullBtn, "pullSaved", funcptr(onPullSaved))
+    wire(saveBtn, "saveLogin", funcptr(onSaveLogin))
+    wire(proto, "protocol", funcptr(onProtocol))
 
     doShow(win)
     doRun()

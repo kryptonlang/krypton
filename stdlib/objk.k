@@ -85,6 +85,7 @@ func okCopyText(text)                { emit substring(text, 0, len(text)) }
 func okObjectText(obj)               { emit okCopyText(nsToStr(obj)) }
 func okText(control)                 { emit chocGetText(control) }
 func okSetText(control, text)        { emit chocSetText(control, text) }
+func okSetContentType(control, kind) { emit chocSetContentType(control, kind) }
 func okAppend(tv, text)              { emit chocTVAppend(tv, text) }
 func okSetTextView(tv, text)         { emit chocTVSetString(tv, text) }
 func okTextViewText(tv)              { emit chocTVGetString(tv) }

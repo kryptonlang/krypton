@@ -142,6 +142,7 @@ func chocSetBordered(control, bordered) { msg_1(control, "setBordered:", bordere
 func chocSetBezeled(control, bezeled) { msg_1(control, "setBezeled:", bezeled) emit "1" }
 func chocSetDrawsBackground(control, draws) { msg_1(control, "setDrawsBackground:", draws) emit "1" }
 func chocSetPlaceholder(control, text) { msg_1(control, "setPlaceholderString:", nsString(text)) emit "1" }
+func chocSetContentType(control, typeName) { msg_1(control, "setContentType:", nsString(typeName)) emit "1" }
 func chocSetAutoresizing(view, mask)  { msg_1(view, "setAutoresizingMask:", mask) emit "1" }
 func chocRemove(view)                 { msg(view, "removeFromSuperview") emit "1" }
 func chocSetWindowMinSize(win, w, h)  { msg_d2(win, "setMinSize:", w, h) emit "1" }
