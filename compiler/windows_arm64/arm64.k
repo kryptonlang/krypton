@@ -496,6 +496,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         emit ((4 + ch + 3 * toInt(funcArgc(ln))) * 4 + extra) + ""
     }
     if op == "PARAM" { emit "0" }
+    if op == "EXPORT" { emit "0" }
     if op == "LOCAL" { emit "0" }
     if op == "LABEL" { emit "0" }
     if op == "LOAD" || op == "STORE" {
@@ -534,6 +535,9 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if cn == "repeat" { emit "40" }
         if cn == "ptrAdd" { emit "40" }
         if cn == "ptrToInt" { emit "28" }
+        if cn == "loadLibrary" { emit "20" }
+        if cn == "getProcAddress" { emit "40" }
+        if cn == "callDll0" { emit "20" }
         emit "4"
     }
     if op == "BUILTIN" {
@@ -618,6 +622,9 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks) {
         if startsWith(bop, "hasField") { emit "36" }
         if startsWith(bop, "structFields") { emit "20" }
         if startsWith(bop, "isSpace") { emit "28" }
+        if startsWith(bop, "loadLibrary") { emit "20" }
+        if startsWith(bop, "getProcAddress") { emit "40" }
+        if startsWith(bop, "callDll0") { emit "20" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -642,6 +649,94 @@ func e_blt(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 +
 func e_ble(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 13 emit wordHL(21504 + p / 65536, p % 65536) }
 func e_bne(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 1  emit wordHL(21504 + p / 65536, p % 65536) }
 func e_beq(dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + 0  emit wordHL(21504 + p / 65536, p % 65536) }
+// Byte-wise string compare for export-name sorting (no imports in this file).
+func strCmpBytes(a, b) {
+    let i = 0
+    let r = 0
+    let done = 0
+    while done == 0 && i < len(a) && i < len(b) {
+        let ca = charCode(a[i])
+        let cb = charCode(b[i])
+        if ca != cb { r = ca - cb  done = 1 }
+        i = i + 1
+    }
+    if done == 0 { r = len(a) - len(b) }
+    emit r
+}
+// names: "\n"-separated export names -> sorted "\n"-separated (trailing sep).
+func sortExportNames(names, count) {
+    let rem = names
+    let remCount = count
+    let out = ""
+    while remCount > 0 {
+        let best = getLine(rem, 0)
+        let bestI = 0
+        let k = 1
+        while k < remCount {
+            let cand = getLine(rem, k)
+            if strCmpBytes(cand, best) < 0 { best = cand  bestI = k }
+            k = k + 1
+        }
+        out = out + best + "\n"
+        let nrem = ""
+        k = 0
+        while k < remCount {
+            if k != bestI { nrem = nrem + getLine(rem, k) + "\n" }
+            k = k + 1
+        }
+        rem = nrem
+        remCount = remCount - 1
+    }
+    emit out
+}
+// PE export directory + EAT + NPT + ordinals + DLL name + name strings.
+func buildExportTable(names, count, funcTab, rdataRva, exportBase, dllName, wrapperTab) {
+    let dirSize = 40
+    let eatSize = count * 4
+    let nptSize = count * 4
+    let otSize = count * 2
+    let otPad = 0
+    if otSize % 4 != 0 { otPad = 2 }
+    let dllNameOffset = dirSize + eatSize + nptSize + otSize + otPad
+    let nameStrsStart = dllNameOffset + len(dllName) + 1
+    let eatRva = rdataRva + exportBase + dirSize
+    let nptRva = eatRva + eatSize
+    let otRva = nptRva + nptSize
+    let dllNameRva = rdataRva + exportBase + dllNameOffset
+    let eat = ""
+    let i = 0
+    while i < count {
+        let fname = getLine(names, i)
+        let rva = toInt(funcVaddrOf(funcTab, fname))
+        let wr = toInt(tabLookup(wrapperTab, fname))
+        if wr > 0 { rva = wr }
+        eat = eat + w32le(rva)
+        i = i + 1
+    }
+    let sorted = sortExportNames(names, count)
+    let npt = ""
+    let ot = ""
+    let nameStrs = ""
+    let nameOff = nameStrsStart
+    let si = 0
+    while si < count {
+        let sn = getLine(sorted, si)
+        npt = npt + w32le(rdataRva + exportBase + nameOff)
+        let oi = 0
+        let idx = 0
+        while oi < count {
+            if getLine(names, oi) == sn { idx = oi }
+            oi = oi + 1
+        }
+        ot = ot + w16le(idx)
+        nameStrs = nameStrs + asc(sn) + "x00"
+        nameOff = nameOff + len(sn) + 1
+        si = si + 1
+    }
+    if otPad > 0 { ot = ot + w16le(0) }
+    let dir = w32le(0) + w32le(0) + w16le(0) + w16le(0) + w32le(dllNameRva) + w32le(1) + w32le(count) + w32le(count) + w32le(eatRva) + w32le(nptRva) + w32le(otRva)
+    emit dir + eat + npt + ot + asc(dllName) + "x00" + nameStrs
+}
 func padTo(code, bytes) {
     let have = len(code) / 3
     if have > bytes { printErr("windows_arm64 helper exceeds slot\n")  exit(1) }
@@ -1403,7 +1498,7 @@ func emitWriteBytesWin(thisOff, allocRva, strlenRva, cfRva, wfRva, chRva) {
     emit c
 }
 
-func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2) {
+func emitPE1(csum, textHx, rdataHx, dataHx, textVa, entryRva, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2, exportRva, exportSize, isDll) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
     let rdataRaw = roundUpN(len(rdataHx) / 3, 512)
     let relocRaw = 512
@@ -1420,12 +1515,14 @@ func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, d
     let relocSize = len(relocHx2) / 3
 
     let dos = "x4D" + "x5A" + zeros(58) + w32le(128) + zeros(64)
+    let coffChar = 0x0022
+    if isDll == "1" { coffChar = 0x2022 }
     let coff = asc("PE") + "x00" + "x00"
         + w16le(0xAA64) + w16le(5) + w32le(0) + w32le(0) + w32le(0)
-        + w16le(240) + w16le(0x0022)
+        + w16le(240) + w16le(coffChar)
     let opt = w16le(0x20B) + hb(14) + hb(38)
         + w32le(sizeCode) + w32le(sizeInit) + w32le(0)
-        + w32le(textVa) + w32le(textVa)
+        + w32le(entryRva) + w32le(textVa)
         + w64le(0x40000000, 1)
         + w32le(0x1000) + w32le(0x200)
         + w16le(10) + w16le(0) + w16le(10) + w16le(0) + w16le(10) + w16le(0)
@@ -1434,7 +1531,7 @@ func emitPE1(csum, textHx, rdataHx, dataHx, textVa, rdataVa, pdataVa, relocVa, d
         + w16le(3) + w16le(0x8160)
         + w64le(0x100000, 0) + w64le(0x100000, 0) + w64le(0x100000, 0) + w64le(0x1000, 0)
         + w32le(0) + w32le(16)
-        + w32le(0) + w32le(0)
+        + w32le(exportRva) + w32le(exportSize)
         + w32le(impRva) + w32le(40)
         + w32le(0) + w32le(0)
         + w32le(pdataVa) + w32le(8)
@@ -1484,9 +1581,23 @@ func runIR(inFile, outFile) {
     let ir = sbToString(cleanB)
     let nlines = toInt(lineCount(ir))
 
+    // DLL mode by output extension; export names for the PE export directory.
+    let isDll = "0"
+    if endsWith(outFile, ".dll") { isDll = "1" }
+    let exportNames = ""
+    let ei = 0
+    while ei < nlines {
+        let le = getLine(ir, ei)
+        if opcode(le) == "EXPORT" { exportNames = exportNames + "\n" + operand(le) }
+        ei = ei + 1
+    }
+    if len(exportNames) > 0 { exportNames = substring(exportNames, 1, len(exportNames)) }
+    let exportCount = 0
+    if len(exportNames) > 0 { exportCount = toInt(lineCount(exportNames)) }
+
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 164
+    let STUB = 188
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
@@ -1607,17 +1718,31 @@ func runIR(inFile, outFile) {
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
-    if impOff % 4096 > 3816 { impOff = impOff + (4096 - (impOff % 4096)) }
-    let lcOff = impOff + 280
+    if impOff % 4096 > 3592 { impOff = impOff + (4096 - (impOff % 4096)) }
+    let lcOff = impOff + 344
     let rdataContent = lcOff + 160
+    // Export directory (DLL exports) after the load config.
+    let dllBaseName = outFile
+    let dbi = len(dllBaseName) - 1
+    while dbi >= 0 && dllBaseName[dbi] != "\\" && dllBaseName[dbi] != "/" { dbi = dbi - 1 }
+    dllBaseName = substring(dllBaseName, dbi + 1, len(dllBaseName))
+    let exportRva = 0
+    let exportSize = 0
+    let exportHx = ""
+    if exportCount > 0 {
+        exportRva = RVA_RDATA + rdataContent
+        let dummy = buildExportTable(exportNames, exportCount, funcTab, RVA_RDATA, rdataContent, dllBaseName, "")
+        exportSize = len(dummy) / 3
+        rdataContent = rdataContent + exportSize
+    }
     let rdataRaw = roundUpN(rdataContent, 512)
     let RVA_PDATA = RVA_RDATA + roundUpN(rdataRaw, 4096)
     let RVA_RELOC = RVA_PDATA + 4096
     let RVA_DATA = RVA_RELOC + 4096
     let impRva = RVA_RDATA + impOff
     let lcRva = RVA_RDATA + lcOff
-    let iatRva = impRva + 64
-    let nlRva = RVA_RDATA + impOff + 277
+    let iatRva = impRva + 80
+    let nlRva = RVA_RDATA + impOff + 341
     let opTopRva = RVA_DATA + OPTOP_OFF
 
     // Pass 2: emit code.
@@ -1635,7 +1760,6 @@ func runIR(inFile, outFile) {
         let op = opcode(ln)
         if op == "PARAM" || op == "LOCAL" { curDeclared = curDeclared + "\n" + operand(ln) + " " }
         if op == "FUNC" {
-            if environ("KCC_DEBUG_OFF") == "1" { printErr("FUNC " + headName(ln) + " off=" + ((off - RVA_TEXT - STUB) + "") + " actual=" + ((len(sbToString(code)) / 3) + "") + "\n") }
             curFName = headName(ln)
             curDeclared = ""
             let isMain = "0"
@@ -1763,6 +1887,9 @@ func runIR(inFile, outFile) {
             else if cn == "repeat" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_bl(sRepeat - (off + 28)) + c_push())  off = off + 40 }
             else if cn == "ptrAdd" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_addr(0, 1, 0) + c_push())  off = off + 40 }
             else if cn == "ptrToInt" { code = sbAppend(code, c_pop0() + e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + 16)) + c_push())  off = off + 28 }
+            else if cn == "loadLibrary" { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 164) - (off + 8)) + c_push())  off = off + 20 }
+            else if cn == "getProcAddress" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
+            else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             else {
                 if tabHas(funcTab, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
@@ -1952,6 +2079,9 @@ func runIR(inFile, outFile) {
             if startsWith(b, "hasField")   { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sHasField - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             if startsWith(b, "structFields") { code = sbAppend(code, c_pop0() + e_bl(sStructFields - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "isSpace") { code = sbAppend(code, c_pop0() + e_bl(sIsSpace - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
+            if startsWith(b, "loadLibrary") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 164) - (off + 8)) + c_push())  off = off + 20 }
+            if startsWith(b, "getProcAddress") { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
+            if startsWith(b, "callDll0") { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 24 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
@@ -2027,6 +2157,8 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 128, iatRva) + e_ldrOff(16, (iatRva % 4096) + 32) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 140, iatRva) + e_ldrOff(16, (iatRva % 4096) + 40) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 152, iatRva) + e_ldrOff(16, (iatRva % 4096) + 48) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 164, iatRva) + e_ldrOff(16, (iatRva % 4096) + 56) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 176, iatRva) + e_ldrOff(16, (iatRva % 4096) + 64) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
@@ -2078,6 +2210,46 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitWinArgvInit(sWinArgvInit, sAlloc, RVA_DATA), 1024)
     helpersHx = helpersHx + padTo(emitWriteBytesWin(sWriteBytes, sAlloc, sStrlen, RVA_TEXT + 116, RVA_TEXT + 104, RVA_TEXT + 152), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
+    // DLL mode: DllMain at the end of .text initializes GB/GC state, restores
+    // the loader's x20/x22, and returns TRUE. Exported code reads x20 from GB.
+    let entryRva = RVA_TEXT
+    let wrapperTab = ""
+    if isDll == "1" {
+        let dmRva = RVA_TEXT + len(textHx) / 3
+        let dm = e_stp(20, 22, 31, -2)
+        dm = dm + e_adrp(20, dmRva + 4, opTopRva) + e_addi(20, 20, opTopRva % 4096)
+        dm = dm + e_adrp(22, dmRva + 12, RVA_DATA + 256) + e_addi(22, 22, (RVA_DATA + 256) % 4096)
+        dm = dm + e_adrp(9, dmRva + 20, RVA_DATA) + e_addi(9, 9, RVA_DATA % 4096)
+        dm = dm + e_str8(22, 9, 8) + e_str8(22, 9, 9) + e_str8(20, 9, 10) + e_str8(22, 9, 15)
+        dm = dm + e_movr(12, 31) + e_str8(12, 9, 12) + e_str8(20, 9, 18)
+        dm = dm + e_adrp(10, dmRva + 56, gcSlotRva) + e_addi(10, 10, gcSlotRva % 4096) + e_str0(9, 10)
+        dm = dm + e_ldp(20, 22, 31, 2) + e_movz(0, 1) + e_ret()
+        textHx = textHx + dm
+        entryRva = dmRva
+        // ABI wrapper per export: preserve x19-x30, switch x20/x22 to this
+        // image's runtime state, call the function, return its value in x0
+        // (also written to the caller's fp slot for callPtr-style callers).
+        let wRva = dmRva + 80
+        let ei2 = 0
+        while ei2 < exportCount {
+            let en = getLine(exportNames, ei2)
+            let target = toInt(funcVaddrOf(funcTab, en))
+            let w = e_stp(19, 20, 31, -2) + e_stp(21, 22, 31, -2) + e_stp(23, 24, 31, -2) + e_stp(25, 26, 31, -2) + e_stp(27, 28, 31, -2) + e_stp(29, 30, 31, -2)
+            w = w + e_movr(19, 20)
+            w = w + e_adrp(20, wRva + 28, opTopRva) + e_addi(20, 20, opTopRva % 4096)
+            w = w + e_adrp(9, wRva + 36, RVA_DATA) + e_addi(9, 9, RVA_DATA % 4096)
+            w = w + e_ldr8(22, 9, 15)
+            w = w + e_bl(target - (wRva + 48))
+            w = w + e_ldr0(0, 20) + e_str0(0, 19)
+            w = w + e_adrp(9, wRva + 60, RVA_DATA) + e_addi(9, 9, RVA_DATA % 4096) + e_ldr8(22, 9, 15)
+            w = w + e_ldp(29, 30, 31, 2) + e_ldp(27, 28, 31, 2) + e_ldp(25, 26, 31, 2) + e_ldp(23, 24, 31, 2) + e_ldp(21, 22, 31, 2) + e_ldp(19, 20, 31, 2)
+            w = w + e_ret()
+            wrapperTab = wrapperTab + "\n" + en + " " + (wRva + "")
+            textHx = textHx + w
+            wRva = wRva + len(w) / 3
+            ei2 = ei2 + 1
+        }
+    }
 
     // .rdata: strings, imports block (104B), load config (160B emitted, 152 declared).
     let strHx = ""
@@ -2090,16 +2262,18 @@ func runIR(inFile, outFile) {
         }
         i = i + 1
     }
-    let hint0Rva = impRva + 168
-    let hint1Rva = impRva + 182
-    let hint2Rva = impRva + 197
-    let hint3Rva = impRva + 209
-    let hint4Rva = impRva + 223
-    let hint5Rva = impRva + 239
-    let hint6Rva = impRva + 250
-    let dllRva = impRva + 264
-    let impHx = w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(0, 0)
-        + w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(0, 0)
+    let hint0Rva = impRva + 200
+    let hint1Rva = impRva + 214
+    let hint2Rva = impRva + 229
+    let hint3Rva = impRva + 241
+    let hint4Rva = impRva + 255
+    let hint5Rva = impRva + 271
+    let hint6Rva = impRva + 282
+    let hint7Rva = impRva + 296
+    let hint8Rva = impRva + 311
+    let dllRva = impRva + 328
+    let impHx = w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(hint7Rva, 0) + w64le(hint8Rva, 0) + w64le(0, 0)
+        + w64le(hint0Rva, 0) + w64le(hint1Rva, 0) + w64le(hint2Rva, 0) + w64le(hint3Rva, 0) + w64le(hint4Rva, 0) + w64le(hint5Rva, 0) + w64le(hint6Rva, 0) + w64le(hint7Rva, 0) + w64le(hint8Rva, 0) + w64le(0, 0)
         + w32le(impRva) + w32le(0) + w32le(0) + w32le(dllRva) + w32le(iatRva)
         + zeros(20)
         + w16le(0) + asc("ExitProcess") + "x00"
@@ -2109,6 +2283,8 @@ func runIR(inFile, outFile) {
         + w16le(0) + asc("GetFileSizeEx") + "x00"
         + w16le(0) + asc("ReadFile") + "x00"
         + w16le(0) + asc("CloseHandle") + "x00"
+        + w16le(0) + asc("LoadLibraryA") + "x00"
+        + w16le(0) + asc("GetProcAddress") + "x00"
         + asc("kernel32.dll") + "x00"
         + hb(10)
         + zeros(2)
@@ -2134,7 +2310,8 @@ func runIR(inFile, outFile) {
         }
         i = i + 1
     }
-    let rdataHx = strHx + fieldHx + zeros(impOff - strBytes - fieldBytes) + impHx + lcHx
+    if exportCount > 0 { exportHx = buildExportTable(exportNames, exportCount, funcTab, RVA_RDATA, exportRva - RVA_RDATA, dllBaseName, wrapperTab) }
+    let rdataHx = strHx + fieldHx + zeros(impOff - strBytes - fieldBytes) + impHx + lcHx + exportHx
 
     // .reloc: DIR64 blocks for the three LC absolute VAs (grouped by page).
     let f1 = lcRva + 88
@@ -2174,8 +2351,8 @@ func runIR(inFile, outFile) {
 
     let dataHx = w64le(0x2DDFA232, 0x2B99) + zeros(504)
 
-    let hex0 = emitPE1(0, textHx, rdataHx, dataHx, RVA_TEXT, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 128, lcRva, relocHx)
-    writeBytes(outFile, emitPE1(peChecksum(hex0), textHx, rdataHx, dataHx, RVA_TEXT, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 128, lcRva, relocHx))
+    let hex0 = emitPE1(0, textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 160, lcRva, relocHx, exportRva, exportSize, isDll)
+    writeBytes(outFile, emitPE1(peChecksum(hex0), textHx, rdataHx, dataHx, RVA_TEXT, entryRva, RVA_RDATA, RVA_PDATA, RVA_RELOC, RVA_DATA, DATA_VSIZE, impRva + 160, lcRva, relocHx, exportRva, exportSize, isDll))
     print("wrote " + outFile)
 }
 

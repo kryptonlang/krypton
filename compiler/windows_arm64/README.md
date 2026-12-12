@@ -112,6 +112,14 @@ observable semantics must not:
   arena, class registration, instance liveness). Supporting builtins
   `bufSetByte`/`bufGetByte`/`callPtr` are implemented; the GC blob no
   longer contains the Linux `brk` syscall (heap exhaustion traps).
+  *DLL + exports:* `EXPORT` directives emit a PE export directory;
+  `.dll` output selects DLL mode (IMAGE_FILE_DLL, DllMain at the end of
+  `.text`, ABI wrappers per export that switch to this image's runtime
+  state and return the value in x0). `LoadLibraryA`/`GetProcAddress`
+  imports and `loadLibrary`/`getProcAddress`/`callDll0` builtins let a
+  Krypton loader exercise it: `tests/dll/kf_loader.k` loads
+  `kryptonfoundation.dll`, calls the exported ObjK self-test, and prints
+  `PASS kryptonfoundation` in-guest.
 - [ ] **M3 — `krypton_rt.dll` ARM64:** export directory; bootstrap-mode
   raw runtime block ported from `x64.k` to AArch64, then the
   Krypton-written runtime (`runtime/krypton_rt.k`).
