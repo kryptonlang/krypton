@@ -464,22 +464,359 @@ func scDateOfEpoch(epochSeconds) {
     emit _scChomp(exec("date -u -r " + toInt(epochSeconds) + " +%Y-%m-%dT%H:%M:%SZ 2>/dev/null"))
 }
 
-// ── regex basics (POSIX ERE via the system grep; line-oriented) ───────
-// Dialect is ERE: ".", "*", "+", "?", "[a-z]", "[^x]", "^", "$", "()".
-// No PCRE/Python features (\d, non-greedy, backreferences). Text is fed
-// on stdin; "." does not cross newlines. Patterns are author-controlled
-// and passed single-quoted, so they never reach the shell unquoted.
+// ── regex (pure Krypton engine; no external grep) ────────────────────
+// Supported: literals, "." (any char except newline), character classes
+// "[a-z]", "[^x]", escapes \d \w \s \D \W \S and escaped literals,
+// quantifiers "*", "+", "?", "{n}", "{n,}", "{n,m}", grouping "(...)",
+// alternation "|", anchors "^" and "$". Semantics are leftmost-longest
+// (POSIX-style): at the leftmost start position the longest match wins,
+// regardless of alternation order. No capture groups, no backreferences,
+// no non-greedy quantifiers, no lookaround — those remain future work.
+
+func _scRxCsvHas(csv, v) {
+    if csv == "" { emit 0 }
+    let n = count(csv)
+    let i = 0
+    while i < n { if toInt(split(csv, i)) == toInt(v) { emit 1 }  i += 1 }
+    emit 0
+}
+
+func _scRxCsvAdd(csv, v) {
+    if _scRxCsvHas(csv, v) == 1 { emit csv }
+    if csv == "" { emit "" + toInt(v) }
+    emit csv + "," + toInt(v)
+}
+
+func _scRxCsvUnion(a, b) {
+    let out = a
+    if b == "" { emit out }
+    let n = count(b)
+    let i = 0
+    while i < n { out = _scRxCsvAdd(out, split(b, i))  i += 1 }
+    emit out
+}
+
+func _scRxCsvMax(csv) {
+    let m = 0 - 1
+    if csv == "" { emit m }
+    let n = count(csv)
+    let i = 0
+    while i < n { if toInt(split(csv, i)) > m { m = toInt(split(csv, i)) }  i += 1 }
+    emit m
+}
+
+func _scRxClassEscape(code, e) {
+    let digit = code >= 48 && code <= 57
+    let alpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+    let word = digit || alpha || code == 95
+    let space = code == 32 || code == 9 || code == 10 || code == 13 || code == 12 || code == 11
+    if e == "d" { emit digit ? 1 : 0 }
+    if e == "D" { emit digit ? 0 : 1 }
+    if e == "w" { emit word ? 1 : 0 }
+    if e == "W" { emit word ? 0 : 1 }
+    if e == "s" { emit space ? 1 : 0 }
+    if e == "S" { emit space ? 0 : 1 }
+    emit 0
+}
+
+func _scRxClassMatch(spec, code) {
+    if spec == "\\d" || spec == "\\D" || spec == "\\w" || spec == "\\W" || spec == "\\s" || spec == "\\S" {
+        emit _scRxClassEscape(code, substring(spec, 1, 2))
+    }
+    let negate = 0
+    let i0 = 0
+    if len(spec) > 0 && spec[0] == "^" { negate = 1  i0 = 1 }
+    let matched = 0
+    let i = i0
+    while i < len(spec) {
+        let lo = 0
+        if spec[i] == "\\" && i + 1 < len(spec) {
+            let e = spec[i + 1]
+            if e == "d" || e == "D" || e == "w" || e == "W" || e == "s" || e == "S" {
+                if _scRxClassEscape(code, e) == 1 { matched = 1 }
+                i += 2
+                lo = 0 - 1
+            } else {
+                lo = toInt(charCode(spec[i + 1]))
+                i += 2
+            }
+        } else {
+            lo = toInt(charCode(spec[i]))
+            i += 1
+        }
+        if lo >= 0 {
+            if i + 1 < len(spec) && spec[i] == "-" {
+                let hi = 0
+                if spec[i + 1] == "\\" && i + 2 < len(spec) {
+                    hi = toInt(charCode(spec[i + 2]))
+                    i += 3
+                } else {
+                    hi = toInt(charCode(spec[i + 1]))
+                    i += 2
+                }
+                if code >= lo && code <= hi { matched = 1 }
+            } else if code == lo { matched = 1 }
+        }
+    }
+    if negate == 1 { emit matched ? 0 : 1 }
+    emit matched
+}
+
+func _scRxParseAtom(pat, pi) {
+    let r = structNew()
+    let c = pat[pi]
+    if c == "." { emit setField(setField(setField(r, "kind", 1), "arg", ""), "next", pi + 1) }
+    if c == "^" { emit setField(setField(setField(r, "kind", 4), "arg", ""), "next", pi + 1) }
+    if c == "$" { emit setField(setField(setField(r, "kind", 5), "arg", ""), "next", pi + 1) }
+    if c == "[" {
+        let j0 = pi + 1
+        let j = j0
+        if j < len(pat) && pat[j] == "^" { j += 1 }
+        if j < len(pat) && pat[j] == "]" { j += 1 }
+        while j < len(pat) && pat[j] != "]" {
+            if pat[j] == "\\" { j += 1 }
+            j += 1
+        }
+        let spec = substring(pat, j0, j)
+        let nxt = j + 1
+        if nxt > len(pat) { nxt = len(pat) }
+        emit setField(setField(setField(r, "kind", 2), "arg", spec), "next", nxt)
+    }
+    if c == "(" {
+        let depth = 1
+        let j = pi + 1
+        let inClass = 0
+        while j < len(pat) && depth > 0 {
+            let cj = pat[j]
+            if cj == "\\" { j += 1 }
+            else if inClass == 1 { if cj == "]" { inClass = 0 } }
+            else if cj == "[" { inClass = 1 }
+            else if cj == "(" { depth += 1 }
+            else if cj == ")" { depth -= 1 }
+            j += 1
+        }
+        let innerEnd = j - 1
+        if innerEnd < pi + 1 { innerEnd = pi + 1 }
+        let inner = substring(pat, pi + 1, innerEnd)
+        emit setField(setField(setField(r, "kind", 3), "arg", inner), "next", j)
+    }
+    if c == "\\" && pi + 1 < len(pat) {
+        let e = pat[pi + 1]
+        if e == "d" || e == "D" || e == "w" || e == "W" || e == "s" || e == "S" {
+            emit setField(setField(setField(r, "kind", 2), "arg", "\\" + e), "next", pi + 2)
+        }
+        emit setField(setField(setField(r, "kind", 0), "arg", toInt(charCode(e))), "next", pi + 2)
+    }
+    emit setField(setField(setField(r, "kind", 0), "arg", toInt(charCode(c))), "next", pi + 1)
+}
+
+func _scRxParseQuant(pat, pi) {
+    let r = structNew()
+    r = setField(r, "min", 1)
+    r = setField(r, "max", 1)
+    r = setField(r, "next", pi)
+    if pi >= len(pat) { emit r }
+    let c = pat[pi]
+    if c == "*" { emit setField(setField(setField(r, "min", 0), "max", 0 - 1), "next", pi + 1) }
+    if c == "+" { emit setField(setField(setField(r, "min", 1), "max", 0 - 1), "next", pi + 1) }
+    if c == "?" { emit setField(setField(setField(r, "min", 0), "max", 1), "next", pi + 1) }
+    if c == "{" {
+        let j = pi + 1
+        let loTxt = ""
+        while j < len(pat) && pat[j] >= "0" && pat[j] <= "9" { loTxt = loTxt + pat[j]  j += 1 }
+        if loTxt == "" { emit r }
+        if j < len(pat) && pat[j] == "}" {
+            let n = toInt(loTxt)
+            emit setField(setField(setField(r, "min", n), "max", n), "next", j + 1)
+        }
+        if j < len(pat) && pat[j] == "," {
+            j += 1
+            let hiTxt = ""
+            while j < len(pat) && pat[j] >= "0" && pat[j] <= "9" { hiTxt = hiTxt + pat[j]  j += 1 }
+            if j < len(pat) && pat[j] == "}" {
+                if hiTxt == "" { emit setField(setField(setField(r, "min", toInt(loTxt)), "max", 0 - 1), "next", j + 1) }
+                emit setField(setField(setField(r, "min", toInt(loTxt)), "max", toInt(hiTxt)), "next", j + 1)
+            }
+        }
+    }
+    emit r
+}
+
+func _scRxStep(text, poss, kind, arg) {
+    let out = ""
+    if poss == "" { emit out }
+    let n = count(poss)
+    let i = 0
+    while i < n {
+        let pos = toInt(split(poss, i))
+        if kind == 0 {
+            if pos < len(text) && toInt(charCode(text[pos])) == toInt(arg) { out = _scRxCsvAdd(out, pos + 1) }
+        } else if kind == 1 {
+            if pos < len(text) && text[pos] != "\n" { out = _scRxCsvAdd(out, pos + 1) }
+        } else if kind == 2 {
+            if pos < len(text) && _scRxClassMatch(arg, toInt(charCode(text[pos]))) == 1 { out = _scRxCsvAdd(out, pos + 1) }
+        } else if kind == 3 {
+            out = _scRxCsvUnion(out, _scRxMatchAlt(text, arg, pos))
+        } else if kind == 4 {
+            if pos == 0 { out = _scRxCsvAdd(out, pos) }
+        } else if kind == 5 {
+            if pos == len(text) || (pos == len(text) - 1 && text[pos] == "\n") { out = _scRxCsvAdd(out, pos) }
+        }
+        i += 1
+    }
+    emit out
+}
+
+func _scRxApply(text, poss, atom, minRep, maxRep) {
+    let kind = toInt(getField(atom, "kind"))
+    let arg = getField(atom, "arg")
+    let result = ""
+    let current = poss
+    let rep = 0
+    while "1" == "1" {
+        if rep >= minRep { result = _scRxCsvUnion(result, current) }
+        if maxRep >= 0 && rep >= maxRep { break }
+        if current == "" { break }
+        let nxt = _scRxStep(text, current, kind, arg)
+        if nxt == "" { break }
+        if nxt == current {
+            if rep + 1 >= minRep { result = _scRxCsvUnion(result, nxt) }
+            break
+        }
+        current = nxt
+        rep += 1
+    }
+    emit result
+}
+
+func _scRxMatchSeq(text, pat, startPos) {
+    let poss = "" + toInt(startPos)
+    let pi = 0
+    while pi < len(pat) && poss != "" {
+        let atom = _scRxParseAtom(pat, pi)
+        pi = toInt(getField(atom, "next"))
+        let q = _scRxParseQuant(pat, pi)
+        pi = toInt(getField(q, "next"))
+        poss = _scRxApply(text, poss, atom, toInt(getField(q, "min")), toInt(getField(q, "max")))
+    }
+    emit poss
+}
+
+func _scRxMatchAlt(text, pat, startPos) {
+    let result = ""
+    let branchStart = 0
+    let depth = 0
+    let inClass = 0
+    let i = 0
+    while i < len(pat) {
+        let c = pat[i]
+        if c == "\\" { i += 1 }
+        else if inClass == 1 { if c == "]" { inClass = 0 } }
+        else if c == "[" { inClass = 1 }
+        else if c == "(" { depth += 1 }
+        else if c == ")" { depth -= 1 }
+        else if c == "|" && depth == 0 {
+            result = _scRxCsvUnion(result, _scRxMatchSeq(text, substring(pat, branchStart, i), startPos))
+            branchStart = i + 1
+        }
+        i += 1
+    }
+    result = _scRxCsvUnion(result, _scRxMatchSeq(text, substring(pat, branchStart, len(pat)), startPos))
+    emit result
+}
+
+func _scRxSearchFrom(text, pattern, fromPos) {
+    let r = structNew()
+    r = setField(r, "found", "0")
+    r = setField(r, "start", 0 - 1)
+    r = setField(r, "end", 0 - 1)
+    let s = toInt(fromPos)
+    while s <= len(text) {
+        let poss = _scRxMatchAlt(text, pattern, s)
+        if poss != "" {
+            r = setField(r, "found", "1")
+            r = setField(r, "start", s)
+            r = setField(r, "end", _scRxCsvMax(poss))
+            emit r
+        }
+        s += 1
+    }
+    emit r
+}
 
 func scRegexSearch(text, pattern) {
-    emit _scChomp(exec("printf %s " + _scQ(text) + " | grep -Eq " + _scQ(pattern) + " && echo 1 || echo 0"))
+    emit getField(_scRxSearchFrom(text, pattern, 0), "found")
 }
 
 func scRegexFind(text, pattern) {
-    emit _scChomp(exec("printf %s " + _scQ(text) + " | grep -Eo " + _scQ(pattern) + " 2>/dev/null | head -n 1"))
+    let r = _scRxSearchFrom(text, pattern, 0)
+    if getField(r, "found") == "0" { emit "" }
+    emit substring(text, toInt(getField(r, "start")), toInt(getField(r, "end")))
+}
+
+func scRegexFullMatch(text, pattern) {
+    let poss = _scRxMatchAlt(text, pattern, 0)
+    if _scRxCsvHas(poss, len(text)) == 1 { emit "1" }
+    emit "0"
 }
 
 func scRegexFindAll(text, pattern) {
-    emit _scChomp(exec("printf %s " + _scQ(text) + " | grep -Eo " + _scQ(pattern) + " 2>/dev/null"))
+    let out = ""
+    let pos = 0
+    let guard = 0
+    while pos <= len(text) && guard < 10000 {
+        let r = _scRxSearchFrom(text, pattern, pos)
+        if getField(r, "found") == "0" { break }
+        let s = toInt(getField(r, "start"))
+        let e = toInt(getField(r, "end"))
+        let m = substring(text, s, e)
+        if out != "" { out = out + "\n" }
+        out = out + m
+        if e > s { pos = e } else { pos = e + 1 }
+        guard += 1
+    }
+    emit out
+}
+
+// ── process-based async jobs (cooperative; not threads) ──────────────
+// scAsyncStart(cmd) runs cmd in a background child process and returns a
+// job directory (the job id). scAsyncDone(jobDir) -> "1"/"0".
+// scAsyncResult(jobDir) -> struct {done, rc, out, err} (rc is -1 until
+// done). scAsyncWait(jobDir) polls until done and returns the result.
+// True threads need a runtime thread primitive, which does not exist yet;
+// this process model is the supported async style for scripts.
+
+func scAsyncStart(cmd) {
+    let dir = _scChomp(exec("mktemp -d " + _scQ(scTmpDir() + "/ksasync-XXXXXX")))
+    let scriptPath = dir + "/job.sh"
+    let body = "#!/bin/sh\n( " + cmd + "\n) >" + _scQ(dir + "/out") + " 2>" + _scQ(dir + "/err") + "\necho $? >" + _scQ(dir + "/rc") + "\ntouch " + _scQ(dir + "/done") + "\n"
+    scWriteText(scriptPath, body)
+    exec("sh " + _scQ(scriptPath) + " >/dev/null 2>&1 &")
+    emit dir
+}
+
+func scAsyncDone(jobDir) {
+    emit scExists(jobDir + "/done")
+}
+
+func scAsyncResult(jobDir) {
+    let r = structNew()
+    let done = scExists(jobDir + "/done")
+    r = setField(r, "done", done)
+    r = setField(r, "rc", 0 - 1)
+    r = setField(r, "out", scReadTextOr(jobDir + "/out", ""))
+    r = setField(r, "err", scReadTextOr(jobDir + "/err", ""))
+    if done == "1" { r = setField(r, "rc", toInt(_scChomp(scReadTextOr(jobDir + "/rc", "-1")))) }
+    emit r
+}
+
+func scAsyncWait(jobDir) {
+    let guard = 0
+    while scAsyncDone(jobDir) == "0" && guard < 100000 {
+        scSleepMs(25)
+        guard += 1
+    }
+    emit scAsyncResult(jobDir)
 }
 
 // ── encodings, UUID, hashing ──────────────────────────────────────────

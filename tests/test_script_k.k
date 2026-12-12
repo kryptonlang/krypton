@@ -87,6 +87,29 @@ just run {
     check("regex search hit", "1", scRegexSearch("x123y", "[0-9]+"))
     check("regex search miss", "0", scRegexSearch("x123y", "z+"))
     check("regex find", "123", scRegexFind("x123y", "[0-9]+"))
+    // pure-Krypton regex engine: classes, escapes, quantifiers, groups, anchors
+    check("regex escape d", "987", scRegexFind("abc987def", "\\d+"))
+    check("regex class neg", "xyz", scRegexFind("123xyz", "[^0-9]+"))
+    check("regex star empty", "1", scRegexSearch("bbb", "a*"))
+    check("regex dot", "1", scRegexSearch("abc", "a.c"))
+    check("regex group quant", "ababab", scRegexFind("xabababy", "(ab)+"))
+    check("regex alternation", "dog", scRegexFind("hotdog", "cat|dog"))
+    check("regex brace range", "aaaa", scRegexFind("aaaaa", "a{2,4}"))
+    check("regex brace exact miss", "0", scRegexFullMatch("aaa", "a{4}"))
+    check("regex anchor start", "1", scRegexSearch("abc", "^ab"))
+    check("regex anchor end miss", "0", scRegexSearch("abcx", "abc$"))
+    check("regex anchor end hit", "1", scRegexSearch("abc", "abc$"))
+    check("regex fullmatch", "1", scRegexFullMatch("abc123", "[a-z]+[0-9]+"))
+    check("regex findall", "1,22,333", replace(scRegexFindAll("a1b22c333", "[0-9]+"), "\n", ","))
+
+    // process-based async jobs
+    let job = scAsyncStart("printf async-out; exit 7")
+    check("async started dir", "1", scExists(job))
+    let jr = scAsyncWait(job)
+    check("async done", "1", getField(jr, "done"))
+    check("async rc", 7, toInt(getField(jr, "rc")))
+    check("async out", "async-out", getField(jr, "out"))
+    scRemove(job)
 
     // encodings + uuid
     check("urlencode", "a%20b%26c", scUrlEncode("a b&c"))
