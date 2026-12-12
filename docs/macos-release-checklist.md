@@ -87,6 +87,28 @@ SHA-256 (2026-12-12 builds): macOS pkg `ebb16fec…`, macOS tarball
 `c6c0b15f…`, Linux x86_64 `e2848d3e…`, Linux aarch64 `37aa00fd…`
 (full hashes in the `.sha256` sidecars next to the artifacts).
 
+## ALL-OR-NOTHING macOS matrix (2026-12-12, plain 2.5.0)
+
+Any red negates all — every row below is green in the same run, against
+the plain `2.5.0` builds. The pkg row tests the actual `.pkg` payload
+extracted to a clean prefix (not the tarball).
+
+| Lane item | Exact result |
+|---|---|
+| Runtime / native self-host gate | PASS — `check_macos_native.ks`: 79 passed / 0 failed / 13 skipped (includes `test_float`, `test_vulkan_probe`, `test_script_k`) |
+| Driver gate | PASS — `[PASS] macOS compiler driver contracts` |
+| Objective-K gate (SIGBUS fixed) | PASS — rc=0, 128 OK (`test_objk_lifecycle.k` and `test_objk_runtime.k` complete; `callPtr` accounting + arena pack fixes) |
+| Scripting (shebang/cache/args/exit) | PASS — `tests/kr_smoke.sh`: `kr-smoke-ok` |
+| Socam (macOS) | PASS — `stdlib/socam/*` probe via pkg prefix (`socam-pkg-ok`); `tools/socam_bridge.ks check` prints `check: OK` with the rebuilt socam binary |
+| KapsuleUI | PASS — `test_kapsuleui_smoke.k` via pkg prefix: `[PASS] kapsuleui smoke` (incl. approved `glass*` tokens); present example verified earlier (90 frames) |
+| libobjk installed properly | PASS — no dylib by design (pure-Krypton `objk_runtime.k`); via pkg prefix: `[PASS] Linux libobjk runtime` on macOS; system `/usr/local/krypton` updated by Brian's pkg install (driver reports plain 2.5.0). Note a bare `kcc --version` in a shell with Homebrew first on PATH resolves `/opt/homebrew/bin/kcc` (old alpha) — use `/usr/local/bin/kcc` or `hash -r` + PATH order |
+| Actual pkg, clean prefix | PASS — `krypton-2.5.0-macos-arm64.pkg` payload extracted to a fresh prefix: driver reports `kcc version 2.5.0`, libobjk runtime test PASS, KapsuleUI smoke PASS, Socam probe PASS |
+| Smallest ObjK GUI | PASS — `okui` app compiled against the pkg prefix, launched, stayed alive (window verified), terminated cleanly |
+| Float / Vulkan | PASS — inside native gate (`test_float` full pass; `test_vulkan_probe` PASS on MoltenVK) |
+
+Result: **ALL GREEN** for the macOS ARM lane. Remaining non-matrix items
+unchanged: Windows setup.exe needs a Windows host; threads/setenv gaps.
+
 ## Foundation / KASH / excite notes
 
 - KASH naming/shebang rules are unchanged and locked (`docs/roadmap.md`):
