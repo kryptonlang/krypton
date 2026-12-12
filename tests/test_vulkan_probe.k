@@ -2,7 +2,7 @@
 // vkCreateInstance. MoltenVK must be installed for the instance create
 // (brew install molten-vk); the version probe works without it.
 // PASS criteria: version probe rc == 0 and rc is 0 or VK_ERROR_INCOMPATIBLE_DRIVER.
-import "k:smack/vulkan"
+import "k:kapsuleui/vulkan"
 
 func check(name, cond) {
     if cond {
@@ -18,14 +18,14 @@ just run {
     print("Vulkan probe")
 
     // ── version probe (no ICD needed) ───────────────────────────
-    let probe = smackVkProbe()
+    let probe = vkProbe()
     let prc = getField(probe, "rc")
     let version = getField(probe, "version")
     check("vkEnumerateInstanceVersion rc", prc == 0)
-    print("vulkan loader API: " + smackVkMajor(version) + "." + smackVkMinor(version) + "." + smackVkPatch(version))
+    print("vulkan loader API: " + vkMajor(version) + "." + vkMinor(version) + "." + vkPatch(version))
 
     // ── instance create via MoltenVK ────────────────────────────
-    let r = smackVkInstanceInit()
+    let r = vkInstanceInit()
     let rc = getField(r, "rc")
     let instance = getField(r, "instance")
     print("vkCreateInstance rc=" + rc)
@@ -38,7 +38,7 @@ just run {
     check("vkCreateInstance returned handle", instance != 0)
 
     // ── physical devices ─────────────────────────────────────────
-    let dl = smackVkDeviceList(instance, 4)
+    let dl = vkDeviceList(instance, 4)
     check("vkEnumeratePhysicalDevices rc", getField(dl, "rc") == 0)
     let count = getField(dl, "count")
     print("physical devices: " + count)
@@ -47,11 +47,11 @@ just run {
     let i = 0
     while i < count {
         let dev = bufGetQwordAt(devices, i * 8)
-        let props = smackVkDeviceProperties(dev)
-        print("device " + i + ": " + smackVkDeviceName(props) + " (" + smackVkDeviceTypeName(props) + ")")
+        let props = vkDeviceProperties(dev)
+        print("device " + i + ": " + vkDeviceName(props) + " (" + vkDeviceTypeName(props) + ")")
         i += 1
     }
 
-    smackVkInstanceDestroy(instance)
+    vkInstanceDestroy(instance)
     print("[PASS] vulkan probe")
 }

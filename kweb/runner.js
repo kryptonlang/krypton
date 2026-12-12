@@ -145,7 +145,7 @@
       kp: emitLine, pe: emitLine, print: emitLine,
       printLn: emitLine, printErr: emitLine,
 
-      // Browser previews for Objective-K, Socam, and SmackUI examples.
+      // Browser previews for Objective-K, Socam, and KapsuleUI examples.
       // They execute the Krypton control flow and model native objects while
       // replacing OS-only window/display calls with visible trace output.
       funcptr: function (fn) { return fn; },
@@ -192,24 +192,24 @@
       socamAppRun: function () { emitLine('[Socam] native event loop preview complete'); return 0; },
 
       colorRGB: function (r, g, b) { return { r: r, g: g, b: b }; },
-      smackView: function (x, y, width, height, color) {
-        return nativeObject('smack-view', { x: x, y: y, width: width, height: height, color: color, children: [] });
+      view: function (x, y, width, height, color) {
+        return nativeObject('kapsule-view', { x: x, y: y, width: width, height: height, color: color, children: [] });
       },
-      smackAddSubview: function (parent, child) { parent.children.push(child); return parent; },
-      smackSurface: function (width, height) {
-        return nativeObject('smack-surface', { width: width, height: height, commands: [] });
+      addSubview: function (parent, child) { parent.children.push(child); return parent; },
+      surface: function (width, height) {
+        return nativeObject('kapsule-surface', { width: width, height: height, commands: [] });
       },
-      smackViewDisplayRect: function (view, surface) {
+      viewDisplayRect: function (view, surface) {
         surface.commands.push({ op: 'display', view: view });
-        emitLine('[SmackUI] rendered ' + surface.width + 'x' + surface.height + ' software surface');
+        emitLine('[KapsuleUI] rendered ' + surface.width + 'x' + surface.height + ' software surface');
         return surface;
       },
-      smackSurfaceWidth: function (surface) { return surface.width; },
-      smackSurfaceHeight: function (surface) { return surface.height; },
-      smackSurfaceClear: function (surface, color) { surface.commands.push({ op: 'clear', color: color }); return surface; },
-      smackSurfaceFillRect: function (surface, x, y, width, height, color) {
+      surfaceWidth: function (surface) { return surface.width; },
+      surfaceHeight: function (surface) { return surface.height; },
+      surfaceClear: function (surface, color) { surface.commands.push({ op: 'clear', color: color }); return surface; },
+      surfaceFillRect: function (surface, x, y, width, height, color) {
         surface.commands.push({ op: 'fill', x: x, y: y, width: width, height: height, color: color });
-        emitLine('[SmackUI] fill rectangle ' + width + 'x' + height + ' at ' + x + ',' + y);
+        emitLine('[KapsuleUI] fill rectangle ' + width + 'x' + height + ' at ' + x + ',' + y);
         return surface;
       },
 

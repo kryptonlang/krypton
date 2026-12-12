@@ -49,7 +49,7 @@ public product name.
 
 Separate DLLs on top, each linking `kryptonfoundation`:
 
-1. `smackui.dll` - SmackUI (views, geometry, compositor, Vulkan bridge).
+1. `kapsuleui.dll` - KapsuleUI (views, geometry, compositor, Vulkan bridge).
 2. `socam.dll` - Socam (application/window/event lifecycle).
 
 Rules:
@@ -65,8 +65,8 @@ Rules:
 | libobjk runtime (inside kryptonfoundation) | works | `tests/test_libobjk_windows_arm64.k` runs in the Windows 11 ARM64 guest: `[PASS] Windows ARM64 libobjk runtime` (4 KiB + 1 MiB arenas, 256 MiB heap) |
 | kryptonfoundation.dll packaging | next phase | needs PE export directory support (`EXPORT` IR op) |
 | Objective-K Windows facade (`objkwin`) | partial | blocked on `environ` (needs GetEnvironmentVariable import) |
-| SmackUI core (geometry/view/compositor) | works at runtime | `tests/test_smackui_smoke.k` all `[PASS]` on Windows ARM64 |
-| SmackUI Vulkan bridge | missing | `vkEnumerateInstanceVersion` call unsupported |
+| KapsuleUI core (geometry/view/compositor) | works at runtime | `tests/test_kapsuleui_smoke.k` all `[PASS]` on Windows ARM64 |
+| KapsuleUI Vulkan bridge | missing | `vkEnumerateInstanceVersion` call unsupported |
 | Socam | missing on Windows | `stdlib/socam` is ObjC/AppKit; compiles but cannot run without the ObjC runtime; no Win32 sibling yet |
 
 ## Migration note

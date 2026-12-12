@@ -5,10 +5,10 @@ Status: **Draft v1** — 2026-11-12. The object-model sections marked
 in tree at commit f92fc73d; byte-for-byte identical on macOS arm64 and
 Linux x86_64). Sections marked *specified* define the official contract
 for system services and process lifecycle hooks; implementations land in
-milestones tracked in the SmackUI roadmap (Milestones 12–15) and are not
+milestones tracked in the KapsuleUI roadmap (Milestones 12–15) and are not
 yet wired into a KryptOS image. Do not rely on unmarked behavior.
 
-Audience: authors of userland applications for KryptOS (via SmackUI /
+Audience: authors of userland applications for KryptOS (via KapsuleUI /
 `k:objk_runtime`), and system-service implementers.
 
 ## 1. Scope and non-goals
@@ -181,7 +181,7 @@ registration.
 * Text equality is by content (`okKTextEquals`), not handle identity.
 * Record handles must never be compared with `==` across separately
   allocated records when structural equality is meant; see
-  `stdlib/smack/view.k` for the structural-identity pattern.
+  `stdlib/kapsuleui/view.k` for the structural-identity pattern.
 
 ## 3. Service interface (specified, not yet implemented)
 
@@ -286,5 +286,5 @@ documents must not link to it as a shipped service before then.
 * `tests/test_objk_lifetime.k`, `tests/test_objk_protocols.k`,
   `tests/test_objk_witness.k` (macOS arm64); Linux run of the same suite in
   the KryptOS VM (128/128 pass, 2026-11-12).
-* `stdlib/smack/` — pure-Krypton software UI toolkit on this ABI.
+* `stdlib/kapsuleui/` — pure-Krypton software UI toolkit on this ABI.
 * `docs/objective_k.md`, `docs/objk_runtime_macos.md` — guides.

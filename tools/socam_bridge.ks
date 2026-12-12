@@ -18,16 +18,16 @@
 //
 // Usage (run from the Krypton repository root, macOS arm64 host for artifact;
 // iso also usable from the Lima VM for packaging only):
-//   kr tools/socam_bridge.ks check              verify socam + driver + smack sources
+//   kr tools/socam_bridge.ks check              verify socam + driver + surf sources
 //   kr tools/socam_bridge.ks cortex             validate the cortex Wayland sources
 //                                               (socam explain; Linux hosts also compile
 //                                               cortex_wl.k; macOS prints the in-VM build cmd)
 //   kr tools/socam_bridge.ks iso [OUT_TAR]      validate, then stage the ISO payload
 //                                               tarball (default
 //                                               dist/staging/krypton-payload.tar.zst)
-//   kr tools/socam_bridge.ks artifact [OUT_BIN] build + ad-hoc sign the SmackUI
+//   kr tools/socam_bridge.ks artifact [OUT_BIN] build + ad-hoc sign the KapsuleUI
 //                                               smoke artifact (macOS arm64 only,
-//                                               default dist/smack_smoke_macos_arm64)
+//                                               default dist/kapsuleui_smoke_macos_arm64)
 //
 // Environment:
 //   SOCAM         absolute path to the socam binary (default: ../socam/bin/socam,
@@ -58,13 +58,13 @@ just run {
     if shellRun("test -x " + q(socam)) != "0" && shellRun("test -x " + q(homeSocam)) == "0" {
         socam = homeSocam
     }
-    // The socam payload chain: version + explain on every SmackUI source.
+    // The socam payload chain: version + explain on every KapsuleUI source.
     // Paths under this repository contain no spaces.
     let explainChain = q(socam) + " version >/dev/null 2>&1 && " +
-                       q(socam) + " explain " + root + "/stdlib/smack/geometry.k >/dev/null 2>&1 && " +
-                       q(socam) + " explain " + root + "/stdlib/smack/view.k >/dev/null 2>&1 && " +
-                       q(socam) + " explain " + root + "/stdlib/smack/compositor.k >/dev/null 2>&1 && " +
-                       q(socam) + " explain " + root + "/tests/test_smackui_smoke.k >/dev/null 2>&1"
+                       q(socam) + " explain " + root + "/stdlib/kapsuleui/geometry.k >/dev/null 2>&1 && " +
+                       q(socam) + " explain " + root + "/stdlib/kapsuleui/view.k >/dev/null 2>&1 && " +
+                       q(socam) + " explain " + root + "/stdlib/kapsuleui/compositor.k >/dev/null 2>&1 && " +
+                       q(socam) + " explain " + root + "/tests/test_kapsuleui_smoke.k >/dev/null 2>&1"
     let driver = root + "/bootstrap/kcc_driver_macos_aarch64"
     if contains(arch, "Linux") { driver = root + "/bootstrap/kcc_driver_linux_x86_64" }
 
@@ -79,7 +79,7 @@ just run {
             print("FAIL socam version/explain chain (rc " + rc + "); run with a present socam: " + socam)
             exit("1")
         }
-        print("OK socam explain: geometry.k view.k compositor.k test_smackui_smoke.k")
+        print("OK socam explain: geometry.k view.k compositor.k test_kapsuleui_smoke.k")
         let rc2 = shellRun("test -x " + q(driver) + " && KRYPTON_ROOT=" + q(root) + " " + q(driver) + " --version >/dev/null 2>&1")
         if rc2 != "0" {
             print("FAIL driver check failed for " + driver)
@@ -139,7 +139,7 @@ just run {
             print("artifact: macOS arm64 required for the ad-hoc signed smoke artifact (host is " + arch + ")")
             exit("1")
         }
-        let outBin = root + "/dist/smack_smoke_macos_arm64"
+        let outBin = root + "/dist/kapsuleui_smoke_macos_arm64"
         if argCount() > 1 { outBin = arg(1) }
         // One subprocess: build -> ad-hoc sign -> run -> verify the marker.
         // Exit code alone cannot prove success: the macho driver can emit a
@@ -150,10 +150,10 @@ just run {
         let cmdline = explainChain + " && " +
             "mkdir -p " + q(root + "/dist") + " && " +
             "cd " + q(root) + " && KRYPTON_ROOT=" + q(root) + " " + q(driver) +
-            " tests/test_smackui_smoke.k -o " + q(outBin) + " >/dev/null 2>&1 && " +
+            " tests/test_kapsuleui_smoke.k -o " + q(outBin) + " >/dev/null 2>&1 && " +
             "codesign --force --sign - " + q(outBin) + " >/dev/null 2>&1 && " +
             q(outBin) + " >" + q(logPath) + " 2>&1 && " +
-            "grep -q '\[PASS\] smackui smoke' " + q(logPath) + "; " +
+            "grep -q '\[PASS\] kapsuleui smoke' " + q(logPath) + "; " +
             "rc=$?; rm -f " + q(logPath) + "; exit $rc"
         let rc = shellRun(cmdline)
         if rc != "0" {

@@ -1,20 +1,20 @@
-// examples/smack_present.k — SmackUI present: NSWindow + CAMetalLayer +
+// examples/kapsuleui_present.k — KapsuleUI present: native window + Metal layer +
 // Vulkan (MoltenVK), all in pure Krypton.
 //
-//   KRYPTON_ROOT=$PWD ./bootstrap/kcc_driver_macos_aarch64 examples/smack_present.k -o /tmp/smack_present
-//   /tmp/smack_present
+//   KRYPTON_ROOT=$PWD ./bootstrap/kcc_driver_macos_aarch64 examples/kapsuleui_present.k -o /tmp/kapsuleui_present
+//   /tmp/kapsuleui_present
 //
-// Opens a 640x480 window and presents 90 frames of the SmackSurface scene
+// Opens a 640x480 window and presents 90 frames of the KapsuleUI surface scene
 // drawn by the pure-Krypton compositor, uploaded into the swapchain via a
 // host-visible staging buffer and vkCmdCopyBufferToImage. Requires MoltenVK
 // (brew install molten-vk) and the Homebrew Vulkan loader. macOS arm64 only.
 //
 // No shaders are needed: the swapchain image is written by a buffer-to-image
 // copy; layout transitions are pipeline barriers.
-import "k:smack/vulkan"
-import "k:smack/geometry"
-import "k:smack/compositor"
-import "k:smack/vulkan_bridge"
+import "k:kapsuleui/vulkan"
+import "k:kapsuleui/geometry"
+import "k:kapsuleui/compositor"
+import "k:kapsuleui/vulkan_bridge"
 import "k:choc_macos"
 
 // Auxiliary Vulkan helper buffers are allocated in a tiny helper frame so they
@@ -41,7 +41,7 @@ func _runPresent() {
     let raw = msg(cls("NSWindow"), "alloc")
     let win = msg_rect(raw, "initWithContentRect:styleMask:backing:defer:",
         0, 0, 640, 480, mask, 2, 0)
-    msg_1(win, "setTitle:", nsString("SmackUI over Vulkan"))
+    msg_1(win, "setTitle:", nsString("KapsuleUI over Vulkan"))
     let cv = msg(win, "contentView")
     chocShow(win, app)
     let layer = msg(msg(cls("CAMetalLayer"), "alloc"), "init")
@@ -50,10 +50,10 @@ func _runPresent() {
     msg_1(cv, "setLayer:", layer)
     chocFinishLaunching(app)
     print("n1 window created")
-    let ir = smackVkInstanceInit()
+    let ir = vkInstanceInit()
     let instance = getField(ir, "instance")
     print("n2 instance ok")
-    let dl = smackVkDeviceList(instance, 1)
+    let dl = vkDeviceList(instance, 1)
     let pDevice = bufGetQwordAt(getField(dl, "devices"), 0)
     print("n3 device ok")
     // surface via CAMetalLayer
@@ -135,7 +135,7 @@ func _runPresent() {
     bufSetByte(qci, 26, 0)
     bufSetByte(qci, 27, 0)
     bufSetQwordAt(qci, 32, pPrio)
-    let devExts = smackVkStrListBlock("VK_KHR_swapchain")
+    let devExts = vkStrListBlock("VK_KHR_swapchain")
     let devInfo = bufNew(72)
     bufSetQwordAt(devInfo, 0, 3)
     bufSetQwordAt(devInfo, 8, 0)
@@ -234,20 +234,20 @@ func _runPresent() {
     let queue = bufGetQwordAt(pQueue, 0)
     print("queue ok")
 
-    // ── SmackSurface scene + staging buffer ─────────────────────
-    let surf = smackSurface(curW, curH)
-    smackSurfaceClear(surf, colorRGB(16, 16, 48))
-    smackSurfaceFillRect(surf, 20, 20, 600, 440, colorRGB(120, 120, 120))
-    smackSurfaceFillRect(surf, 40, 40, 220, 160, colorRGB(255, 128, 0))
-    smackSurfaceFillRect(surf, 300, 120, 280, 200, colorRGB(0, 200, 100))
-    smackSurfaceFillRect(surf, 120, 300, 400, 120, colorRGB(200, 200, 200))
-    smackSurfaceFillRect(surf, 150, 330, 100, 60, colorRGB(220, 60, 60))
-    smackSurfaceStrokeRect(surf, 20, 20, 600, 440, colorRGB(255, 255, 255), 2)
-    let staging = smackVkStagingCreate(device, pDevice, curW * curH * 4)
+    // ── KapsuleUI surface scene + staging buffer ─────────────────────
+    let surf = surface(curW, curH)
+    surfaceClear(surf, colorRGB(16, 16, 48))
+    surfaceFillRect(surf, 20, 20, 600, 440, colorRGB(120, 120, 120))
+    surfaceFillRect(surf, 40, 40, 220, 160, colorRGB(255, 128, 0))
+    surfaceFillRect(surf, 300, 120, 280, 200, colorRGB(0, 200, 100))
+    surfaceFillRect(surf, 120, 300, 400, 120, colorRGB(200, 200, 200))
+    surfaceFillRect(surf, 150, 330, 100, 60, colorRGB(220, 60, 60))
+    surfaceStrokeRect(surf, 20, 20, 600, 440, colorRGB(255, 255, 255), 2)
+    let staging = vkStagingCreate(device, pDevice, curW * curH * 4)
     if staging == "" { print("FAIL staging create"); exit("1") }
     let stagingRc = getField(staging, "rc")
     if stagingRc != 0 { print("FAIL staging rc=" + stagingRc); exit("1") }
-    let upRc = smackVkStagingUpload(staging, smackSurfaceBuffer(surf), curW * curH * 4)
+    let upRc = vkStagingUpload(staging, surfaceBuffer(surf), curW * curH * 4)
     if upRc != 1 { print("FAIL staging upload rc=" + upRc); exit("1") }
     print("surface uploaded: " + (curW * curH * 4) + " bytes")
     // query swapchain images
@@ -327,7 +327,7 @@ func _runPresent() {
         0, 0,
         0, 0,
         1, barrier)
-    // Copy SmackSurface pixels from the staging buffer into the swapchain image
+    // Copy KapsuleUI surface pixels from the staging buffer into the swapchain image
     bufSetQwordAt(copyRegion, 0, 0)        // bufferOffset
     bufSetByte(copyRegion, 8, 0)           // bufferRowLength = 0 (tight)
     bufSetByte(copyRegion, 9, 0)

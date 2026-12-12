@@ -16,7 +16,7 @@
     {
       "guid": "krypton",
       "name": "Krypton",
-      "description": "A self-hosting programming language that compiles straight to native machine code with no C or Clang toolchain underneath. 62 releases, about 4,900 commits, full mark-sweep garbage collection, own scripting dialect (KryptScript) and native UI framework (Objective-K with Socam/SmackUI and the libobjk object runtime). Runs on macOS (arm64), Linux (x86_64 and AArch64) and Windows. Latest stable macOS release 2.4.9, signed and notarized, distributed via Homebrew, with a browser playground at krypton-lang.org.",
+      "description": "A self-hosting programming language that compiles straight to native machine code with no C or Clang toolchain underneath. 62 releases, about 4,900 commits, full mark-sweep garbage collection, own scripting dialect (KryptScript) and native UI framework (Objective-K with Socam/KapsuleUI and the libobjk object runtime). Runs on macOS (arm64), Linux (x86_64 and AArch64) and Windows. Latest stable macOS release 2.4.9, signed and notarized, distributed via Homebrew, with a browser playground at krypton-lang.org.",
       "webpageUrl": {
         "url": "https://krypton-lang.org",
         "wellKnown": "https://krypton-lang.org/.well-known/funding-manifest-urls"

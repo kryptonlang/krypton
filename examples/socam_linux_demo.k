@@ -6,8 +6,8 @@
 //   /tmp/socam_demo
 import "k:socam_linux/app"
 import "k:socam_linux/window"
-import "k:smack/compositor"
-import "k:smack/geometry"
+import "k:kapsuleui/compositor"
+import "k:kapsuleui/geometry"
 
 just run {
     let app = socamLinuxAppConnect()
@@ -22,10 +22,10 @@ just run {
         exit("1")
     }
 
-    let surf = smackSurface(320, 240)
-    smackSurfaceClear(surf, colorRGB(16, 16, 48))
-    smackSurfaceFillRect(surf, 40, 40, 220, 160, colorRGB(31, 164, 99))
-    smackSurfaceFillRect(surf, 80, 80, 140, 80, colorRGB(255, 128, 0))
+    let surf = surface(320, 240)
+    surfaceClear(surf, colorRGB(16, 16, 48))
+    surfaceFillRect(surf, 40, 40, 220, 160, colorRGB(31, 164, 99))
+    surfaceFillRect(surf, 80, 80, 140, 80, colorRGB(255, 128, 0))
 
     let ackd = socamLinuxAppDrain(app, win)
     if ackd == 0 {
