@@ -38,6 +38,15 @@ the 2.5.0-alpha macOS build (builtin `min/max/abs/sqrt`, `k:random`,
 own-process `setenv` needing a Brian decision) live in
 [`kryptscript.md`](kryptscript.md).
 
+## KapsuleUI — Kryptic Glass
+
+The native UI toolkit is KapsuleUI (plain API: `surface`, `view`,
+`addSubview`, `vk*` — no framework, `wl`, or `NS` prefixes in its public
+names), in `stdlib/kapsuleui/` with examples `examples/kapsuleui_*.k` and
+smoke test `tests/test_kapsuleui_smoke.k`. See
+[`kapsuleui.md`](kapsuleui.md) for the API, naming rules, and the known
+`vkEnumerateInstanceVersion` codegen limit on the present path.
+
 Current released version: **1.7.5** (2026-05-04). Internal builds beyond
 1.7.5 (1.7.6 / 1.7.7 / 1.7.8) are kept under `versions/kcc_v17X.exe`
 snapshots and ship features incrementally as the GC machinery is built

@@ -93,7 +93,9 @@ syntax** — the split is purely a naming convention.
   The scripting standard library (`import "k:script"` — files, processes,
   strings/regex, JSON/CSV, dates, HTTP client/server, SQLite, zip/tar,
   UUID, SHA-256) is documented in [`docs/kryptscript.md`](docs/kryptscript.md),
-  with runnable shebang examples under `examples/kryptscript/`.
+  with runnable shebang examples under `examples/kryptscript/`. The native
+  UI toolkit is KapsuleUI (Kryptic Glass plain API — see
+  [`docs/kapsuleui.md`](docs/kapsuleui.md)).
 
   ```bash
   # hello.ks — no `just run` wrapper needed
