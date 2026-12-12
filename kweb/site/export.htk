@@ -569,7 +569,7 @@ func pageFeatures() {
         "<tr>" + htTd(htCode("argCount()") + " / " + htCode("arg(index)")) + htTd("Read command-line arguments.") + "</tr>" +
         "<tr>" + htTd(htCode("len(value)") + " / " + htCode("toInt(value)") + " / " + htCode("toString(value)")) + htTd("Inspect and convert common values.") + "</tr>" +
         "</table></div>" +
-        htP("The complete builtin contract is maintained in " + htA("https://github.com/t3m3d/krypton/blob/main/docs/spec/functions.md", "docs/spec/functions.md") + ". Platform modules add Objective-K, Socam, SmackUI, networking, filesystem, and native ABI support where available.") +
+        htP("The complete builtin contract is maintained in " + htA("https://github.com/t3m3d/krypton/blob/main/docs/spec/functions.md", "docs/spec/functions.md") + ". Platform modules add Objective-K, Socam, KapsuleUI, networking, filesystem, and native ABI support where available.") +
         htH2("Standard Library") +
         htP("Builtins and Krypton modules cover I/O, strings, native integers, floats, lists, maps, structs, buffers, pointers, JSON, CSV, math, sorting, networking, UI, and platform integration. Availability is target-specific where an operating-system API is required.") +
         htH2("Native Performance") +
@@ -1176,16 +1176,16 @@ func pagePlayground() {
         "    socamAppRun(app)" + NL() +
         "}" + NL()
 
-    let macSmack =
-        "import \"k:smack/geometry\"" + NL() +
-        "import \"k:smack/view\"" + NL() +
-        "import \"k:smack/compositor\"" + NL() + NL() +
+    let macKapsule =
+        "import \"k:kapsuleui/geometry\"" + NL() +
+        "import \"k:kapsuleui/view\"" + NL() +
+        "import \"k:kapsuleui/compositor\"" + NL() + NL() +
         "just run {" + NL() +
-        "    let root = smackView(0, 0, 320, 200, colorRGB(30, 24, 52))" + NL() +
-        "    root = smackAddSubview(root, smackView(30, 30, 260, 140, colorRGB(119, 34, 255)))" + NL() +
-        "    let surface = smackSurface(320, 200)" + NL() +
-        "    smackViewDisplayRect(root, surface, 0, 0)" + NL() +
-        "    print(\"SmackUI rendered \" + smackSurfaceWidth(surface) + \"x\" + smackSurfaceHeight(surface))" + NL() +
+        "    let root = view(0, 0, 320, 200, colorRGB(30, 24, 52))" + NL() +
+        "    root = addSubview(root, view(30, 30, 260, 140, colorRGB(119, 34, 255)))" + NL() +
+        "    let surface = surface(320, 200)" + NL() +
+        "    viewDisplayRect(root, surface, 0, 0)" + NL() +
+        "    print(\"KapsuleUI rendered \" + surfaceWidth(surface) + \"x\" + surfaceHeight(surface))" + NL() +
         "}" + NL()
 
     let linuxObjk =
@@ -1200,18 +1200,18 @@ func pagePlayground() {
     let linuxSocam =
         "import \"k:socam_linux/app\"" + NL() +
         "import \"k:socam_linux/window\"" + NL() +
-        "import \"k:smack/compositor\"" + NL() +
-        "import \"k:smack/geometry\"" + NL() + NL() +
+        "import \"k:kapsuleui/compositor\"" + NL() +
+        "import \"k:kapsuleui/geometry\"" + NL() + NL() +
         "just run {" + NL() +
         "    let app = socamLinuxAppConnect()" + NL() +
         "    if app == 0 {" + NL() +
-        "        print(\"Wayland connection failed\")" + NL() +
+        "        print(\"Connection failed\")" + NL() +
         "        exit(1)" + NL() +
         "    }" + NL() +
         "    let win = socamLinuxWindowCreate(app, 480, 320, \"KryptOS Playground\")" + NL() +
-        "    let surface = smackSurface(480, 320)" + NL() +
-        "    smackSurfaceClear(surface, colorRGB(24, 18, 44))" + NL() +
-        "    smackSurfaceFillRect(surface, 60, 60, 360, 200, colorRGB(119, 34, 255))" + NL() +
+        "    let surface = surface(480, 320)" + NL() +
+        "    surfaceClear(surface, colorRGB(24, 18, 44))" + NL() +
+        "    surfaceFillRect(surface, 60, 60, 360, 200, colorRGB(119, 34, 255))" + NL() +
         "    if socamLinuxAppDrain(app, win) == 0 {" + NL() +
         "        exit(1)" + NL() +
         "    }" + NL() +
@@ -1243,10 +1243,10 @@ func pagePlayground() {
         "<div id=" + DQ() + "play-macos" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
         "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K") + htP("Native AppKit application code written in Krypton through the Objective-K UI layer. The browser run models the native objects and event flow; local kcc opens the real AppKit window.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macObjk) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r objective_k_playground.ks")) + "</div>" +
         "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam") + htP("A native macOS window through Socam's Objective-K adapter. Browser run traces the same application and window calls.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macSocam) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r socam_playground.k")) + "</div>" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("SmackUI") + htP("Build a pure Krypton view tree and render it to a software surface. Browser run executes the view and surface model.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macSmack) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r smack_playground.k")) + "</div></div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("KapsuleUI") + htP("Build a pure Krypton view tree and render it to a software surface. KapsuleUI ships with Kryptic Glass in dark and light, one plain API with the same code on macOS, Linux, and Windows, and an installer that picks the right architecture for you. KASH, the Krypton Atomic Shell, runs as a sealed kapp — built to excite. Browser run executes the view and surface model.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(macKapsule) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r kapsuleui_playground.k")) + "</div></div>" +
         "<div id=" + DQ() + "play-linux" + DQ() + " class=" + DQ() + "play-panel" + DQ() + ">" +
         "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Objective-K runtime") + htP("K-owned Objective-K objects on KryptOS Linux through libobjk. Browser run executes the object allocation and slot access model.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(linuxObjk) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r objk_linux_playground.k")) + "</div>" +
-        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam + SmackUI") + htP("Wayland windowing through Socam with a SmackUI software surface. Browser run models the Wayland connection, paint, and event pump.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(linuxSocam) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r socam_linux_playground.k")) + "</div></div>" +
+        "<div class=" + DQ() + "play-group" + DQ() + ">" + htH2("Socam + KapsuleUI") + htP("One plain windowing API through Socam with a KapsuleUI software surface — the same code on every platform. Browser run models the connection, paint, and event pump.") + "<pre><code class=" + DQ() + "k" + DQ() + " contenteditable=" + DQ() + "true" + DQ() + " spellcheck=" + DQ() + "false" + DQ() + ">" + hlCode(linuxSocam) + "</code></pre><button class=" + DQ() + "run-btn" + DQ() + " onclick=" + DQ() + "runK(this)" + DQ() + ">&#9654; Run</button><pre class=" + DQ() + "run-out" + DQ() + ">Click &#9654; Run for the browser preview.</pre>" + htP("Run natively: " + htCode("kcc -r socam_linux_playground.k")) + "</div></div>" +
         htP("Want guided lessons instead? Start at " + htA("/learn.html", "Learn Krypton") + ".") +
         "</div></section>" +
         "<script src=" + DQ() + "/runner.js?v=6" + DQ() + "></script>" +
@@ -1826,7 +1826,7 @@ func pageObjk() {
     let powers = "<section class=" + DQ() + "dotbg" + DQ() + "><div class=" + DQ() + "wrap" + DQ() + " style=" + DQ() + "text-align:center" + DQ() + ">" +
         htH2("What it powers") +
         htP("Real, shipping apps " + DASH() + " not demos:") +
-        htP(htA("/programs/stem.html", "stem") + " " + DOT() + " a terminal (NSWindow + grid + pty). " + htA("/brain.html", "brain") + " " + DOT() + " an IDE (NSTextView, NSTableView, tabs, menus). Both pure Krypton.") +
+        htP(htA("/programs/stem.html", "stem") + " " + DOT() + " a terminal (window + grid + pty). " + htA("/brain.html", "brain") + " " + DOT() + " an IDE (text view, table view, tabs, menus). Both pure Krypton.") +
         "</div></section>"
 
     emit sitePage("objk", hero + how + powers)
