@@ -337,6 +337,8 @@ func foreignLibFor(name) {
     if name == "posix_spawn_file_actions_destroy" { emit "/usr/lib/libSystem.B.dylib" }
     if name == "posix_spawn_file_actions_addopen" { emit "/usr/lib/libSystem.B.dylib" }
     if name == "posix_spawn_file_actions_addchdir_np" { emit "/usr/lib/libSystem.B.dylib" }
+    if name == "getenv" { emit "/usr/lib/libSystem.B.dylib" }
+    if name == "setenv" { emit "/usr/lib/libSystem.B.dylib" }
     if name == "waitpid" { emit "/usr/lib/libSystem.B.dylib" }
     if name == "usleep" { emit "/usr/lib/libSystem.B.dylib" }
     if name == "CC_SHA256_Init" { emit "/usr/lib/libSystem.B.dylib" }
@@ -481,6 +483,20 @@ func _dylibOrd(lib) {
     emit lineCount(g_DYLIBS)
 }
 // Scan parsed IR for CALLs to known foreign symbols; build g_FORSYMS/g_FORLIB/g_DYLIBS.
+func _forAddForeign(name) {
+    let lib = foreignLibFor(name)
+    if len(lib) > 0 {
+        let sym = foreignSymFor(name)
+        if _forHas(sym) == 0 {
+            let ord = _dylibOrd(lib)
+            if len(g_FORSYMS) > 0 { g_FORSYMS = g_FORSYMS + "\n"  g_FORLIB = g_FORLIB + "\n" }
+            g_FORSYMS = g_FORSYMS + sym
+            g_FORLIB = g_FORLIB + ("" + ord)
+            g_NFOREIGN = g_NFOREIGN + 1
+        }
+    }
+    emit 0
+}
 func detectForeign(parsed) {
     g_NFOREIGN = 0  g_FORSYMS = ""  g_FORLIB = ""  g_DYLIBS = ""
     let nL = lineCount(parsed)  let i = 0
@@ -521,6 +537,10 @@ func detectForeign(parsed) {
             }
         }
     }
+    // environ/setEnviron builtins call libc getenv/setenv directly (not via
+    // CALL_FUNC), so register those imports when the ops are present.
+    if indexOf(parsed, "BUILTIN_ENVIRON") >= 0 { _forAddForeign("getenv") }
+    if indexOf(parsed, "BUILTIN_SETENV") >= 0 { _forAddForeign("setenv") }
     emit 0
 }
 
@@ -2803,6 +2823,9 @@ func parseFullIR(ir) {
                     } else if bname == "environ" {
                         curOps = sbAppend(curOps, "BUILTIN_ENVIRON\n")
                         nOps += 1
+                    } else if bname == "setEnviron" {
+                        curOps = sbAppend(curOps, "BUILTIN_SETENV\n")
+                        nOps += 1
                     } else if bname == "gcAllocated" {
                         curOps = sbAppend(curOps, "BUILTIN_GCALLOCATED\n")
                         nOps += 1
@@ -3241,7 +3264,8 @@ func opInstrCount(opTok) {
     if opTok == "BUILTIN_TRIM"         { emit 58 }   // alloc(21) +6 from 50
     if opTok == "BUILTIN_TOLOWER"      { emit 44 }   // strlen(7)+alloc(21)+xform copy(14)
     if opTok == "BUILTIN_TOUPPER"      { emit 44 }   // strlen(7)+alloc(21)+xform copy(14)
-    if opTok == "BUILTIN_ENVIRON"      { emit 21 }   // scan saved envp (cell+80) for name= ; value ptr or ""
+    if opTok == "BUILTIN_ENVIRON"      { emit 28 }   // libc getenv + alloc "" on NULL
+    if opTok == "BUILTIN_SETENV"       { emit 6 }    // pop value/name, libc setenv(name,value,1), zero-extend rc, push
     if opTok == "BUILTIN_LENGTH"       { emit 13 }   // empty-check + comma-counter loop
     if opTok == "BUILTIN_SPLIT"        { emit 50 }   // scan + alloc(21) + copy + NUL + push
     if opTok == "BUILTIN_RANGE"        { emit 77 }   // alloc(21) + inline itoa loop with stack scratch
@@ -4860,38 +4884,29 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_push_x0())
             instrIdx = instrIdx + 14
         } else if opTok == "BUILTIN_ENVIRON" {
-            // environ(name): scan saved envp (bump_cell+80, set in __main__) for
-            // an entry "name=value"; return a pointer to value (into envp, a live
-            // NUL-terminated C string) or "" (the envp NULL slot, 8 zero bytes).
-            // Was a no-op passthrough natively → installRoot wrong → imports broke. 21 instr.
-            let imm21e = (g_TEXT_VMSIZE + 0x8000) / 4096 - (textOff + (instrIdx + 1) * 4) / 4096
-            s = sbAppend(s, arm64_pop(6))             // 0: name
-            s = sbAppend(s, arm64_adrp(9, imm21e))    // 1: cell
-            s = sbAppend(s, arm64_add_imm(9, 9, 0))   // 2
-            s = sbAppend(s, arm64_ldr_imm(7, 9, 10))  // 3: x7 = envp (cell+80)
-            // ENTRY_LOOP @4:
-            s = sbAppend(s, arm64_ldr_imm(10, 7, 0))  // 4: x10 = envp[i]
-            s = sbAppend(s, arm64_add_imm(7, 7, 8))   // 5: x7 → next
-            s = sbAppend(s, arm64_cbz(10, 13))        // 6: NULL → NOTFOUND (→19)
-            s = sbAppend(s, arm64_mov_xx(11, 6))      // 7: name scan
-            s = sbAppend(s, arm64_mov_xx(12, 10))     // 8: entry scan
-            // CMP_LOOP @9:
-            s = sbAppend(s, arm64_ldrb_post(13, 11, 1)) // 9: *name++
-            s = sbAppend(s, arm64_ldrb_post(14, 12, 1)) // 10: *entry++
-            s = sbAppend(s, arm64_cbz(13, 4))         // 11: name end → NAME_END (→15)
-            s = sbAppend(s, arm64_cmp_xx(13, 14))     // 12
-            s = sbAppend(s, arm64_b_cond(0x1, 0 - 9)) // 13: b.ne → ENTRY_LOOP (→4)
-            s = sbAppend(s, arm64_b(0 - 5))           // 14: → CMP_LOOP (→9)
-            // NAME_END @15:
-            s = sbAppend(s, arm64_cmp_imm(14, 0x3d))  // 15: entry char == '='?
-            s = sbAppend(s, arm64_b_cond(0x1, 0 - 12))// 16: b.ne → ENTRY_LOOP (→4)
-            s = sbAppend(s, arm64_mov_xx(0, 12))      // 17: MATCH value = x12 (past '=')
-            s = sbAppend(s, arm64_b(2))               // 18: → PUSH (skip NOTFOUND@19)
-            // NOTFOUND @19:
-            s = sbAppend(s, arm64_sub_imm(0, 7, 8))   // 19: x0 = NULL-slot addr → "" (8 zero bytes)
-            // PUSH @20:
-            s = sbAppend(s, arm64_push_x0())          // 20
-            instrIdx = instrIdx + 21
+            // environ(name): libc getenv(name) — the single source of truth
+            // shared with setEnviron and child processes. NULL → allocated "".
+            // 28 instrs (getenv is force-registered in detectForeign).
+            s = sbAppend(s, arm64_pop(0))                                                          // 0: x0 = name
+            s = sbAppend(s, arm64_bl((textSz / 4 + foreignIdx("getenv") * 3) - (instrIdx + 1)))    // 1: bl getenv
+            s = sbAppend(s, arm64_cbz(0, 3))                                                       // 2: NULL → EMPTY@5
+            s = sbAppend(s, arm64_b(24))                                                           // 3: → PUSH@27
+            s = sbAppend(s, arm64_nop())                                                           // 4: pad
+            s = sbAppend(s, emitAllocVar(instrIdx + 5, textVaddr, textOff))                        // 5..25: x0 = alloc
+            s = sbAppend(s, arm64_str_imm(31, 0, 0))                                               // 26: *x0 = 0 → ""
+            s = sbAppend(s, arm64_push_x0())                                                       // 27: PUSH
+            instrIdx = instrIdx + 28
+        } else if opTok == "BUILTIN_SETENV" {
+            // setEnviron(name, value): libc setenv(name, value, 1) → rc (0 ok).
+            // Own-process env: subsequent environ() calls and child processes
+            // (exec) observe the new value. 6 instrs.
+            s = sbAppend(s, arm64_pop(1))                                                          // 0: x1 = value
+            s = sbAppend(s, arm64_pop_x0())                                                        // 1: x0 = name
+            s = sbAppend(s, arm64_movz_x_imm(2, 1))                                                // 2: x2 = 1 (overwrite)
+            s = sbAppend(s, arm64_bl((textSz / 4 + foreignIdx("setenv") * 3) - (instrIdx + 3)))    // 3: bl setenv
+            s = sbAppend(s, arm64_orr_www(0, 31, 0))                                               // 4: zero-extend w0 rc
+            s = sbAppend(s, arm64_push_x0())                                                       // 5: PUSH rc
+            instrIdx = instrIdx + 6
         } else if opTok == "BUILTIN_LENGTH" {
             // length(list): count comma-separated elements.
             //  ""           → 0
