@@ -83,11 +83,14 @@ plain `2.5.0` (verified: driver, frontend, and seed all report
 | `krypton-2.5.0-linux-aarch64.tar.gz` | PASS (staged) — same staging; `file` confirms ARM aarch64 static ELF |
 | Windows setup exe | **BLOCKED exactly** — no Wine/Inno Setup on this Mac (`iscc`/`wine` not found), and the payload binaries the `.iss` expects (`kcc.exe`, `kcc-bin.exe`, `tools\kr\kr.exe`, `web\kweb.exe`) are built on Windows per `installer/krypton-installer.iss` comments and are absent from the checkout. `KryptonVersion` in the `.iss` is `2.5.0` ready for a Windows-host build |
 
-SHA-256 (2026-12-12 final signed builds): macOS pkg `b45a7cf4…`
-(Developer-ID Installer signed, notarized Accepted, stapled), macOS
-tarball `ed04dceb…` (Developer-ID signed payload), Linux x86_64
-`e2848d3e…`, Linux aarch64 `a37c8efb…` (full hashes in the `.sha256`
-sidecars and `krypton-2.5.0-manifest.sha256`).
+SHA-256 (2026-12-13 final Kryptic Ice rebuild): macOS pkg `274b9e1e…`
+(Developer-ID Installer signed with trusted timestamp; notarized Accepted,
+submission `b6945ee4-4401-4912-92c2-7bc740ff3b04`; stapled), macOS tarball
+`1b871d2d…` (Developer-ID signed payload), Linux x86_64 `052c6755…`,
+Linux aarch64 `c50146f2…` (full hashes in the `.sha256` sidecars and
+`krypton-2.5.0-manifest.sha256`). Clean-prefix pkg verification: driver
+reports plain 2.5.0, accent #67E8F9 dark / #0369A1 light with white accent
+text, material tests 42/42 and NSColor tests 6/6 pass.
 
 ## ALL-OR-NOTHING macOS matrix (2026-12-12, plain 2.5.0)
 
