@@ -143,7 +143,7 @@ func quotedAfterEq(line) {
     if a < 0 { emit "" }
     let b = findChar(line, "\"", a + 1)
     if b < 0 { emit "" }
-    emit substring(line, a + 1, b - a - 1)
+    emit substring(line, a + 1, b)
 }
 
 func kcFindField(text, marker) {
