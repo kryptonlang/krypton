@@ -190,6 +190,11 @@ func wlDataOfferReceive(fd, offerId, mime, dataFd) {
 }
 // wl_data_offer.finish (opcode 1): payload fully read.
 func wlDataOfferFinish(fd, offerId) { emit _wlSend0(fd, offerId, 1) }
+// Receive one message plus any SCM_RIGHTS fds (up to 4). fdsBuf qwords:
+// [0]=count, [1..]=fds. Returns bytes read. This is the fd-receiving
+// counterpart to sockSendFd, needed by compositors (shm pools, keymaps,
+// data-transfer) — plain sockRecv discards ancillary fds.
+func wlSockRecvFd(fd, buf, maxlen, fdsBuf) { emit sockRecvFd(fd, buf, maxlen, fdsBuf) }
 // Event arg offsets (absolute byte off of the message header):
 //   wl_data_device.data_offer (op0): new_id offer object at +8
 //   wl_data_device.enter      (op1): serial +8, surface +12, x/y fixed

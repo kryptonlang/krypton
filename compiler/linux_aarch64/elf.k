@@ -1738,6 +1738,44 @@ func emitSockConnect() {
     c = c + e_movz(8, 203) + e_svc() + e_addi(31, 31, 16) + e_ret()
     emit c
 }
+// sockRecvFd(fd, buf, len, fdsBuf): recvmsg with SCM_RIGHTS receive
+// (up to 4 fds). fdsBuf qwords: [0]=count, [1..]=fds (zero-extended).
+// Returns bytes read (negative errno on failure). Mirrors emitSockSendFd's
+// overlapping msghdr/iov/cmsg stack layout, with a 32-byte control area.
+func emitSockRecvFd() {
+    let c = e_movr(10, 0) + e_movr(11, 1) + e_movr(12, 2) + e_movr(13, 3)
+    c = c + e_subi(31, 31, 128)
+    let zi = 0
+    while zi < 16 { c = c + e_str8(31, 31, zi)  zi = zi + 1 }
+    c = c + e_str8(11, 31, 0) + e_str8(12, 31, 1)              // iov at sp+0: base=buf, len=len
+    c = c + e_movz(0, 32) + e_str8(0, 31, 2)                   // cmsg_len=32 at sp+16
+    c = c + e_movz(0, 1) + e_strwO(0, 31, 24) + e_strwO(0, 31, 28)  // level=SOL_SOCKET, type=SCM_RIGHTS
+    c = c + e_addi(0, 31, 0) + e_str8(0, 31, 7)                // msg_iov = sp (at sp+56)
+    c = c + e_movz(0, 1) + e_str8(0, 31, 8)                    // msg_iovlen=1 (at sp+64)
+    c = c + e_addi(0, 31, 16) + e_str8(0, 31, 9)               // msg_control = sp+16 (at sp+72)
+    c = c + e_movz(0, 32) + e_str8(0, 31, 10)                  // msg_controllen=32 (at sp+80)
+    c = c + e_movr(0, 10) + e_addi(1, 31, 40) + e_movz(2, 0)   // fd, msghdr=sp+40, flags=0
+    c = c + e_movz(8, 212) + e_svc()                           // recvmsg (212; 207 is recvfrom)
+    c = c + e_movr(9, 0)                                       // x9 = nread
+    c = c + e_movz(0, 0) + e_str8(0, 13, 0)                    // fdsBuf[0] = 0 (count)
+    c = c + e_ldr8(15, 31, 10) + e_movz(16, 20) + e_cmp(15, 16) + e_blt(152)   // controllen < 20 -> done
+    c = c + e_ldr8(16, 31, 3) + e_lsrImm(16, 16, 32)           // cmsg_type (high word at sp+24)
+    c = c + e_movz(14, 1) + e_cmp(16, 14) + e_bne(132)         // != SCM_RIGHTS -> done
+    c = c + e_ldr8(15, 31, 2) + e_subi(15, 15, 16) + e_lsrImm(15, 15, 2)  // count=(len-16)/4
+    c = c + e_movz(14, 4) + e_cmp(15, 14) + e_ble(8)
+    c = c + e_movz(15, 4)                                      // clamp to 4
+    c = c + e_str8(15, 13, 0)                                  // fdsBuf[0] = count
+    c = c + e_movz(14, 1) + e_cmp(15, 14) + e_blt(88)
+    c = c + e_movz(14, 32) + e_ldrwO(0, 31, 14) + e_str8(0, 13, 1)
+    c = c + e_movz(14, 2) + e_cmp(15, 14) + e_blt(64)
+    c = c + e_movz(14, 36) + e_ldrwO(0, 31, 14) + e_str8(0, 13, 2)
+    c = c + e_movz(14, 3) + e_cmp(15, 14) + e_blt(40)
+    c = c + e_movz(14, 40) + e_ldrwO(0, 31, 14) + e_str8(0, 13, 3)
+    c = c + e_movz(14, 4) + e_cmp(15, 14) + e_blt(16)
+    c = c + e_movz(14, 44) + e_ldrwO(0, 31, 14) + e_str8(0, 13, 4)
+    c = c + e_movr(0, 9) + e_addi(31, 31, 128) + e_ret()       // done: return nread
+    emit c
+}
 func emitSockSendFd() {
     let c = e_movr(10, 0) + e_movr(11, 1) + e_movr(12, 2)
     c = c + e_movr(13, 3) + e_subi(31, 31, 96)
@@ -1790,6 +1828,7 @@ func syscallBuiltinSlot(name) {
     if key == "sockRecvStr" { emit "80" }
     if key == "sockConnect" { emit "81" }
     if key == "sockSendFd" { emit "82" }
+    if key == "sockRecvFd" { emit "88" }
     emit "0"
 }
 func syscallBuiltinArgs(name) {
@@ -1819,6 +1858,7 @@ func syscallBuiltinArgs(name) {
     if key == "sockRecvStr" { emit "1" }
     if key == "sockConnect" { emit "7" }
     if key == "sockSendFd" { emit "4" }
+    if key == "sockRecvFd" { emit "4" }
     emit "0"
 }
 
@@ -2037,7 +2077,7 @@ just run {
     let funcTab = sbToString(funcTabB)
 
     let allocOff  = HDR + START + codeSize
-    let gcOff = allocOff + 88*512
+    let gcOff = allocOff + 89*512
     let dataOff = gcOff + 1280 + 1
     // Load base = 0x7F000000 (= 32512<<16) so the int/pointer threshold is high
     // enough for real ints (matches the x86 backend). The backend itself can't hold
@@ -2752,6 +2792,7 @@ just run {
     bb = sbAppend(bb, padTo(emitIsSpace(), 512))
     bb = sbAppend(bb, padTo(emitRandom(), 512))
     bb = sbAppend(bb, padTo(emitTimestamp((allocOff + 1*512), (allocOff + 87*512)), 512))
+    bb = sbAppend(bb, padTo(emitSockRecvFd(), 512))
     bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)
     bb = sbAppend(bb, "")

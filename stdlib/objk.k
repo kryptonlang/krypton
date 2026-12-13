@@ -35,6 +35,7 @@ func okProgress(win, x, y, w, h)           { emit chocProgress(win, x, y, w, h) 
 func okSpinner(win, x, y, w, h)            { emit chocProgressSpinner(win, x, y, w, h) }
 func okSlider(win, x, y, w, h, mn, mx, v)  { emit chocSlider(win, x, y, w, h, mn, mx, v) }
 func okCombo(win, x, y, w, h)              { emit chocComboBox(win, x, y, w, h) }
+func okPopup(win, x, y, w, h)              { emit chocPopupButton(win, x, y, w, h) }
 func okTable(win, x, y, w, h)              { emit chocTable(win, x, y, w, h) }
 func okDataSource(table, source)          { emit chocSetDataSource(table, source) }
 func okReload(table)                      { emit chocReload(table) }
@@ -113,6 +114,9 @@ func okComboAdd(combo, text)         { emit chocComboAdd(combo, text) }
 func okComboSelect(combo, index)     { emit chocComboSelect(combo, index) }
 func okComboIndex(combo)             { emit chocComboSelected(combo) }
 func okComboText(combo)              { emit chocComboSelectedText(combo) }
+func okPopupAdd(popup, text)         { emit chocPopupAdd(popup, text) }
+func okPopupSelect(popup, index)     { emit chocPopupSelect(popup, index) }
+func okPopupIndex(popup)             { emit chocPopupSelected(popup) }
 
 func okOn(control, key, fnPtr)       { emit chocOnClickKeyed(control, key, fnPtr) }
 func okClick(control, fnPtr)         { emit chocOnClick(control, fnPtr) }
@@ -150,6 +154,8 @@ func okAppearanceName(obj)           { emit chocAppearanceName(obj) }
 func okAppearance(obj, name)         { emit chocSetAppearance(obj, name) }
 func okColor(name)                   { emit chocColorNamed(name) }
 func okRGB(r, g, b)                  { emit chocRGB(r, g, b) }
+func okGlassColor(token)             { emit chocGlassColor(token) }
+func okGlassColorA(token, alpha)     { emit chocGlassColorA(token, alpha) }
 func okSystemWindowBg()              { emit chocSystemWindowBg() }
 func okSystemText()                  { emit chocSystemText() }
 func okSystemSecondaryText()         { emit chocSystemSecondaryText() }

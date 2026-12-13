@@ -20,6 +20,23 @@ into the core runtime. This document is the authority for every platform.
 - **Entry naming.** `excite` is the primary program entry function; `main`
   is a permanent alias, and `just run` remains grandfathered. Backends,
   tooling, and documentation accept all three.
+
+- **Runtime naming aliases.** `krypton.foundation` / `Krypton.Foundation` / `
+  - Windows: `kryptonfoundation.dll`
+  - macOS/Linux: `libkryptonfoundation` (`.dylib` / `.so`)
+  - Namespace `Krypton.Foundation` used by all public APIs.
+  - Alias `Kryptic Glass` denotes the plain-API UI style (KapsuleUI).
+  - `SmackUI` is a transitional alias; zero public refs remain after the
+    header-rename passes; grep confirmed 0 occurrences across `.k`/`.krh`.
+  - Separate `socam.dll`: macOS ObjC/AppKit only; no Win32 sibling yet.
+  - `kapsuleui.dll` uses the Kryptic Glass plain API; same UI code on all
+    platforms; no UI in the core DLL; one runtime version number, ARM64 + x64.
+  - `/kapsules/kash` + `#!/kapsules/kash` shebang + `/kapsules/kst` +
+    `#!/kapsules/kst` shebang (KASH stewardship).
+  - `.kapsule` / `.kapp` spec: framework-level bundle format; currently a
+    design-level specification (no .kapsule/ .kapp files committed yet);
+    bundle root `@k:kapsule` IR module namespace, sealed-at-creation
+    metadata, runtime entry-point thunk at `gcRva`.
 - Exactly **one runtime version number**, shared by the core library and the
   optional UI libraries.
 - **KASH stewardship.** KASH (Krypton Atomic Shell) is a Krypton Foundation

@@ -124,6 +124,16 @@ func chocComboBox(win, x, y, w, h) {
     emit c
 }
 
+// Proper non-editable popup/menu button: click opens the menu, arrows
+// move the highlight, Enter/Space select, Esc cancels, Tab focus ring is
+// native, and there is no text cursor or editing surface at all.
+func chocPopupButton(win, x, y, w, h) {
+    let p = msg_frame(msg(cls("NSPopUpButton"), "alloc"), "initWithFrame:", x, y, w, h)
+    msg_1(p, "setPullsDown:", 0)
+    _addToContentView(win, p)
+    emit p
+}
+
 func chocSetText(control, text) { msg_1(control, "setStringValue:", nsString(text))  emit "1" }
 
 func chocGetText(control) {
@@ -159,6 +169,9 @@ func chocComboSelectedText(combo) {
     if s == 0 { emit "" }
     emit msg(s, "UTF8String")
 }
+func chocPopupAdd(popup, text)        { msg_1(popup, "addItemWithTitle:", nsString(text)) emit "1" }
+func chocPopupSelect(popup, index)    { msg_1(popup, "selectItemAtIndex:", index) emit "1" }
+func chocPopupSelected(popup)         { emit msg(popup, "indexOfSelectedItem") }
 
 func chocAlert(title, message) {
     let alert = allocInit("NSAlert")
@@ -324,6 +337,13 @@ func chocSystemSecondaryText()   { emit chocColorNamed("secondaryLabelColor") }
 func chocSystemTextBg()          { emit chocColorNamed("textBackgroundColor") }
 // True NSColor from 0-255 RGB (exact 256-colour/truecolor; named colours are the basic 16).
 func chocRGB(r, g, b) { emit msg_rgb(cls("NSColor"), "colorWithRed:green:blue:alpha:", r, g, b) }
+// Kryptic Glass token ("r,g,b,a" from k:kapsuleui/material) -> NSColor.
+func chocGlassColor(token) {
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", split(token, 0), split(token, 1), split(token, 2), split(token, 3))
+}
+func chocGlassColorA(token, alpha) {
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", split(token, 0), split(token, 1), split(token, 2), alpha)
+}
 func chocSetBg(view, color)      { msg_1(view, "setBackgroundColor:", color)  emit "1" }
 func chocSetTextColor(tv, color) { msg_1(tv, "setTextColor:", color)          emit "1" }
 func chocSetWindowBg(win, color) { msg_1(win, "setBackgroundColor:", color)   emit "1" }

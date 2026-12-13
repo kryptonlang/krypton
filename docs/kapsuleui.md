@@ -90,6 +90,37 @@ Native widgets should prefer the ObjK layer's `okSystem*` semantic colors
 (system-adaptive); the `glass*` tokens are the fixed Kryptic Glass palette
 for KapsuleUI surfaces drawn in pure Krypton.
 
+## Variable layers (`k:kapsuleui/material`)
+
+Shared material layer above the tokens (same plain API on every platform;
+renderers map tokens to platform views):
+
+- **Fade edges/titlebar to smoked zones:** `fadeEdgeAlpha(t, dark, reduced)`
+  / `titlebarFadeAlpha(t, dark, reduced)` — clear at the edge, smoothstep
+  fade to the full veil inside.
+- **Zones:** `zoneBlur(zone, dark, reduced)` (edge/titlebar 0, text ½,
+  control ⅓, backdrop full) and `zoneVeil(zone, dark, reduced)` (text
+  smoked darker for legibility, control lighter).
+- **Gradients:** `gradientVeil(t, dark, reduced)` (~35% veil at top edge →
+  full veil at bottom) and `gradientBlur(t, dark, reduced)`, both on
+  `smoothStep256` easing.
+- **Saturation:** `saturatePercent(dark, reduced)` token (115 dark / 108
+  light / 100 reduced) for backdrop filters; compositors without a
+  saturation hook ignore it.
+- **Cards/controls:** `cardSurface` / `controlSurface` translucent fills,
+  `rimColor`, `shadowAlpha`, `focusRingColor`, `cardStackAlpha` (assertable
+  composite alpha). Reduced transparency collapses every profile to fully
+  opaque / zero blur / no sheen or shadow.
+- Light scheme carries the same layering (blur 22, sheen 22, card alpha
+  150) so light mode reads as glass, not flat.
+
+Proof status: alpha/stack math unit tests pass
+(`tests/test_kapsuleui_material.k`); ObjK-layer converters
+(`okGlassColor/okGlassColorA` in `stdlib/objk.k`, `chocGlassColor*` in
+`stdlib/choc_macos.k`) added with `tests/macos/test_glass_nscolor.k`.
+Screenshot proof via `examples/kapsuleui_glass_demo.ks` is **pending
+Brian approval before baking into Socam defaults**.
+
 ## Examples and tests
 
 ```sh
