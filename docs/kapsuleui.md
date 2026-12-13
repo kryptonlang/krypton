@@ -1,10 +1,10 @@
-# KapsuleUI — Kryptic Glass
+# KapsuleUI — Kryptic Ice
 
 KapsuleUI is Krypton's native UI toolkit: pure-Krypton views, geometry, and
 software surfaces, plus a Vulkan present path on macOS. It lives in
-`stdlib/kapsuleui/` as `k:kapsuleui/geometry`, `k:kapsuleui/view`,
+`stdlib/kapsuleui/` as `#!/kapsules/kash kapsuleui/geometry`, `k:kapsuleui/view`,
 `k:kapsuleui/compositor`, `k:kapsuleui/vulkan`, and
-`k:kapsuleui/vulkan_bridge`. "Kryptic Glass" is the plain-API style of this
+`k:kapsuleui/vulkan_bridge`. "Kryptic Ice" is the plain-API style of this
 toolkit: public functions carry **no framework prefix and no platform
 prefix** — no `wl…` (Wayland) and no `NS…` (AppKit) names in the KapsuleUI
 API itself. Platform bindings stay inside the backend modules that need
@@ -46,11 +46,6 @@ Vulkan (`k:kapsuleui/vulkan`, `k:kapsuleui/vulkan_bridge`):
 
 Minimal end-to-end (`examples/kapsuleui_hello.k`):
 
-```krypton
-import "k:kapsuleui/geometry"
-import "k:kapsuleui/view"
-import "k:kapsuleui/compositor"
-
 just run {
     let root = view(0, 0, 32, 32, colorRGB(64, 64, 64))
     root = addSubview(root, view(4, 4, 24, 24, colorRGB(255, 0, 0)))
@@ -58,7 +53,6 @@ just run {
     viewDisplayRect(root, s, 0, 0)
     print(colorRed(surfacePixel(s, 8, 8)))
 }
-```
 
 ## Naming rules for new KapsuleUI code
 
@@ -82,8 +76,8 @@ Semantic tokens in `stdlib/kapsuleui/geometry.k` as `glass*(dark)` where
 | `glassText` | #F2F2F5 (242,242,245) | #141417 (20,20,23) |
 | `glassSecondaryText` | #A7A7B0 (167,167,176) | #6E6E76 (110,110,118) |
 | `glassBorder` | #3A3A42 (58,58,66) | #D8D8DE (216,216,222) |
-| `glassAccent` | #5EEAD4 (94,234,212) | #0F766E (15,118,110) |
-| `glassAccentText` | #06201B (6,32,27) | #FFFFFF (255,255,255) |
+| `glassAccent` | #67E8F9 (103,232,249) | #0369A1 (3,105,161) |
+| `glassAccentText` | #FFFFFF (255,255,255) | #FFFFFF (255,255,255) |
 | `glassSelection` | #155E55 (21,94,85) | #CCFBF1 (204,251,241) |
 
 Native widgets should prefer the ObjK layer's `okSystem*` semantic colors
@@ -118,8 +112,12 @@ Proof status: alpha/stack math unit tests pass
 (`tests/test_kapsuleui_material.k`); ObjK-layer converters
 (`okGlassColor/okGlassColorA` in `stdlib/objk.k`, `chocGlassColor*` in
 `stdlib/choc_macos.k`) added with `tests/macos/test_glass_nscolor.k`.
-Screenshot proof via `examples/kapsuleui_glass_demo.ks` is **pending
+Screenshots proof via `examples/kapsuleui_glass_demo.ks` **pending
 Brian approval before baking into Socam defaults**.
+
+**Kryptic Ice variant C** is the baked light-mode default: light frosted
+header with mask-top 175, thin veil (alpha 0), sheen 90, rim 200. Dark mode
+preserves the original smoked blur (veil 52 alpha, rim 175).
 
 ## Examples and tests
 

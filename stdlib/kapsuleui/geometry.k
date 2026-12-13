@@ -190,8 +190,8 @@ func glassRaised(dark)          { if toInt(dark) == 1 { emit colorRGB(46, 46, 53
 func glassText(dark)            { if toInt(dark) == 1 { emit colorRGB(242, 242, 245) } emit colorRGB(20, 20, 23) }
 func glassSecondaryText(dark)   { if toInt(dark) == 1 { emit colorRGB(167, 167, 176) } emit colorRGB(110, 110, 118) }
 func glassBorder(dark)          { if toInt(dark) == 1 { emit colorRGB(58, 58, 66) }    emit colorRGB(216, 216, 222) }
-func glassAccent(dark)          { if toInt(dark) == 1 { emit colorRGB(94, 234, 212) }  emit colorRGB(15, 118, 110) }
-func glassAccentText(dark)      { if toInt(dark) == 1 { emit colorRGB(6, 32, 27) }     emit colorRGB(255, 255, 255) }
+func glassAccent(dark)          { if toInt(dark) == 1 { emit colorRGB(103, 232, 249) } emit colorRGB(3, 105, 161) }
+func glassAccentText(dark)      { emit colorRGB(255, 255, 255) }
 func glassSelection(dark)       { if toInt(dark) == 1 { emit colorRGB(21, 94, 85) }    emit colorRGB(204, 251, 241) }
 // Kryptic Ice: current product name for the glass style above. The
 // glass* functions remain as permanent aliases (no break); ice* names

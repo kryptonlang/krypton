@@ -44,7 +44,7 @@ just run {
     check("rim dark violet", colorRed(rimColor(1, 0)) == 167 && colorGreen(rimColor(1, 0)) == 139 && colorBlue(rimColor(1, 0)) == 250)
     check("rim light violet", colorRed(rimColor(0, 0)) == 124 && colorGreen(rimColor(0, 0)) == 58)
     check("rim reduced = border token", colorRed(rimColor(1, 1)) == colorRed(glassBorder(1)) && colorBlue(rimColor(0, 1)) == colorBlue(glassBorder(0)))
-    check("focus ring = accent", colorRed(focusRingColor(1, 0)) == 94 && colorRed(focusRingColor(0, 1)) == 15)
+    check("focus ring = accent", colorRed(focusRingColor(1, 0)) == 103 && colorRed(focusRingColor(0, 1)) == 3)
 
     // layered card/control fills + reduced-transparency opaque fallback
     check("card dark alpha", colorAlpha(cardSurface(1, 0)) == 176)
@@ -82,8 +82,9 @@ just run {
     check("sheen light not flat", sheenAlpha(0, 0) == 22)
 
     // approved scheme spot-checks still hold through the material layer
-    check("scheme dark accent", colorGreen(glassAccent(1)) == 234)
-    check("scheme light windowBg", colorRed(glassWindowBg(0)) == 245)
+    check("scheme dark accent", colorRed(glassAccent(1)) == 103 && colorGreen(glassAccent(1)) == 232 && colorBlue(glassAccent(1)) == 249)
+    check("scheme light accent", colorRed(glassAccent(0)) == 3 && colorGreen(glassAccent(0)) == 105 && colorBlue(glassAccent(0)) == 161)
+    check("glass accent text white", colorRed(glassAccentText(1)) == 255 && colorGreen(glassAccentText(1)) == 255 && colorBlue(glassAccentText(0)) == 255)
 
     print("[PASS] kapsuleui material")
 }
