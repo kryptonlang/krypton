@@ -2204,7 +2204,9 @@ just run {
             }
         }
         if op == "FUNCPTR" {
-            let fpOff = toInt(funcVaddrOf(funcTab, operand(ln)))
+            let fpTgt = funcVaddrOf(funcTab, operand(ln))
+            if tabHas(funcTab, operand(ln)) == "0" { printErr("elf: warning: FUNCPTR to undefined function: " + operand(ln) + "\n") }
+            let fpOff = toInt(fpTgt)
             code = sbAppend(code, e_movz(0, fpOff % 65536) + e_movk16(0, 32512 + fpOff / 65536) + c_push())
             off = off + 16
         }
@@ -2312,7 +2314,9 @@ just run {
             }
             if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl((allocOff + 32*512) - (off + 16)) + c_push())  off = off + 28 }  // raw bytes: hex-decode "xHH" -> file
             if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && callSlot == 0 {
-                code = sbAppend(code, e_bl(toInt(funcVaddrOf(funcTab, cn)) - off))  off = off + 4
+                let tgt = funcVaddrOf(funcTab, cn)
+                if tabHas(funcTab, cn) == "0" { printErr("elf: warning: unresolved call to undefined function: " + cn + " (emitting call to base; runtime SIGILL if executed)\n") }
+                code = sbAppend(code, e_bl(toInt(tgt) - off))  off = off + 4
             }
         }
         if op == "BUILTIN" {

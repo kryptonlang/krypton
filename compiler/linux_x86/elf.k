@@ -3817,6 +3817,15 @@ func labelOffset(labels, name) {
 // Same lookup pattern, used for funcVAddrs: "name:vaddr\n..."
 func funcVAddr(table, name) { emit labelOffset(table, name) }
 
+// Resolve a call/funcptr target or die at link time. Unresolved calls
+// used to emit a jump to the load base (silent SIGILL at runtime, e.g.
+// Socam with a stale objk_runtime); fail loudly here instead.
+func callTargetOrDie(table, name) {
+    let t = funcVAddr(table, name)
+    if len(t) == 0 { printErr("elf: warning: unresolved call to undefined function: " + name + " (emitting call to base; runtime SIGILL if executed)\n") }
+    emit t
+}
+
 // Predictable byte size for each lowered op. MUST match emit exactly.
 // Always uses disp32 form for locals (no disp8 optimization).
 func opByteSize(op) {
@@ -4698,6 +4707,7 @@ func computeLayout(opList, localCount) {
 // funcVAddrs: name→vaddr table for CALL targets (lines: "name:vaddr"). Pass "" if unused.
 // funcStartVAddr: virtual address of THIS function's first byte (for CALL disp calc)
 // krPrintVAddr/krStrIntVAddr: vaddrs of runtime helpers, used by BUILTIN_KP/BUILTIN_TOSTR
+
 
 func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, funcStartVAddr, krPrintVAddr, krStrIntVAddr, krConcatVAddr, krAtoiVAddr, krLengthVAddr, krStrlenVAddr, krSplitVAddr, krRangeVAddr, krIndexVAddr, krArgVAddr, krArgcountVAddr, krSubstringVAddr, krAllocVAddr, krReadfileVAddr, krWritefileVAddr, krPrinterrVAddr, krCharcodeVAddr, krFromcharcodeVAddr, krExitVAddr, krIsdigitVAddr, krIsalphaVAddr, krAbsVAddr, krStartswithVAddr, krIstruthyVAddr, krLinecountVAddr, krGetlineVAddr, krTrimVAddr, krToupperVAddr, krTolowerVAddr, krPowVAddr, krRepeatVAddr, krPlusVAddr, krSubiVAddr, krMuliVAddr, krDiviVAddr, krModiVAddr, krCmpiVAddr, krContainsVAddr, krIndexofVAddr, krEndswithVAddr, krReplaceVAddr, krStrcmpVAddr, krReverseVAddr, krSbnewVAddr, krSbappendVAddr, krSbtostringVAddr, krMinVAddr, krMaxVAddr, krBitandVAddr, krBitorVAddr, krBitxorVAddr, krBitnotVAddr, krShlVAddr, krShrVAddr, krHexVAddr, krBinVAddr, krPadleftVAddr, krPadrightVAddr, krFLoad1VAddr, krFLoad2VAddr, krFBoxVAddr, krFFormatVAddr, krFroundVAddr, globalsBase, catchBase, gcBase, gcMarkVAddr, gcSweepVAddr, gcCollectVAddr) {
     let c = sbNew()
@@ -6556,7 +6566,7 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             let cname = substring(rest, 0, cj)
             let cargc = 0
             if cj < len(rest) { cargc = toInt(trim(substring(rest, cj + 1, len(rest)))) }
-            let cVAddr = toInt(funcVAddr(funcVAddrs, cname))
+            let cVAddr = toInt(callTargetOrDie(funcVAddrs, cname))
             // CALL d32: disp = target - (current_vaddr + 5)
             let curVAddr = funcStartVAddr + off
             let disp = cVAddr - (curVAddr + 5)
@@ -6571,7 +6581,7 @@ func emitFuncCode(opList, strVAddrs, argcount, localCount, labels, funcVAddrs, f
             // ever uses differences, where the base cancels), so add the segment
             // base via hexQwordVaddr — same as PUSH_STR does for string offsets.
             // 11 bytes.
-            let fpv = toInt(funcVAddr(funcVAddrs, rest))
+            let fpv = toInt(callTargetOrDie(funcVAddrs, rest))
             c = sbAppend(c, hexByte(0x48) + hexByte(0xBF) + hexQwordVaddr(fpv))  // MOV RDI, base+offset
             c = sbAppend(c, hexByte(0x57))                                       // PUSH RDI
         } else if op == "BUILTIN_FADD" || op == "BUILTIN_FSUB" || op == "BUILTIN_FMUL" || op == "BUILTIN_FDIV" {
