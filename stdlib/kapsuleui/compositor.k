@@ -48,7 +48,7 @@ func surfacePixel(s, x, y) {
     let b = bufGetByte(buf, off + 2)
     let g = bufGetByte(buf, off + 1)
     let r = bufGetByte(buf, off)
-    emit color(r, g, b, a)
+    emit r + "," + g + "," + b + "," + toInt(a)
 }
 
 func surfaceSetPixel(s, x, y, color) {

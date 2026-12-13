@@ -138,7 +138,7 @@ func unionRect(r1, r2) {
 func color(r, g, b, a) {
     emit toInt(r) + "," + toInt(g) + "," + toInt(b) + "," + toInt(a)
 }
-func colorRGB(r, g, b) { emit color(r, g, b, 255) }
+func colorRGB(r, g, b) { emit toInt(r) + "," + toInt(g) + "," + toInt(b) + ",255" }
 func colorRed(c)   { emit toInt(split(c, 0)) }
 func colorGreen(c) { emit toInt(split(c, 1)) }
 func colorBlue(c)  { emit toInt(split(c, 2)) }
@@ -152,7 +152,7 @@ func colorTint(c, numer, denom) {
     let r = colorRed(c) * num / den
     let g = colorGreen(c) * num / den
     let b = colorBlue(c) * num / den
-    emit color(r, g, b, colorAlpha(c))
+    emit r + "," + g + "," + b + "," + toInt(colorAlpha(c))
 }
 func colorMultiply(c, numer, denom) {
     // scale channels by numer/denom (unity = 256/256)
@@ -162,7 +162,7 @@ func colorMultiply(c, numer, denom) {
     let r = (colorRed(c)   * num + 128) / den
     let g = (colorGreen(c) * num + 128) / den
     let b = (colorBlue(c)  * num + 128) / den
-    emit color(r, g, b, colorAlpha(c))
+    emit r + "," + g + "," + b + "," + toInt(colorAlpha(c))
 }
 func colorAddBlend(c1, c2, alpha) {
     // c2 over c1 at coverage `alpha` (0..256, 256 = fully c2)
@@ -178,7 +178,7 @@ func colorAddBlend(c1, c2, alpha) {
     let r = (r2 * a + r1 * (256 - a) + 128) / 256
     let g = (g2 * a + g1 * (256 - a) + 128) / 256
     let b = (b2 * a + b1 * (256 - a) + 128) / 256
-    emit color(r, g, b, colorAlpha(c1))
+    emit r + "," + g + "," + b + "," + toInt(colorAlpha(c1))
 }
 // ── Kryptic Glass scheme (approved tokens; dark flag is 1 for dark mode) ──
 // Semantic glass tokens used by KapsuleUI examples and docs. Callers pass
@@ -193,6 +193,8 @@ func glassBorder(dark)          { if toInt(dark) == 1 { emit colorRGB(58, 58, 66
 func glassAccent(dark)          { if toInt(dark) == 1 { emit colorRGB(94, 234, 212) }  emit colorRGB(15, 118, 110) }
 func glassAccentText(dark)      { if toInt(dark) == 1 { emit colorRGB(6, 32, 27) }     emit colorRGB(255, 255, 255) }
 func glassSelection(dark)       { if toInt(dark) == 1 { emit colorRGB(21, 94, 85) }    emit colorRGB(204, 251, 241) }
+// Same token at a different alpha (0-255), for translucent glass fills.
+func glassWithAlpha(token, a)   { emit colorRed(token) + "," + colorGreen(token) + "," + colorBlue(token) + "," + toInt(a) }
 
 func colorScreenCombine(c1, c2) {
     // per-channel max (screen blend for opaque channels)
@@ -201,5 +203,5 @@ func colorScreenCombine(c1, c2) {
     let r = _max(colorRed(c1), colorRed(c2))
     let g = _max(colorGreen(c1), colorGreen(c2))
     let b = _max(colorBlue(c1), colorBlue(c2))
-    emit color(r, g, b, _max(colorAlpha(c1), colorAlpha(c2)))
+    emit r + "," + g + "," + b + "," + toInt(_max(colorAlpha(c1), colorAlpha(c2)))
 }

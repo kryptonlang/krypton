@@ -88,16 +88,16 @@ func focusRingColor(dark, reduced) {
 func cardSurface(dark, reduced) {
     let t = glassSurface(dark)
     if toInt(reduced) == 1 { emit glassRaised(dark) }
-    if toInt(dark) == 1 { emit color(colorRed(t), colorGreen(t), colorBlue(t), 176) }
-    emit color(colorRed(t), colorGreen(t), colorBlue(t), 150)
+    if toInt(dark) == 1 { emit colorRed(t) + "," + colorGreen(t) + "," + colorBlue(t) + ",176" }
+    emit colorRed(t) + "," + colorGreen(t) + "," + colorBlue(t) + ",150"
 }
 
 // Interactive control fill: lighter glass than cards.
 func controlSurface(dark, reduced) {
     let t = glassSurface(dark)
     if toInt(reduced) == 1 { emit glassRaised(dark) }
-    if toInt(dark) == 1 { emit color(colorRed(t), colorGreen(t), colorBlue(t), 120) }
-    emit color(colorRed(t), colorGreen(t), colorBlue(t), 105)
+    if toInt(dark) == 1 { emit colorRed(t) + "," + colorGreen(t) + "," + colorBlue(t) + ",120" }
+    emit colorRed(t) + "," + colorGreen(t) + "," + colorBlue(t) + ",105"
 }
 
 // Effective card alpha once the card stack (backdrop veil + card fill)
