@@ -193,6 +193,19 @@ func glassBorder(dark)          { if toInt(dark) == 1 { emit colorRGB(58, 58, 66
 func glassAccent(dark)          { if toInt(dark) == 1 { emit colorRGB(94, 234, 212) }  emit colorRGB(15, 118, 110) }
 func glassAccentText(dark)      { if toInt(dark) == 1 { emit colorRGB(6, 32, 27) }     emit colorRGB(255, 255, 255) }
 func glassSelection(dark)       { if toInt(dark) == 1 { emit colorRGB(21, 94, 85) }    emit colorRGB(204, 251, 241) }
+// Kryptic Ice: current product name for the glass style above. The
+// glass* functions remain as permanent aliases (no break); ice* names
+// are the preferred spelling in new code and docs.
+func iceWindowBg(dark)          { emit glassWindowBg(dark) }
+func iceSurface(dark)           { emit glassSurface(dark) }
+func iceRaised(dark)            { emit glassRaised(dark) }
+func iceText(dark)              { emit glassText(dark) }
+func iceSecondaryText(dark)     { emit glassSecondaryText(dark) }
+func iceBorder(dark)            { emit glassBorder(dark) }
+func iceAccent(dark)            { emit glassAccent(dark) }
+func iceAccentText(dark)        { emit glassAccentText(dark) }
+func iceSelection(dark)         { emit glassSelection(dark) }
+func iceWithAlpha(token, a)     { emit glassWithAlpha(token, a) }
 // Same token at a different alpha (0-255), for translucent glass fills.
 func glassWithAlpha(token, a)   { emit colorRed(token) + "," + colorGreen(token) + "," + colorBlue(token) + "," + toInt(a) }
 

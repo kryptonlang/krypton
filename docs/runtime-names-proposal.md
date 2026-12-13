@@ -65,6 +65,19 @@ Import aliases (additive in the frontend table + stdlib shim files):
 Version rule unchanged: exactly one runtime version number across core
 and UI runtimes (locked architecture), reported plain `2.5.0`.
 
+## Kryptic Ice (style rename, aliases only)
+
+`Kryptic Glass` is renamed **Kryptic Ice** as the product name for the
+plain-API glass style. No API break: every `glass*` token function in
+`stdlib/kapsuleui/geometry.k` keeps working, and matching `ice*`
+aliases (`iceWindowBg`, `iceSurface`, `iceRaised`, `iceText`,
+`iceSecondaryText`, `iceBorder`, `iceAccent`, `iceAccentText`,
+`iceSelection`, `iceWithAlpha`) are the preferred spelling in new
+code. Socam's internal `viewGlass*` scene fields are unchanged
+(internal, not public API). Docs should say Kryptic Ice going
+forward; old docs mentioning Kryptic Glass remain accurate via the
+alias rule.
+
 ## Rollout (no-break)
 
 1. Docs only (this file) — done as draft.
