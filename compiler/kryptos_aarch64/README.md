@@ -68,14 +68,65 @@ Proven by `tests/test-kash.sh` §3 (3 denied reads, 1 denied write, no
   Linux-aarch64 host or `qemu-aarch64` (not installed here — next step).
 - `tests/test-kash.sh`: dot chain, `&` pipe, aliases, KUDO denial, Thompson
   fail-closed — all pass.
-- `bench/bench-kash.sh`: timings for dot-chain (default ×200), pipe
-  ×10000, startup. Measured 2026-12-14: dot-chain ×1000 took 720s —
-  quadratic blowup in interpreter list/string handling; fixing this is
-  first work in the queued concurrency/performance phase. Pipe ×10000
-  and startup are fast (sub-second, warm cache).
+- `bench/bench-kash.sh`: dot-chain ×200/×1000 before/after (see table
+  above), pipe ×10000, startup, parallel-vs-sequential sleep.
 
-## Queued next (same plan, not this phase)
+## Concurrency & performance (phase 2)
 
-Concurrency/performance: threads, async, channels, atomics + benchmarks —
-after this low-level phase stabilizes. Then Python-like/JS-like layers
-behind the seams above, and the Thompson backend behind `sysKernelOk`.
+### Performance fix: dot-chain quadratic (fixed)
+
+Root cause: `applyMethod` re-scanned the element list from the start for
+every element (`kWordAt2`), making filter/map/join O(n²) in characters
+visited. Fixed with single-pass cursor iteration (`elemsReset`/
+`elemsNext`) plus fast top-level field extraction in `elemField` (full
+`jpParse` kept as fallback for nested values). Before/after, warm cache,
+same script (filter+map+join):
+
+| Records | Before | After | Speedup |
+|---|---|---|---|
+| 200 | 6.19 s | 0.27–0.31 s | ~20× |
+| 1000 | 720.77 s | 5.45–6.32 s | ~115× |
+
+Syntax unchanged: dot linking, `&` pipe, sh aliases verified by tests.
+
+### Audit: what exists vs what was missing
+
+- **Threads — MISSING (design only).** `docs/threads-design.md` (main
+  repo): full primitive not built; unsafe today because the GC bump
+  allocator is one global cell and roots scan only the main thread's
+  frame chain. No `threadSpawn`/pthread in stdlib (ObjK `okK*ThreadTag`
+  is bookkeeping, not spawning).
+- **Async — EXISTED at host layer.** `k:script` `scAsyncStart/Done/
+  Result/Wait`: process jobs in temp dirs ("the supported async style
+  for scripts"). KASH did not expose it.
+- **Channels — MISSING.** No FIFO/mailbox primitive in `k:script`.
+- **Atomics — MISSING.** No atomic/cas primitive in `k:script`.
+
+### Implemented in KASH this phase
+
+- `bg <shell-cmd>` → job id; `wait <id>` → output; `poll <id>` →
+  `running|done`. Real parallelism via `scAsync*` process jobs.
+  KUDO lexical fail-closed scan runs before launch (denied paths
+  anywhere in the command text abort it).
+- `chan <name>`, `send <name> <msg>` (prints new depth, cap 1024),
+  `recv <name>` (FIFO; empty → would-block error, rc=1, fail-closed).
+- `incr/decr <var> [n]`, `cas <var> <expected> <new>` → `1|0`.
+  Cooperative atomicity: each op is one indivisible interpreter step
+  (no yield point inside). On a threaded Kryptos backend these map to
+  real atomics on the same var cells.
+- `spawn <cmd>` → task id; `yield` runs the oldest queued task;
+  `join <id>` runs it now; `tasks` lists queued ids. Cooperative
+  tasks behind a thread-shaped API; spawned commands inherit the same
+  KUDO checks (proven: `spawn cat /etc/shadow` + `join` denied).
+
+All proven by `tests/test-kash.sh` §4; parallel timing in
+`bench/bench-kash.sh` (4× `bg sleep 1` + waits vs 4× sequential sleep).
+
+## Queued next
+
+- **OS threads:** needs the runtime work in `docs/threads-design.md`
+  Slice 1 (`threadSpawn`/`threadJoin` builtins, per-thread GC roots,
+  trampoline) in the Kryptos backend, then map `spawn/join` onto it.
+  Channels/atomics above are the API they will back.
+- Python-like/JS-like layers behind the seams above; Thompson backend
+  behind `sysKernelOk`; ELF execution proof on Kryptos aarch64.

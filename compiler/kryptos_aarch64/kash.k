@@ -23,6 +23,13 @@ let KWD = ""
 let KASH_KERNEL = "linux"
 let LASTRC = 0
 let VARS = ""
+let CURSRC = ""
+let CURPOS = 0
+let CURELEM = ""
+let CURDONE = "1"
+let JOBN = 0
+let TASKN = 0
+let QEMPTY = "1"
 let RS = ""
 let US = ""
 
@@ -293,9 +300,10 @@ func jsonElems(arr) {
             cur = ""
         }
         if isSep == "0" {
+            let wasEsc2 = esc
             if esc == "1" { esc = "0" }
-            if esc == "0" && ch == "\\" && inStr == "1" { esc = "1" }
-            if esc == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
+            if wasEsc2 == "0" && ch == "\\" && inStr == "1" { esc = "1" }
+            if wasEsc2 == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
             if inStr == "0" {
                 if ch == "{" || ch == "[" { depth = depth + 1 }
                 if ch == "}" || ch == "]" { depth = depth - 1 }
@@ -311,10 +319,57 @@ func jsonElems(arr) {
     emit out
 }
 
-func elemField(elem, field) {
+func elemFieldSlow(elem, field) {
     let m = scJsonParse(elem)
     let t = scJsonType(m, field)
     emit scJsonGet(m, field) + US + t
+}
+
+// Fast top-level field extraction: indexOf the quoted key, then scan the
+// value token. Falls back to the full JSON parse for nested values.
+func elemField(elem, field) {
+    let key = "\"" + field + "\""
+    let at = indexOf(elem, key)
+    if at < 0 { emit "" + US + "" }
+    let i = at + len(key)
+    while i < len(elem) && (elem[i] == " " || elem[i] == ":") { i = i + 1 }
+    if i >= len(elem) { emit "" + US + "" }
+    let c = elem[i]
+    if c == "\"" {
+        let out = ""
+        let j = i + 1
+        let esc = "0"
+        let doneS = "0"
+        while j < len(elem) && doneS == "0" {
+            let ch2 = elem[j]
+            let handled = "0"
+            if esc == "1" {
+                if ch2 == "n" { out = out + "\n" }
+                if ch2 != "n" { out = out + ch2 }
+                esc = "0"
+                handled = "1"
+            }
+            if handled == "0" {
+                if ch2 == "\\" { esc = "1" }
+                if ch2 == "\"" { doneS = "1" }
+                if ch2 != "\\" && ch2 != "\"" { out = out + ch2 }
+            }
+            j = j + 1
+        }
+        emit out + US + "s"
+    }
+    if c == "{" || c == "[" { emit elemFieldSlow(elem, field) }
+    if kStarts(substring(elem, i, len(elem)), "true") == "1" { emit "true" + US + "b" }
+    if kStarts(substring(elem, i, len(elem)), "false") == "1" { emit "false" + US + "b" }
+    if kStarts(substring(elem, i, len(elem)), "null") == "1" { emit "null" + US + "z" }
+    let num = ""
+    let j2 = i
+    while j2 < len(elem) && elem[j2] != "," && elem[j2] != "}" && elem[j2] != "]" && elem[j2] != " " {
+        num = num + elem[j2]
+        j2 = j2 + 1
+    }
+    if num != "" { emit num + US + "n" }
+    emit elemFieldSlow(elem, field)
 }
 
 func fieldVal(pair) { emit substring(pair, 0, indexOf(pair, US)) }
@@ -345,6 +400,24 @@ func trimUnquote(s) {
     emit t
 }
 
+func elemsReset(src) {
+    CURSRC = src
+    CURPOS = 0
+    CURELEM = ""
+    CURDONE = len(src) == 0 ? "1" : "0"
+    emit ""
+}
+
+func elemsNext() {
+    if CURDONE == "1" { emit "" }
+    let j = CURPOS
+    while j < len(CURSRC) && CURSRC[j] != RS { j = j + 1 }
+    CURELEM = substring(CURSRC, CURPOS, j)
+    if j >= len(CURSRC) { CURDONE = "1" }
+    CURPOS = j + 1
+    emit CURELEM
+}
+
 func applyMethod(listJson, method, arg) {
     let elems = jsonElems(listJson)
     let n = toInt(kWordCount2(elems))
@@ -352,15 +425,17 @@ func applyMethod(listJson, method, arg) {
     if method == "join" {
         let sep = trimUnquote(arg)
         let out = ""
-        let i = 0
-        while i < n {
-            let e = kWordAt2(elems, i)
+        let first = "1"
+        elemsReset(elems)
+        while CURDONE == "0" {
+            elemsNext()
+            let e = CURELEM
             let v = e
             if kStarts(trim(e), "\"") == "1" { v = trimUnquote(e) }
             if kStarts(trim(e), "{") == "1" { v = e }
-            if i > 0 { out = out + sep }
+            if first == "0" { out = out + sep }
+            first = "0"
             out = out + v
-            i = i + 1
         }
         emit out
     }
@@ -394,9 +469,10 @@ func applyMethod(listJson, method, arg) {
         let want = substring(rest, indexOf(rest, US) + 1, len(rest))
         let out = "["
         let kept = 0
-        let i = 0
-        while i < n {
-            let e = kWordAt2(elems, i)
+        elemsReset(elems)
+        while CURDONE == "0" {
+            elemsNext()
+            let e = CURELEM
             let v = fieldVal(elemField(e, f))
             let keep = "0"
             if op == "==" { keep = v == want ? "1" : "0" }
@@ -407,7 +483,6 @@ func applyMethod(listJson, method, arg) {
                 out = out + e
                 kept = kept + 1
             }
-            i = i + 1
         }
         emit out + "]"
     }
@@ -415,16 +490,18 @@ func applyMethod(listJson, method, arg) {
         let spec = parseFieldArg(arg)
         let f = fieldVal(spec)
         let out = "["
-        let i = 0
-        while i < n {
-            let pair = elemField(kWordAt2(elems, i), f)
+        let first = "1"
+        elemsReset(elems)
+        while CURDONE == "0" {
+            elemsNext()
+            let pair = elemField(CURELEM, f)
             let v = fieldVal(pair)
             let t = fieldType(pair)
-            if i > 0 { out = out + "," }
+            if first == "0" { out = out + "," }
+            first = "0"
             if t == "s" { out = out + scJsonStr(v) }
             if t == "n" || t == "b" { out = out + v }
             if t != "s" && t != "n" && t != "b" { out = out + "null" }
-            i = i + 1
         }
         emit out + "]"
     }
@@ -466,9 +543,10 @@ func matchClose(s, openIdx) {
     let i = openIdx
     while i < len(s) {
         let ch = s[i]
+        let wasEsc = esc
         if esc == "1" { esc = "0" }
-        if esc == "0" && ch == "\\" && inStr == "1" { esc = "1" }
-        if esc == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
+        if wasEsc == "0" && ch == "\\" && inStr == "1" { esc = "1" }
+        if wasEsc == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
         if inStr == "0" {
             if ch == "[" || ch == "(" || ch == "{" { depth = depth + 1 }
             if ch == "]" || ch == ")" || ch == "}" {
@@ -538,8 +616,53 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas spawn yield join tasks"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
+}
+
+// Queues are US-joined (US cannot appear in VARS record splitting,
+// which is RS-based; values may contain US after the first separator).
+func qPop(varName) {
+    let q = varGet(varName)
+    if q == "" { QEMPTY = "1"  emit "" }
+    QEMPTY = "0"
+    let at = indexOf(q, US)
+    if at < 0 { varSet(varName, "")  emit q }
+    varSet(varName, substring(q, at + 1, len(q)))
+    emit substring(q, 0, at)
+}
+
+func qRemove(varName, item) {
+    let out = ""
+    let q = varGet(varName)
+    let first = "1"
+    let i = 0
+    let start = 0
+    while i <= len(q) {
+        if i == len(q) || q[i] == US {
+            let it = substring(q, start, i)
+            if it != "" && it != item {
+                if first == "0" { out = out + US }
+                first = "0"
+                out = out + it
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    varSet(varName, out)
+    emit ""
+}
+
+func qCount(q) {
+    if q == "" { emit "0" }
+    let n = 1
+    let i = 0
+    while i < len(q) {
+        if q[i] == US { n = n + 1 }
+        i = i + 1
+    }
+    emit n + ""
 }
 
 func evalCommand(line) {
@@ -620,6 +743,91 @@ func evalCommand(line) {
     if w == "sleep" { scSleepMs(toInt(a1) * 1000)  emit "" }
     if w == "true" { emit "" }
     if w == "false" { LASTRC = 1  emit "" }
+    if w == "bg" {
+        // KUDO lexical fail-closed scan: denied paths anywhere in the
+        // command text abort the launch before any process starts.
+        if indexOf(rest, "/etc/shadow") >= 0 { printErr("kash: KUDO denied read: /etc/shadow\n")  LASTRC = 1  emit "" }
+        if indexOf(rest, "/etc/gshadow") >= 0 { printErr("kash: KUDO denied read: /etc/gshadow\n")  LASTRC = 1  emit "" }
+        if indexOf(rest, "/.ssh/id_") >= 0 { printErr("kash: KUDO denied read: private key\n")  LASTRC = 1  emit "" }
+        if sysKernelOk() == "0" { LASTRC = 1  emit "" }
+        JOBN = JOBN + 1
+        let jd = scAsyncStart("cd " + _scQ(KWD) + " && " + rest)
+        varSet("__job" + JOBN, jd)
+        emit JOBN + ""
+    }
+    if w == "poll" {
+        let jd = varGet("__job" + a1)
+        if jd == "" { printErr("kash: poll: unknown job " + a1 + "\n")  LASTRC = 1  emit "" }
+        let r = scAsyncResult(jd)
+        emit getField(r, "done") == "1" ? "done" : "running"
+    }
+    if w == "wait" {
+        let jd = varGet("__job" + a1)
+        if jd == "" { printErr("kash: wait: unknown job " + a1 + "\n")  LASTRC = 1  emit "" }
+        let r = scAsyncWait(jd)
+        LASTRC = toInt(getField(r, "rc"))
+        emit trim(getField(r, "out"))
+    }
+    if w == "chan" {
+        if varGet("__chan_" + a1) == "" { varSet("__chan_" + a1, "") }
+        emit "ok"
+    }
+    if w == "send" {
+        let q = varGet("__chan_" + a1)
+        let cnt = toInt(qCount(q))
+        if cnt >= 1024 { printErr("kash: channel full (cap 1024): " + a1 + "\n")  LASTRC = 1  emit "" }
+        let msg = kRest(rest)
+        varSet("__chan_" + a1, q == "" ? msg : q + US + msg)
+        emit cnt + 1 + ""
+    }
+    if w == "recv" {
+        let m = qPop("__chan_" + a1)
+        if QEMPTY == "1" { printErr("kash: recv would block (empty channel): " + a1 + "\n")  LASTRC = 1  emit "" }
+        emit m
+    }
+    if w == "incr" || w == "decr" {
+        let delta = a2 == "" ? 1 : toInt(a2)
+        if w == "decr" { delta = 0 - delta }
+        let nv = toInt(varGet(a1)) + delta
+        varSet(a1, nv + "")
+        emit nv + ""
+    }
+    if w == "cas" {
+        let a3 = kWordAt(words, 2)
+        if varGet(a1) == a2 { varSet(a1, a3)  emit "1" }
+        emit "0"
+    }
+    if w == "spawn" {
+        TASKN = TASKN + 1
+        varSet("__task" + TASKN, rest)
+        let q = varGet("__tasks")
+        varSet("__tasks", q == "" ? TASKN + "" : q + US + TASKN)
+        emit TASKN + ""
+    }
+    if w == "yield" {
+        let id = qPop("__tasks")
+        if QEMPTY == "1" { emit "" }
+        let line = varGet("__task" + id)
+        varSet("__task" + id, "")
+        emit evalCommand(line)
+    }
+    if w == "join" {
+        let line = varGet("__task" + a1)
+        if line == "" { printErr("kash: join: unknown task " + a1 + "\n")  LASTRC = 1  emit "" }
+        qRemove("__tasks", a1)
+        varSet("__task" + a1, "")
+        emit evalCommand(line)
+    }
+    if w == "tasks" {
+        let q = varGet("__tasks")
+        let out = ""
+        let i = 0
+        while i < len(q) {
+            out = out + (q[i] == US ? "," : q[i])
+            i = i + 1
+        }
+        emit out
+    }
     if w == "exit" { emit "KASH_EXIT_SENTINEL" }
     printErr("kash: unknown command: " + w + "\n")
     LASTRC = 127
@@ -648,9 +856,10 @@ func splitPipe(line) {
             i = i + 3
         }
         if isSep == "0" {
+            let wasEsc2 = esc
             if esc == "1" { esc = "0" }
-            if esc == "0" && ch == "\\" && inStr == "1" { esc = "1" }
-            if esc == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
+            if wasEsc2 == "0" && ch == "\\" && inStr == "1" { esc = "1" }
+            if wasEsc2 == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
             if inStr == "0" {
                 if ch == "[" || ch == "(" || ch == "{" { depth = depth + 1 }
                 if ch == "]" || ch == ")" || ch == "}" { depth = depth - 1 }

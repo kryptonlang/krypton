@@ -94,7 +94,59 @@ echo "$OUT" | grep -q 'root:' && fail "shadow content leaked!" || true
 [ ! -e "$WORK/sub/stolen.txt" ] && [ ! -e "$WORK/stolen.txt" ] || fail "denied cp still wrote a file"
 pass "KUDO: /etc/shadow denied (3 reads incl. /etc/../etc/shadow normalization, 1 write), fail-closed, no leak"
 
-# ── 4. Thompson seam fails closed (not implemented, never claimed) ─────────
+# ── 4. concurrency: async jobs, channels, atomics, cooperative tasks ───────
+cat > "$WORK/t4.ks" <<EOF
+cd $WORK
+bg echo hello-job
+wait 1
+poll 1
+chan jobs
+send jobs first
+send jobs second
+recv jobs
+recv jobs
+recv jobs
+incr counter
+incr counter
+incr counter 5
+decr counter
+cas counter 6 99
+cas counter 6 100
+counter
+spawn echo spawned-one
+spawn echo spawned-two
+tasks
+yield
+join 2
+bg cat /etc/shadow
+spawn cat /etc/shadow
+join 3
+let escdata = [{"name":"a\"b","active":true},{"name":"cara","active":true}]
+escdata.map(&.name)
+let numdata = [{"name":"ana","age":31},{"name":"bob","age":17}]
+numdata.map(&.age).join(",")
+EOF
+OUT="$(run_kash "$WORK/t4.ks")"
+echo "$OUT" | grep -qx '1' || fail "bg job id: $OUT"
+echo "$OUT" | grep -qx 'hello-job' || fail "wait result: $OUT"
+echo "$OUT" | grep -qx 'done' || fail "poll done: $OUT"
+echo "$OUT" | grep -qx 'ok' || fail "chan create: $OUT"
+echo "$OUT" | grep -qx 'first' || fail "recv FIFO 1: $OUT"
+echo "$OUT" | grep -qx 'second' || fail "recv FIFO 2: $OUT"
+echo "$OUT" | grep -q 'recv would block' || fail "empty recv must fail closed: $OUT"
+[ "$(echo "$OUT" | grep -c 'recv would block')" = "1" ] || fail "exactly one would-block expected: $OUT"
+echo "$OUT" | grep -qx '99' || fail "cas/incr/decr value: $OUT"
+echo "$OUT" | grep -qx '1,2' || fail "tasks list: $OUT"
+echo "$OUT" | grep -qx 'spawned-one' || fail "yield runs oldest task: $OUT"
+echo "$OUT" | grep -qx 'spawned-two' || fail "join runs task: $OUT"
+DENIED="$(echo "$OUT" | grep -c 'KUDO denied read: /etc/shadow' || true)"
+[ "$DENIED" = "2" ] || fail "bg+spawn shadow denial expected 2, got $DENIED: $OUT"
+echo "$OUT" | grep -q 'root:' && fail "shadow content leaked via concurrency path!" || true
+echo "$OUT" | grep -qF '["a\"b","cara"]' || fail "escaped-quote map: $OUT"
+echo "$OUT" | grep -qx '31,17' || fail "numeric map/join: $OUT"
+pass "concurrency: bg/wait/poll, chan/send/recv (FIFO + would-block), incr/decr/cas, spawn/yield/join/tasks, KUDO inherited"
+
+# ── 5. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"
 pass "syscall seam: KASH_KERNEL=thompson fails closed (stub, documented)"

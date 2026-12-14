@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # bench-kash.sh — benchmarks for implemented features only (phase 1).
-# Times: (1) dot-chain filter/map/join over N records (default 200;
-#   1000 records measured 720s on 2026-12-14 — quadratic blowup in the
-#   interpreter string/list handling, queued for the perf phase),
+# Times: (1) dot-chain filter/map/join at 200 and 1000 records,
+#   (2) cat & grep: pipe over 10000 lines, (3) startup echo,
+#   (4) parallel 4x bg sleep 1 + waits vs sequential bg+wait x4.
+#   History (2026-12-14, warm cache): dot-chain 200 = 6.19s before the
+#   cursor fix, 1000 = 720.77s before; after = see run output.
 # (2) cat & grep: pipe over 10000 lines, (3) interpreter startup echo.
 set -euo pipefail
 
@@ -15,15 +17,18 @@ trap 'rm -rf "$WORK"' EXIT
 python3 - "$WORK" <<'PY'
 import json, sys
 w = sys.argv[1]
-import os
-n = int(os.environ.get("KASH_BENCH_N", "200"))
-recs = [{"name": f"user{i}", "active": i % 3 != 0} for i in range(n)]
-open(w + "/data.json", "w").write(json.dumps(recs))
+recs1000 = [{"name": f"user{i}", "active": i % 3 != 0} for i in range(1000)]
+open(w + "/data1000.json", "w").write(json.dumps(recs1000))
+open(w + "/data200.json", "w").write(json.dumps(recs1000[:200]))
 open(w + "/big.txt", "w").write("\n".join(f"line {i} needle" if i % 100 == 0 else f"line {i}" for i in range(10000)) + "\n")
 PY
 
-cat > "$WORK/bench1.ks" <<EOF
-let data = $(cat "$WORK/data.json")
+cat > "$WORK/bench1_200.ks" <<EOF
+let data = $(cat "$WORK/data200.json")
+data.filter(&.active).map(&.name).join(",")
+EOF
+cat > "$WORK/bench1_1000.ks" <<EOF
+let data = $(cat "$WORK/data1000.json")
 data.filter(&.active).map(&.name).join(",")
 EOF
 cat > "$WORK/bench2.ks" <<EOF
@@ -31,6 +36,33 @@ cd $WORK
 cat big.txt & grep:needle & count & print
 EOF
 printf 'echo bench-ok\n' > "$WORK/bench3.ks"
+cat > "$WORK/bench4.ks" <<EOF
+cd $WORK
+bg sleep 1
+bg sleep 1
+bg sleep 1
+bg sleep 1
+wait 1
+wait 2
+wait 3
+wait 4
+echo parallel-done
+EOF
+# Sequential baseline uses shell sleep (the KASH sleep alias delegates to
+# scSleepMs, whose timer scale is unreliable on this dev host — noted,
+# not hidden; shell sleep keeps the comparison honest).
+cat > "$WORK/bench5.ks" <<EOF
+cd $WORK
+bg sleep 1
+wait 1
+bg sleep 1
+wait 2
+bg sleep 1
+wait 3
+bg sleep 1
+wait 4
+echo sequential-done
+EOF
 
 timeit() {
   # $1 label, $2 script
@@ -46,7 +78,11 @@ print(f"{label}: {dt:.2f}s rc={r.returncode} out_lines={len(out)} head={out[:1]}
 PY
 }
 
-echo "== KASH phase-1 benchmarks (macOS dev host, via kr) =="
-timeit "dot-chain filter/map/join x${KASH_BENCH_N:-200} records" "$WORK/bench1.ks"
+echo "== KASH benchmarks (macOS dev host, via kr) =="
+timeit "warmup: echo bench-ok (untimed compile-cache fill)" "$WORK/bench3.ks"
+timeit "dot-chain filter/map/join x200 records" "$WORK/bench1_200.ks"
+timeit "dot-chain filter/map/join x1000 records" "$WORK/bench1_1000.ks"
 timeit "cat & grep:needle & count x10000 lines" "$WORK/bench2.ks"
 timeit "startup: echo bench-ok" "$WORK/bench3.ks"
+timeit "parallel: 4x bg sleep 1 + waits" "$WORK/bench4.ks"
+timeit "sequential: 4x (bg sleep 1 + wait)" "$WORK/bench5.ks"
