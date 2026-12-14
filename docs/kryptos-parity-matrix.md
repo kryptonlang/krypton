@@ -16,6 +16,7 @@ Linux). Status per cell: **working** (proven by run), **stubbed**
 | File dialogs | **working** — `chooseFolder` (NSOpenPanel) in KWeb Pro GUI | **stubbed** — no portal/file-chooser seam in `socam_linux` yet | Seam S4: xdg-desktop-portal FileChooser backend |
 | Windowing | **working** — AppKit via `choc_macos` + `socamWindowIce` (full-size content, transparent titlebar, pinned appearance) | **stubbed** — Wayland via `choc_linux` + `k:wayland` surfaces exist; glass backdrop unproven | Seam S2/S3: surface + input on Wayland; glass via blur protocol or fallback |
 | Dark theme | **working** — Kryptic Ice: true black-ice dark default, locked light gray preserved, appearance pinned per window | **missing** — no appearance system on Kryptos yet | Seam S5: theme preference + `prefers-color-scheme` plumbing to backends |
+| Extensions (KWeb Pro port) | **working** — manifest discovery + `ext <name>` runner (CLI + GUI), sample bundled | **stubbed** — port is platform-neutral Krypton (same folders/manifests, `find -maxdepth` discovery, `k:script`-only rule); CLI runner works wherever `kr` runs, GUI pending S1/S2 | Ship sample extension test on Kryptos aarch64 when backend lands |
 
 ## Seams (interface · macOS today · Kryptos must provide)
 
