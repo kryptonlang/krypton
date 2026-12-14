@@ -4947,6 +4947,8 @@ just run {
 	                                if len(depSrc) > 0 {
 	                                    let depToks = tokenize(depSrc)
 	                                    let depNtoks = lineCount(depToks)
+	                                iToks = iToks + depToks
+	                                iNtoks = lineCount(iToks)
 	                                    validateTokens(depToks, depNtoks, depFull)
 	                                    let depFtable = scanFunctions(depToks, depNtoks)
 	                                    let depJ = 0
