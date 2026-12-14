@@ -1,10 +1,16 @@
 // Copyright 2026 The Krypton Authors.
 // Licensed under the Apache License, Version 2.0 (see LICENSE or
 // http://www.apache.org/licenses/LICENSE-2.0).
-// compiler/linux_aarch64/elf.k — native aarch64 Linux ELF backend.
+// compiler/kryptos_aarch64/elf.k — Kryptos aarch64 Linux ELF backend.
 //
-// Cross backend: built by the x86 kcc, runs on x86, emits aarch64. Reads Krypton
-// IR (arg 0), writes a static syscall-only aarch64 ELF (arg 1). Test under qemu.
+// Separate Kryptos compiler, copied from compiler/linux_aarch64/elf.k.
+// The Linux compiler is NOT modified by Kryptos work; divergences land
+// only in this directory. Reads Krypton IR (arg 0), writes a static
+// syscall-only aarch64 ELF (arg 1). Test under qemu on a Linux host.
+//
+// Kernel tie-in: Linux syscalls today (Kryptos Linux aarch64). A Thompson
+// Kernel backend later sits behind the same syscall seam; it does not
+// exist yet and is not claimed here.
 //
 // Status: native self-hosted aarch64 ELF backend with integers, boxed f64,
 // strings, locals/globals, functions/closures, structs, arrays/slices, buffers,
