@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# test-threads.sh — Kryptos threads Slice 1 verification.
+# Builds the Kryptos host tool from elf.k, emits the Slice 1 test ELF,
+# verifies structure (ELF aarch64 + disassembly), and EXECUTES it when a
+# qemu-aarch64 user-mode runner is available; otherwise reports skip-exec
+# with the exact reason (never claims execution that did not happen).
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$DIR/../.." && pwd)"
+cd "$REPO"
+
+TMP="${TMPDIR:-/tmp}/kryptos-threads.$$"
+mkdir -p "$TMP"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "[threads] building Kryptos host tool from elf.k"
+timeout 1200 bash "$DIR/build-kryptos.sh" 2>&1 | tail -n 3
+
+HOST="$DIR/elf_host_kryptos_macos"
+[ -x "$HOST" ] || HOST="$DIR/elf_host"
+
+echo "[threads] emitting Slice 1 test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice1.k" > "$TMP/slice1.kir"
+"$HOST" "$TMP/slice1.kir" "$TMP/slice1.elf"
+chmod +x "$TMP/slice1.elf"
+file "$TMP/slice1.elf"
+file "$TMP/slice1.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: not aarch64 ELF"; exit 1; }
+
+echo "[threads] disassembly checks via Capstone (sectionless ELF payload)"
+dd if="$TMP/slice1.elf" of="$TMP/payload.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload.bin" > "$TMP/slice1.dis"
+  for pat in ldaxr stlxr blr; do
+    c="$(grep -c " $pat " "$TMP/slice1.dis" || true)"
+    echo "  $pat: $c"
+    [ "$c" -ge 1 ] || { echo "FAIL: $pat not found in emitted ELF disassembly"; exit 1; }
+  done
+  grep -q 'mov sp, x9' "$TMP/slice1.dis" || { echo "FAIL: child sp setup (mov sp,x9) not found"; exit 1; }
+  echo "  mov sp,x9 (per-thread stack): present"
+  echo "[threads] PASS: atomic/thread instructions present in emitted ELF"
+else
+  echo "[threads] WARN: python3 capstone unavailable; disassembly check skipped"
+fi
+
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+  echo "[threads] qemu-aarch64 found — executing Slice 1 test"
+  OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
+  echo "$OUT"
+  echo "$OUT" | grep -qx '6765' || { echo "FAIL: fib thread result"; exit 1; }
+  echo "$OUT" | grep -qx '1000' || { echo "FAIL: atomicInc lost updates (expected 1000)"; exit 1; }
+  echo "$OUT" | grep -qx 'slice1-done' || { echo "FAIL: GC-pressure loop did not finish"; exit 1; }
+  echo "[threads] PASS: spawn/join, atomicInc x1000 exact, GC-pressure loop ok"
+else
+  echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
+  echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"
+  echo "[threads] (or run on Kryptos/Linux aarch64) and re-run this script."
+fi
+
+echo "THREADS SLICE1 CHECKS DONE"

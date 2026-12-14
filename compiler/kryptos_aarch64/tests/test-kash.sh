@@ -146,7 +146,42 @@ echo "$OUT" | grep -qF '["a\"b","cara"]' || fail "escaped-quote map: $OUT"
 echo "$OUT" | grep -qx '31,17' || fail "numeric map/join: $OUT"
 pass "concurrency: bg/wait/poll, chan/send/recv (FIFO + would-block), incr/decr/cas, spawn/yield/join/tasks, KUDO inherited"
 
-# ── 5. Thompson seam fails closed (not implemented, never claimed) ─────────
+# ── 5. cross-process channel + atomic (real parallelism, no lost updates) ──
+cat > "$WORK/t5.ks" <<EOF
+cd $WORK
+chan xproc$$
+bg $KR $DIR/kash.k -c 'send xproc$$ from-p1'
+bg $KR $DIR/kash.k -c 'send xproc$$ from-p2'
+bg $KR $DIR/kash.k -c 'send xproc$$ from-p3'
+bg $KR $DIR/kash.k -c 'send xproc$$ from-p4'
+wait 1
+wait 2
+wait 3
+wait 4
+recv xproc$$
+recv xproc$$
+recv xproc$$
+recv xproc$$
+bg $KR $DIR/kash.k -c 'aincr hits$$ 25'
+bg $KR $DIR/kash.k -c 'aincr hits$$ 25'
+bg $KR $DIR/kash.k -c 'aincr hits$$ 25'
+bg $KR $DIR/kash.k -c 'aincr hits$$ 25'
+wait 5
+wait 6
+wait 7
+wait 8
+aincr hits$$ 0
+EOF
+OUT="$(run_kash "$WORK/t5.ks")"
+for m in from-p1 from-p2 from-p3 from-p4; do
+  c="$(echo "$OUT" | grep -c "^$m$" || true)"
+  [ "$c" = "1" ] || fail "cross-process channel msg $m count=$c: $OUT"
+done
+LAST="$(echo "$OUT" | tail -n 1 | tr -d ' \r')"
+[ "$LAST" = "100" ] || fail "aincr lost updates: final=$LAST (expected 100): $OUT"
+pass "cross-process: chan recv got all 4 bg senders exactly once; 4x aincr 25 = 100 exact (no lost updates)"
+
+# ── 6. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"
 pass "syscall seam: KASH_KERNEL=thompson fails closed (stub, documented)"

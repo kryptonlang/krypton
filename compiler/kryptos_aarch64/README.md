@@ -114,19 +114,57 @@ Syntax unchanged: dot linking, `&` pipe, sh aliases verified by tests.
   Cooperative atomicity: each op is one indivisible interpreter step
   (no yield point inside). On a threaded Kryptos backend these map to
   real atomics on the same var cells.
-- `spawn <cmd>` → task id; `yield` runs the oldest queued task;
-  `join <id>` runs it now; `tasks` lists queued ids. Cooperative
-  tasks behind a thread-shaped API; spawned commands inherit the same
-  KUDO checks (proven: `spawn cat /etc/shadow` + `join` denied).
+- `spawn <shell-cmd>` → task id; `yield` waits the oldest task;
+  `join <id>` waits it now; `tasks` lists queued ids. Real parallel
+  execution via the same launch path as `bg` (KUDO scan included:
+  `spawn cat /etc/shadow` denied at spawn). Spawn tasks are shell
+  commands, so the same script runs on the macOS dev host and on
+  Kryptos (where compiled programs use backend `threadSpawn` below).
+- `aincr <name> [n]` — cross-process atomic counter: read-modify-write
+  under an atomic mkdir lock in `$TMPDIR`. Channels are file-backed
+  (one dir per channel in `$TMPDIR`, same lock), so `send`/`recv` work
+  across concurrent KASH processes, not just within one session.
 
 All proven by `tests/test-kash.sh` §4; parallel timing in
 `bench/bench-kash.sh` (4× `bg sleep 1` + waits vs 4× sequential sleep).
 
+### OS threads Slice 1 (Kryptos backend, `elf.k`)
+
+Implemented in the emitted ELF runtime (slots 89–91), per
+`docs/threads-design.md` Slice 1 adapted to the syscall-only backend:
+
+- `threadSpawn(funcptr(f), arg)` — `mmap` 512 KiB control block
+  (tid word / result cell / fn / arg / per-thread opstackTop / stackTop /
+  done flag), `clone` with
+  `CLONE_VM|FS|FILES|SIGHAND|THREAD|SYSVSEM|CHILD_CLEARTID`; child sets
+  its own `sp` (`add sp,x9,#0` — `ldr`/`orr` to reg 31 is `xzr`) and
+  `x20` (per-thread operand-stack region = per-thread frame roots),
+  pushes the arg, `blr`s the function, stores the result, sets the done
+  flag, `futex` wakes, exits its thread. Returns the control-block
+  handle (0 on failure).
+- `threadJoin(handle)` — waits on the done flag (futex on the tid word),
+  returns the worker result from the result cell.
+- `atomicInc(ptr)` — `ldaxr`/`stlxr` loop, returns the new value.
+
+Contract (enforced by convention, per the design doc): spawned
+functions must not allocate and must not touch shared mutable globals
+except raw cells passed as their argument; the spawner joins before
+further allocation. Verification: `tests/test-threads.sh` builds the
+host tool, emits `tests/test_threads_slice1.k` (fib via thread =
+6765; 4 threads × 250 `atomicInc` = exactly 1000; 100 spawn/join cycles
+with allocation between = GC-pressure loop), and checks the emitted
+ELF by Capstone disassembly (`ldaxr`/`stlxr`/`blr`/`mov sp,x9`
+present). **Execution is not yet proven on this host** — no
+`qemu-aarch64` user-mode runner exists here; the script runs the test
+automatically when one is present and says SKIP-EXEC otherwise.
+
 ## Queued next
 
-- **OS threads:** needs the runtime work in `docs/threads-design.md`
-  Slice 1 (`threadSpawn`/`threadJoin` builtins, per-thread GC roots,
-  trampoline) in the Kryptos backend, then map `spawn/join` onto it.
-  Channels/atomics above are the API they will back.
+- **Execute Slice 1:** run `tests/test-threads.sh` on Kryptos/Linux
+  aarch64 (or with qemu-aarch64) to prove 6765 / 1000 / slice1-done by
+  execution; then lift the allocation-free contract via per-thread GC
+  roots + thread-safe bump cell (design doc later slices).
+- Map compiled-program `threadSpawn` semantics onto KASH `spawn`
+  tasks (same script API, threaded backend) once execution is proven.
 - Python-like/JS-like layers behind the seams above; Thompson backend
   behind `sysKernelOk`; ELF execution proof on Kryptos aarch64.

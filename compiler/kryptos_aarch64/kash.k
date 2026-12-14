@@ -7,6 +7,9 @@
 // Syntax (concise, to the point):
 //   data.filter(&.active).map(&.name)     dot linking, &.field shorthand
 //   echo hello & upper & print            & is the pipe (not |)
+//   bg cmd / spawn cmd                    real parallel execution (OS jobs)
+//   chan c; send c msg; recv c            file-backed channel (cross-process)
+//   incr x / cas x a b / aincr x n        atomics (session-local / locked file)
 //   ls, cd, pwd, cat, echo, env, export   sh/POSIX-style aliases
 //
 // KUDO (sandbox-aware from the start): default-deny capabilities.
@@ -616,7 +619,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas spawn yield join tasks"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -663,6 +666,48 @@ func qCount(q) {
         i = i + 1
     }
     emit n + ""
+}
+
+func kashLockAcquire(lockPath) {
+    let tries = 0
+    let ok = "0"
+    while tries < 2000 && ok == "0" {
+        let r = trim(scRun("mkdir " + _scQ(lockPath) + " 2>/dev/null; echo $?"))
+        if r == "0" { ok = "1" }
+        if ok == "0" { scSleepMs(2) }
+        tries = tries + 1
+    }
+    emit ok
+}
+
+func kashLockRelease(lockPath) {
+    scRemove(lockPath)
+    emit ""
+}
+
+func bgLaunch(rest) {
+    // KUDO lexical fail-closed scan: denied paths anywhere in the command
+    // text abort the launch before any process/thread starts.
+    if indexOf(rest, "/etc/shadow") >= 0 { printErr("kash: KUDO denied read: /etc/shadow\n")  LASTRC = 1  emit "" }
+    if indexOf(rest, "/etc/gshadow") >= 0 { printErr("kash: KUDO denied read: /etc/gshadow\n")  LASTRC = 1  emit "" }
+    if indexOf(rest, "/.ssh/id_") >= 0 { printErr("kash: KUDO denied read: private key\n")  LASTRC = 1  emit "" }
+    if sysKernelOk() == "0" { LASTRC = 1  emit "" }
+    emit scAsyncStart("cd " + _scQ(KWD) + " && " + rest)
+}
+
+func chanDirFail(name) {
+    // returns "1" if the channel/atomic name is unsafe (path escape)
+    emit indexOf(name, "/") >= 0 ? "1" : "0"
+}
+
+func chanDir(name) {
+    emit scTmpDir() + "/kash-chan-" + name
+}
+
+func pad6(n) {
+    let s = n + ""
+    while len(s) < 6 { s = "0" + s }
+    emit s
 }
 
 func evalCommand(line) {
@@ -744,14 +789,9 @@ func evalCommand(line) {
     if w == "true" { emit "" }
     if w == "false" { LASTRC = 1  emit "" }
     if w == "bg" {
-        // KUDO lexical fail-closed scan: denied paths anywhere in the
-        // command text abort the launch before any process starts.
-        if indexOf(rest, "/etc/shadow") >= 0 { printErr("kash: KUDO denied read: /etc/shadow\n")  LASTRC = 1  emit "" }
-        if indexOf(rest, "/etc/gshadow") >= 0 { printErr("kash: KUDO denied read: /etc/gshadow\n")  LASTRC = 1  emit "" }
-        if indexOf(rest, "/.ssh/id_") >= 0 { printErr("kash: KUDO denied read: private key\n")  LASTRC = 1  emit "" }
-        if sysKernelOk() == "0" { LASTRC = 1  emit "" }
+        let jd = bgLaunch(rest)
+        if jd == "" { emit "" }
         JOBN = JOBN + 1
-        let jd = scAsyncStart("cd " + _scQ(KWD) + " && " + rest)
         varSet("__job" + JOBN, jd)
         emit JOBN + ""
     }
@@ -769,21 +809,57 @@ func evalCommand(line) {
         emit trim(getField(r, "out"))
     }
     if w == "chan" {
-        if varGet("__chan_" + a1) == "" { varSet("__chan_" + a1, "") }
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        scMkdirp(chanDir(a1))
         emit "ok"
     }
     if w == "send" {
-        let q = varGet("__chan_" + a1)
-        let cnt = toInt(qCount(q))
-        if cnt >= 1024 { printErr("kash: channel full (cap 1024): " + a1 + "\n")  LASTRC = 1  emit "" }
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let dir = chanDir(a1)
+        scMkdirp(dir)
+        let lock = dir + "/lock"
+        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let existing = trim(scRun("ls " + _scQ(dir) + " 2>/dev/null | grep -c '^m' || true"))
+        let cnt = toInt(existing)
+        if cnt >= 1024 {
+            kashLockRelease(lock)
+            printErr("kash: channel full (cap 1024): " + a1 + "\n")
+            LASTRC = 1
+            emit ""
+        }
+        let seq = toInt(scReadTextOr(dir + "/seq", "0"))
         let msg = kRest(rest)
-        varSet("__chan_" + a1, q == "" ? msg : q + US + msg)
+        scWriteText(dir + "/m" + pad6(seq) + ".txt", msg)
+        scWriteText(dir + "/seq", seq + 1 + "")
+        kashLockRelease(lock)
         emit cnt + 1 + ""
     }
     if w == "recv" {
-        let m = qPop("__chan_" + a1)
-        if QEMPTY == "1" { printErr("kash: recv would block (empty channel): " + a1 + "\n")  LASTRC = 1  emit "" }
-        emit m
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let dir = chanDir(a1)
+        scMkdirp(dir)
+        let lock = dir + "/lock"
+        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let listing = scRun("ls " + _scQ(dir) + " 2>/dev/null")
+        let first = ""
+        let n = lineCount(listing)
+        let i = 0
+        while i < n {
+            let ln = trim(getLine(listing, i))
+            if kStarts(ln, "m") == "1" && kEnds(ln, ".txt") == "1" { first = ln }
+            if first != "" { i = n }
+            i = i + 1
+        }
+        if first == "" {
+            kashLockRelease(lock)
+            printErr("kash: recv would block (empty channel): " + a1 + "\n")
+            LASTRC = 1
+            emit ""
+        }
+        let msg = scReadText(dir + "/" + first)
+        scRemoveFile(dir + "/" + first)
+        kashLockRelease(lock)
+        emit msg
     }
     if w == "incr" || w == "decr" {
         let delta = a2 == "" ? 1 : toInt(a2)
@@ -797,9 +873,28 @@ func evalCommand(line) {
         if varGet(a1) == a2 { varSet(a1, a3)  emit "1" }
         emit "0"
     }
+    if w == "aincr" {
+        // Cross-process atomic counter: read-modify-write under an atomic
+        // mkdir lock in TMPDIR, so concurrent aincr calls never lose updates.
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied counter name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let file = scTmpDir() + "/kash-atomic-" + a1 + ".txt"
+        let lock = file + ".lock"
+        if kashLockAcquire(lock) == "0" { printErr("kash: atomic lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let cur = toInt(trim(scReadTextOr(file, "0")))
+        let nv = cur + (a2 == "" ? 1 : toInt(a2))
+        scWriteText(file, nv + "")
+        kashLockRelease(lock)
+        emit nv + ""
+    }
     if w == "spawn" {
+        // Real parallel execution (OS job via bgLaunch, same KUDO scan).
+        // On Kryptos-compiled programs the equivalent surface is the
+        // backend threadSpawn/threadJoin (elf.k Slice 1); spawn tasks are
+        // shell commands, so both hosts run the same script unchanged.
+        let jd = bgLaunch(rest)
+        if jd == "" { emit "" }
         TASKN = TASKN + 1
-        varSet("__task" + TASKN, rest)
+        varSet("__taskjob" + TASKN, jd)
         let q = varGet("__tasks")
         varSet("__tasks", q == "" ? TASKN + "" : q + US + TASKN)
         emit TASKN + ""
@@ -807,16 +902,21 @@ func evalCommand(line) {
     if w == "yield" {
         let id = qPop("__tasks")
         if QEMPTY == "1" { emit "" }
-        let line = varGet("__task" + id)
-        varSet("__task" + id, "")
-        emit evalCommand(line)
+        let jd = varGet("__taskjob" + id)
+        varSet("__taskjob" + id, "")
+        if jd == "" { emit "" }
+        let r = scAsyncWait(jd)
+        LASTRC = toInt(getField(r, "rc"))
+        emit trim(getField(r, "out"))
     }
     if w == "join" {
-        let line = varGet("__task" + a1)
-        if line == "" { printErr("kash: join: unknown task " + a1 + "\n")  LASTRC = 1  emit "" }
+        let jd = varGet("__taskjob" + a1)
+        if jd == "" { printErr("kash: join: unknown task " + a1 + "\n")  LASTRC = 1  emit "" }
         qRemove("__tasks", a1)
-        varSet("__task" + a1, "")
-        emit evalCommand(line)
+        varSet("__taskjob" + a1, "")
+        let r = scAsyncWait(jd)
+        LASTRC = toInt(getField(r, "rc"))
+        emit trim(getField(r, "out"))
     }
     if w == "tasks" {
         let q = varGet("__tasks")
