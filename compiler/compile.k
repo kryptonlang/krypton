@@ -2508,7 +2508,7 @@ func irCall(tokens, pos, ntoks, lc, types) {
     // The previous substring-only check silently routed user functions named
     // add/sub/mul/div/pos/etc. through the BUILTIN path → backends emitted
     // UNSUPPORTED markers → stack corruption at runtime. Bug found 2026-05-03.
-    let builtins = "print,kp,printErr,readLine,input,readFile,writeFile,arg,argCount,len,count,substring,charAt,indexOf,contains,startsWith,endsWith,replace,trim,lstrip,rstrip,center,toLower,toUpper,padLeft,padRight,charCode,fromCharCode,format,strReverse,isAlpha,isDigit,isSpace,toInt,parseInt,abs,min,max,pow,sqrt,sign,clamp,bin,floor,ceil,round,split,length,first,last,head,tail,append,join,reverse,sort,unique,fill,zip,slice,listIndexOf,every,some,countOf,sumList,maxList,minList,range,words,lines,keys,values,hasKey,structNew,getField,setField,hasField,structFields,random,timestamp,environ,setEnviron,exit,assert,type,isTruthy,toStr,throw,mapDel,exec,shellRun,fadd,fsub,fmul,fdiv,fsqrt,ffloor,fceil,fround,fformat,flt,fgt,feq,intToFloat,floatToInt,sbNew,sbAppend,sbToString,bufNew,bufStr,bufGetDword,bufSetDword,bufGetWord,bufGetQword,bufGetDwordAt,bufGetQwordAt,bufSetByte,bufGetByte,bufSetDwordAt,bufSetQwordAt,bufGetWordAt,bufSetWordAt,bufGetWordAtBE,bufGetDwordAtBE,bufGetQwordAtBE,handleOut,handleGet,handleInt,toHandle,ptrDeref,ptrIndex,callPtr,getLine,lineCount,envNew,envSet,envGet,makeResult,getResultTag,getResultVal,getResultEnv,getResultPos,gcAllocated,gcAllocCount,gcShadowCount,gcShadowPop,gcShadowPush,gcWalkAllocs,gcLiveCount,gcMark,gcSweep,gcFreelistCount,rdtsc,pause,mfence,lfence,sfence,gcLimit,gcSetLimit,gcSetThreshold,gcCollect,gcReset,gcCheckpoint,gcRestore,gcSlabCount,gcSlabBytes,sockMake,sockBind,sockListen,sockAccept,sockRecv,sockSend,sockClose,sockRecvStr,sockConnect,fdRead,fdReadN,fdWrite,fdClose,fdSetNonblock,ioctl,sleepUs,ptyMaster,ptySlaveName,ptyForkExec,ptySetSize,procAlive,waitChild,unixConnect,memfdCreate,mmapShared,sockSendFd,sockRecvFd,readProc"
+    let builtins = "print,kp,printErr,readLine,input,readFile,writeFile,arg,argCount,len,count,substring,charAt,indexOf,contains,startsWith,endsWith,replace,trim,lstrip,rstrip,center,toLower,toUpper,padLeft,padRight,charCode,fromCharCode,format,strReverse,isAlpha,isDigit,isSpace,toInt,parseInt,abs,min,max,pow,sqrt,sign,clamp,bin,floor,ceil,round,split,length,first,last,head,tail,append,join,reverse,sort,unique,fill,zip,slice,listIndexOf,every,some,countOf,sumList,maxList,minList,range,words,lines,keys,values,hasKey,structNew,getField,setField,hasField,structFields,random,timestamp,environ,setEnviron,exit,assert,type,isTruthy,toStr,throw,mapDel,exec,shellRun,fadd,fsub,fmul,fdiv,fsqrt,ffloor,fceil,fround,fformat,flt,fgt,feq,intToFloat,floatToInt,sbNew,sbAppend,sbToString,bufNew,bufStr,bufGetDword,bufSetDword,bufGetWord,bufGetQword,bufGetDwordAt,bufGetQwordAt,bufSetByte,bufGetByte,bufSetDwordAt,bufSetQwordAt,bufGetWordAt,bufSetWordAt,bufGetWordAtBE,bufGetDwordAtBE,bufGetQwordAtBE,handleOut,handleGet,handleInt,toHandle,ptrDeref,ptrIndex,callPtr,callDll1,getLine,lineCount,envNew,envSet,envGet,makeResult,getResultTag,getResultVal,getResultEnv,getResultPos,gcAllocated,gcAllocCount,gcShadowCount,gcShadowPop,gcShadowPush,gcWalkAllocs,gcLiveCount,gcMark,gcSweep,gcFreelistCount,rdtsc,pause,mfence,lfence,sfence,gcLimit,gcSetLimit,gcSetThreshold,gcCollect,gcReset,gcCheckpoint,gcRestore,gcSlabCount,gcSlabBytes,sockMake,sockBind,sockListen,sockAccept,sockRecv,sockSend,sockClose,sockRecvStr,sockConnect,fdRead,fdReadN,fdWrite,fdClose,fdSetNonblock,ioctl,sleepUs,ptyMaster,ptySlaveName,ptyForkExec,ptySetSize,procAlive,waitChild,unixConnect,memfdCreate,mmapShared,sockSendFd,sockRecvFd,readProc"
     if contains("," + builtins + ",", "," + fname + ",") {
         // `print` becomes THE newline print (Brian's ask). Route it to kp's
         // proven newline op (BUILTIN_KP) right here in the shared frontend, so
@@ -4849,7 +4849,7 @@ just run {
                 // everything moves to .ks — .k stays the default; this only
                 // catches modules that were renamed.)
                 if prefix == "k" || prefix == "core" {
-                    if feFileExists(fullPath) != "0" {
+                    if feFileExists(fullPath) == "0" {
                         fullPath = installRoot + "/stdlib/" + sub + ".ks"
                     }
                 }
@@ -4861,7 +4861,7 @@ just run {
                     if !startsWith(importPath, "C:") {
                         if !startsWith(fullPath, installRoot) {
                             let relPath = baseDir + importPath
-                            if feFileExists(relPath) == "0" {
+                            if feFileExists(relPath) != "0" {
                                 fullPath = relPath
                             }
                         }
@@ -4869,20 +4869,20 @@ just run {
                 }
             }
             // Try install root for legacy unprefixed paths.
-            if feFileExists(fullPath) != "0" {
+            if feFileExists(fullPath) == "0" {
                 let hdPath = installRoot + "/headers/" + importPath
-                if feFileExists(hdPath) == "0" {
+                if feFileExists(hdPath) != "0" {
                     fullPath = hdPath
                 }
             }
-            if feFileExists(fullPath) != "0" {
+            if feFileExists(fullPath) == "0" {
                 let stdPath = installRoot + "/" + importPath
-                if feFileExists(stdPath) == "0" {
+                if feFileExists(stdPath) != "0" {
                     fullPath = stdPath
                 }
             }
             // No candidate exists — fatal before readFile() touches fd state.
-            if feFileExists(fullPath) != "0" {
+            if feFileExists(fullPath) == "0" {
                 printErr("kcc: error: unresolvable import '" + importPath + "'\n")
                 exit("1")
             }
@@ -4920,7 +4920,7 @@ just run {
 	                                if depPrefix == "head"    { depFull = installRoot + "/headers/" + depSub + ".krh" }
 	                                if depPrefix == "headers" { depFull = installRoot + "/headers/" + depSub + ".krh" }
 	                                if depPrefix == "k" || depPrefix == "core" {
-	                                    if feFileExists(depFull) != "0" { depFull = installRoot + "/stdlib/" + depSub + ".ks" }
+	                                    if feFileExists(depFull) == "0" { depFull = installRoot + "/stdlib/" + depSub + ".ks" }
 	                                }
 	                            } else {
 	                                let depBase = ""
@@ -4939,7 +4939,7 @@ just run {
 	                            }
 	                            if !contains(imported, depFull + "|") {
 	                                imported = imported + depFull + "|"
-	                                if feFileExists(depFull) != "0" {
+	                                if feFileExists(depFull) == "0" {
 	                                    printErr("kcc: error: unresolvable import '" + depFull + "' (imported by " + fullPath + ")\n")
 	                                    exit("1")
 	                                }
@@ -5143,7 +5143,7 @@ just run {
                     }
                     if !contains(imported, jFullPath + "|") {
                         imported = imported + jFullPath + "|"
-                        if feFileExists(jFullPath) != "0" {
+                        if feFileExists(jFullPath) == "0" {
                             printErr("kcc: error: unresolvable jxt k import '" + jFullPath + "'\n")
                             exit("1")
                         }
