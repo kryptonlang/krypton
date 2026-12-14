@@ -8,6 +8,7 @@ module socam_window
 import "k:objc"
 import "k:objk"
 import "k:choc_macos"
+import "k:kapsuleui/geometry"
 
 // Create an NSWindow with the given content rect and default style.
 // x,y,w,h are integers (CGFloat on arm64 — both are 64-bit).
@@ -115,7 +116,9 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     if veil == 0 { emit "1" }
     msg_1(veil, "setWantsLayer:", 1)
     let smoke = 0
-    if toInt(dark) == 1 { smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 12, 12, 14, 52) }
+    // True black ice: pure black in dark mode with subtle translucency
+    // Light mode preserves exact gray: #E8EEF8 (232, 238, 248) at veilLightA alpha
+    if toInt(dark) == 1 { smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 96) }
     if toInt(dark) != 1 { smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, veilLightA) }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
     // Inner rim: hairline just inside the veil edge. Light mode needs a
@@ -137,7 +140,8 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         let fgrad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
         msg_frame(fgrad, "setFrame:", 0, 0, toInt(w), fadeH)
         let fSmoke = 0
-        if toInt(dark) == 1 { fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 12, 12, 14, 52) }
+        // True black ice: pure black fade in dark mode
+        if toInt(dark) == 1 { fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 72) }
         if toInt(dark) != 1 { fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, veilLightA) }
         let fClear = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 0)
         let fcols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
@@ -157,6 +161,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_1(sheen, "setWantsLayer:", 1)
         let grad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
         msg_frame(grad, "setFrame:", 0, 0, toInt(w), hh)
+        // True black ice: minimal sheen in dark mode for stark contrast
         let sheenA = 44
         if toInt(dark) != 1 { sheenA = sheenLightA }
         let cTop = msg(msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, sheenA), "CGColor")
@@ -176,10 +181,35 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     // tint, never a hard outline. Focus deepening comes from the system
     // window shadow, which renders stronger on the key window.
     msg_1(cv, "setWantsLayer:", 1)
-    let rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 96, 116, 168, 120)
+    let rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 103, 232, 249, 140)
     if toInt(dark) != 1 { rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 165, 175, 220, rimLightA) }
     let cvl = msg(cv, "layer")
     msg_d1(cvl, "setBorderWidth:", 1)
     msg_1(cvl, "setBorderColor:", msg(rim, "CGColor"))
     emit "1"
+}
+
+// Canonical Kryptic Ice window setup. Applies the glass backdrop before
+// callers add controls, with no opaque titlebar strip: full-size content,
+// transparent titlebar, blurred material extending through it. dark is the
+// default application appearance (1). reduced=1 is the opaque accessibility
+// fallback (no blur or fade), while light mode keeps the locked gray shading.
+func socamWindowIce(win, w, h, dark, reduced) {
+    // Pin appearance to the requested mode: materials follow the window
+    // appearance, so without this light mode renders through Dark Aqua
+    // whenever the system is dark (dark glass in light mode).
+    let appName = "NSAppearanceNameDarkAqua"
+    if toInt(dark) != 1 { appName = "NSAppearanceNameAqua" }
+    msg_1(win, "setAppearance:", msg_1(cls("NSAppearance"), "appearanceNamed:", nsString(appName)))
+    msg_1(win, "setTitlebarAppearsTransparent:", 1)
+    if toInt(reduced) == 1 {
+        msg_1(win, "setOpaque:", 1)
+        msg_1(win, "setBackgroundColor:", okGlassColor(glassRaised(dark)))
+        emit "1"
+    }
+    msg_1(win, "setOpaque:", 0)
+    msg_1(win, "setBackgroundColor:", okGlassColor(glassWindowBg(dark)))
+    let variant = 2
+    if toInt(dark) == 1 { variant = 0 }
+    emit socamWindowGlassV(win, w, h, dark, variant)
 }

@@ -339,10 +339,10 @@ func chocSystemTextBg()          { emit chocColorNamed("textBackgroundColor") }
 func chocRGB(r, g, b) { emit msg_rgb(cls("NSColor"), "colorWithRed:green:blue:alpha:", r, g, b) }
 // Kryptic Glass token ("r,g,b,a" from k:kapsuleui/material) -> NSColor.
 func chocGlassColor(token) {
-    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", split(token, 0), split(token, 1), split(token, 2), split(token, 3))
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", toInt(split(token, 0)), toInt(split(token, 1)), toInt(split(token, 2)), toInt(split(token, 3)))
 }
 func chocGlassColorA(token, alpha) {
-    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", split(token, 0), split(token, 1), split(token, 2), alpha)
+    emit msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", toInt(split(token, 0)), toInt(split(token, 1)), toInt(split(token, 2)), toInt(alpha))
 }
 func chocSetBg(view, color)      { msg_1(view, "setBackgroundColor:", color)  emit "1" }
 func chocSetTextColor(tv, color) { msg_1(tv, "setTextColor:", color)          emit "1" }
