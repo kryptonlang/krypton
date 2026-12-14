@@ -77,3 +77,4 @@ scripts/build_tarball_linux.sh
 scripts/build_tarball_linux.sh
 scripts/build_tarball_linux.sh
 /.winbuild_tmp
+/tests
