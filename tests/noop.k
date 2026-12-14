@@ -1,3 +1,0 @@
-just run {
-    print("hello")
-}
