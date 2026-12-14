@@ -317,6 +317,110 @@ func e_ldrOff(rd, imm) {
 func c_push() { emit e_subi(20, 20, 16) + e_str0(0, 20) }
 func c_pop0() { emit e_ldr0(0, 20) + e_addi(20, 20, 16) }
 func c_pop1() { emit e_ldr0(1, 20) + e_addi(20, 20, 16) }
+// ---- wide-immediate helpers (string domain) ----
+// arm64_host runs on the macho runtime, whose ints are magnitude-tagged at
+// 2^32: a tagged 64-bit constant (>= 2^32) cannot exist as an int here. All
+// wide math therefore stays on DECIMAL DIGIT STRINGS; every intermediate int
+// stays below 655360.
+
+// decGE(a, b): 1 iff decimal digit string a >= b (equal lengths normalised
+// by caller; both unsigned, no leading zeros except "0" itself).
+func decGE(a, b) {
+    if len(a) > len(b) { emit "1" }
+    if len(a) < len(b) { emit "0" }
+    let j = 0
+    while j < len(a) {
+        if charCode(a[j]) > charCode(b[j]) { emit "1" }
+        if charCode(a[j]) < charCode(b[j]) { emit "0" }
+        j += 1
+    }
+    emit "1"
+}
+
+// stripDs: remove leading zeros (keep one digit).
+func stripDs(ds) {
+    let i = 0
+    while i < len(ds) - 1 && ds[i] == "0" { i += 1 }
+    emit substring(ds, i, len(ds))
+}
+
+// decDoublePlusOne(ds): returns (2*ds + 1) as a decimal digit string.
+// LSB-first carry pass into a builder (byte semantics, no `+` on digits),
+// then +1 pass, then byte-wise reverse.
+func decDoublePlusOne(ds) {
+    let digs = "0123456789"
+    let rev = sbNew()
+    let carry = 1                       // fold the +1 in as initial carry
+    let j = len(ds) - 1
+    while j >= 0 {
+        let d = (charCode(ds[j]) - 48) * 2 + carry
+        rev = sbAppend(rev, substring(digs, d - d / 10 * 10, d - d / 10 * 10 + 1))
+        carry = d / 10
+        j -= 1
+    }
+    while carry > 0 {
+        rev = sbAppend(rev, substring(digs, carry - carry / 10 * 10, carry - carry / 10 * 10 + 1))
+        carry = carry / 10
+    }
+    let t = sbToString(rev)
+    let out = sbNew()
+    let k = len(t) - 1
+    while k >= 0 {
+        out = sbAppend(out, substring(t, k, k + 1))
+        k -= 1
+    }
+    emit sbToString(out)
+}
+
+// decDivMod65536(ds): long division of decimal string by 65536.
+// Emits "quot,rem": quot MSD-first (leading zeros stripped), rem < 65536.
+// Intermediate rem*10+digit <= 655359 — far below the host int ceiling.
+func decDivMod65536(ds) {
+    let digs = "0123456789"
+    let q = sbNew()
+    let rem = 0
+    let i = 0
+    while i < len(ds) {
+        rem = rem * 10 + (charCode(ds[i]) - 48)
+        let qd = rem / 65536
+        q = sbAppend(q, substring(digs, qd, qd + 1))
+        rem = rem - qd * 65536
+        i += 1
+    }
+    emit stripDs(sbToString(q)) + "," + (rem + "")
+}
+
+// c_loadImmStr(s): x0 = tagged immediate for DECIMAL operand string s.
+// Wide path (s >= 2^31, so tagged >= 2^32): lanes of tv = v*2+1 come from
+// four string long-divisions by 65536 — no int above 655359 is materialized.
+func c_loadImmStr(s) {
+    if decGE(s, "2147483648") == "1" {
+        let tv = decDoublePlusOne(s)
+        let l0 = 0
+        let l1 = 0
+        let l2 = 0
+        let l3 = 0
+        let qm = decDivMod65536(tv)
+        let cpos = indexOf(qm, ",")
+        l0 = toInt(substring(qm, cpos + 1, len(qm)))
+        qm = decDivMod65536(substring(qm, 0, cpos))
+        cpos = indexOf(qm, ",")
+        l1 = toInt(substring(qm, cpos + 1, len(qm)))
+        qm = decDivMod65536(substring(qm, 0, cpos))
+        cpos = indexOf(qm, ",")
+        l2 = toInt(substring(qm, cpos + 1, len(qm)))
+        qm = decDivMod65536(substring(qm, 0, cpos))
+        cpos = indexOf(qm, ",")
+        l3 = toInt(substring(qm, cpos + 1, len(qm)))
+        emit e_movz(0, l0) + e_movk16(0, l1) + e_movk32(0, l2) + e_movk48(0, l3)
+    } else {
+        // Small operand: tag here (tv = 2v+1 < 2^32 for v < 2^31, safe on
+        // the macho host). Missing this tag loads raw even values, which
+        // kp's tst#1 dispatch silently drops (even => pointer => no print).
+        emit c_loadImm(parseImm(s) * 2 + 1)
+    }
+}
+
 func c_loadImm(v) {
     let lo = v % 65536
     if lo < 0 { lo = lo + 65536 }
@@ -325,7 +429,18 @@ func c_loadImm(v) {
     if v < 0 {
         emit e_movz(0, lo) + e_movk16(0, hi) + e_movk32(0, 65535) + e_movk48(0, 65535)
     } else {
-        emit e_movz(0, lo) + e_movk16(0, hi)
+        // KCC_WIDE_INT path: a tagged positive value carrying bits at 32+
+        // needs the full movz + 3x movk sequence. The 2^32 threshold is
+        // expressed as a division chain so this file stays compilable by a
+        // frontend still enforcing the 32-bit literal ceiling.
+        let above32 = v / 65536 / 65536
+        if above32 > 0 {
+            let h2 = above32 % 65536
+            let h3 = above32 / 65536 % 65536
+            emit e_movz(0, lo) + e_movk16(0, hi) + e_movk32(0, h2) + e_movk48(0, h3)
+        } else {
+            emit e_movz(0, lo) + e_movk16(0, hi)
+        }
     }
 }
 func parseImm(s) {
@@ -342,7 +457,13 @@ func parseImm(s) {
 }
 func tagLit(v) { emit v * 2 + 1 }
 func immBytes(s) {
+    // Sized bytes INCLUDE the c_push (8B = 2 instrs). small = movz+movk16
+    // (8B) + push = 16; negative = 4-instr sign-extended (16B) + push = 24;
+    // wide positive (v >= 2^31 => tagged >= 2^32) = movz+3x movk (16B) +
+    // push = 24. String compare only — must match c_loadImmStr exactly
+    // (bytes == sizing invariant).
     if len(s) > 0 && s[0] == "-" { emit "24" }
+    if decGE(s, "2147483648") == "1" { emit "24" }
     emit "16"
 }
 // Scheme A requires every value pointer to be even (bit 0 is the int tag).
@@ -572,6 +693,8 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "bufStr ") { emit "16" }
         if startsWith(bop, "bufSetWordAt ") { emit "44" }
         if startsWith(bop, "bufGetWordAt ") { emit "40" }
+        if startsWith(bop, "bufGetWordAtBE ") { emit "44" }
+        if startsWith(bop, "bufGetDwordAtBE ") { emit "44" }
         if startsWith(bop, "bufSetDwordAt ") { emit "48" }
         if startsWith(bop, "bufGetDwordAt ") { emit "40" }
         if startsWith(bop, "isDigit") { emit "44" }
@@ -594,6 +717,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "toStr") || startsWith(bop, "kr_str") { emit "28" }
         if startsWith(bop, "toInt") { emit "28" }
         if startsWith(bop, "fromCharCode") { emit "40" }
+        
         if startsWith(bop, "isTruthy") { emit "28" }
         if startsWith(bop, "charCode") { emit "28" }
         if startsWith(bop, "charAt") { emit "40" }
@@ -648,6 +772,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "bufGetQword ") { emit "24" }
         if startsWith(bop, "parseInt") { emit "20" }
         if startsWith(bop, "fround") { emit "72" }
+        if startsWith(bop, "pow") { emit "44" }  // pops+untag+bl sPow+retag+push
         if startsWith(bop, "bufGetDword ") { emit "32" }
         if startsWith(bop, "bufGetWord ") { emit "32" }
         if startsWith(bop, "bufSetDword ") { emit "36" }
@@ -1212,6 +1337,14 @@ func emitRepeat(allocOff, thisOff) {
     c = c + e_strb(31, 1) + e_movr(0, 14) + e_movr(30, 26) + e_ret()  // [104] .term: *x1=0; return buf
     emit c
 }
+// emitPow: x0=exp (raw), x1=base (raw) -> x0 = base^exp. 32 bytes.
+func emitPow() {
+    let c = e_movz(2, 1)                                          // [0] result=1
+    c = c + e_cmpi0(0) + e_beq(16)                                // [4] .lp: exp==0 -> .done (24)
+    c = c + e_mul(2, 2, 1) + e_subi(0, 0, 1) + e_b(0 - 16)        // [12] result*=base; exp--; -> .lp (4)
+    c = c + e_movr(0, 2) + e_ret()                                // [24] .done: x0=result
+    emit c
+}
 func emitContains() {
     let c = e_movz(6, 0)                                            // [0] slen=0
     c = c + e_ldrbO(3, 1, 6) + e_cbz(3, 12) + e_addi(6, 6, 1) + e_b(0 - 12)  // [4] strlen(s)->x6
@@ -1484,6 +1617,9 @@ func emitKpDisp(thisOff, siOff, prOff) {
 
 func e_ldrhO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(30816 + xm + p / 65536, p % 65536) }
 func e_ldrhI(wt, xn, off) { let p = (off / 2) * 1024 + xn * 32 + wt  emit wordHL(31040 + p / 65536, p % 65536) }
+// REV16/REV32 (32-bit form): byte-reverse within halves/word. 0x5AC00400 / 0x5AC00800.
+func e_rev16(rd, rn) { let p = rn * 32 + rd  emit wordHL(23232, 1024 + p) }
+func e_rev32(rd, rn) { let p = rn * 32 + rd  emit wordHL(23232, 2048 + p) }
 func e_ldrwO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(47200 + xm + p / 65536, p % 65536) }
 func e_strhR(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(30752 + xm + p / 65536, p % 65536) }
 func e_strw0(wt, xn) { let p = xn * 32 + wt  emit wordHL(47360, p) }
@@ -1756,7 +1892,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 25088
+    let gcRva = helperBaseRVA + 25600   // 49 x 512B helper slots; sPow fills the slot sReadLine left at +25088
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -1805,8 +1941,9 @@ func runIR(inFile, outFile) {
     let sReadLine = helperBaseRVA + 24576
     let sWinArgvInit = helperBaseRVA + 23040
     let sWriteBytes = helperBaseRVA + 24064
+    let sPow = helperBaseRVA + 25088
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 25088 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 25600 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
@@ -1916,7 +2053,7 @@ func runIR(inFile, outFile) {
                 code = sbAppend(code, e_bl(sFBox - (off + 48)) + c_push())
                 off = off + 60
             } else {
-                code = sbAppend(code, c_loadImm(toInt(tagLit(parseImm(operand(ln))))) + c_push())
+                code = sbAppend(code, c_loadImmStr(operand(ln)) + c_push())
                 off = off + toInt(immBytes(operand(ln)))
             }
         }
@@ -2049,8 +2186,10 @@ func runIR(inFile, outFile) {
             if startsWith(b, "bufStr ") { code = sbAppend(code, c_pop0() + c_push())  off = off + 16 }
             if startsWith(b, "bufSetWordAt ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(3, 2) + e_strhR(3, 0, 1) + c_push())  off = off + 44 }
             if startsWith(b, "bufGetWordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrhO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "bufGetWordAtBE ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrhO(0, 1, 0) + e_rev16(0, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
             if startsWith(b, "bufSetDwordAt ") { code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1) + e_asrImm1(3, 2) + e_addr(0, 0, 1) + e_strw0(3, 0) + c_push())  off = off + 48 }
             if startsWith(b, "bufGetDwordAt ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrwO(0, 1, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 40 }
+            if startsWith(b, "bufGetDwordAtBE ") { code = sbAppend(code, c_pop0() + c_pop1() + e_asrImm1(0, 0) + e_ldrwO(0, 1, 0) + e_rev32(0, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
             if startsWith(b, "isDigit") { code = sbAppend(code, c_pop0() + e_ldrb0(1, 0) + e_subi(1, 1, 48) + e_movz(2, 10) + e_cmp(1, 2) + e_cset(0, 3) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
             if startsWith(b, "ptrToInt") { code = sbAppend(code, c_pop0() + e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + 16)) + c_push())  off = off + 28 }
             if startsWith(b, "gcMark") { code = sbAppend(code, e_bl((gcRva + 456) - off) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
@@ -2096,6 +2235,12 @@ func runIR(inFile, outFile) {
                 else { code = sbAppend(code, e_frintp(0, 0)) }
                 code = sbAppend(code, e_bl(sFBox - (off + 16)) + c_push())
                 off = off + 28
+            }
+            if startsWith(b, "pow") {
+                // stack: [base, exp(top)]. c_pop0 -> x0=exp, c_pop1 -> x1=base;
+                // untag both, call sPow (x0=exp loop, x1=base), retag, push.
+                code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + c_pop1() + e_asrImm1(1, 1) + e_bl(sPow - (off + 24)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
+                off = off + 44
             }
             if startsWith(b, "intToFloat") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_scvtf(0, 0) + e_bl(sFBox - (off + 16)) + c_push())  off = off + 28 }
             if startsWith(b, "floatToInt") { code = sbAppend(code, c_pop0() + e_bl(sFLoad1 - (off + 8)) + e_fcvtzs(0, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 32 }
@@ -2390,6 +2535,7 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitExec(sAlloc, sConcat, sExec, RVA_TEXT + 200, RVA_TEXT + 212, RVA_TEXT + 224, RVA_TEXT + 140, RVA_TEXT + 152), 512)
     helpersHx = helpersHx + padTo(emitWinArgvInit(sWinArgvInit, sAlloc, RVA_DATA), 1024)
     helpersHx = helpersHx + padTo(emitWriteBytesWin(sWriteBytes, sAlloc, sStrlen, RVA_TEXT + 116, RVA_TEXT + 104, RVA_TEXT + 152), 512)
+    helpersHx = helpersHx + padTo(emitPow(), 512)
     helpersHx = helpersHx + padTo(emitReadline(sAlloc, RVA_TEXT + 92, RVA_TEXT + 140, sReadLine), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
     // Full-layout invariant: the GC blob must land exactly at gcRva, or every
