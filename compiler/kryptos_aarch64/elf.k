@@ -255,7 +255,7 @@ func emitThreadSpawn() {
     c = sbAppend(c, e_movz(5, 0))            // [56] offset 0
     c = sbAppend(c, e_movz(8, 222) + e_svc())// [60] mmap
     c = sbAppend(c, e_cmpi0(0))              // [68]
-    c = sbAppend(c, e_blt(112))              // [72] -> fail [184]
+    c = sbAppend(c, e_blt(124))              // [72] -> fail [196]
     c = sbAppend(c, e_movr(28, 0))           // [76] x28 = ctrl base
     c = sbAppend(c, e_str8(26, 28, 2))       // [80] ctrl+16 = fnPtr
     c = sbAppend(c, e_str8(27, 28, 3))       // [84] ctrl+24 = arg
@@ -263,36 +263,37 @@ func emitThreadSpawn() {
     c = sbAppend(c, e_str8(9, 28, 4))        // [100] ctrl+32 = opstackTop
     c = sbAppend(c, e_movz(9, 0) + e_movk16(9, 8) + e_addr(9, 28, 9))  // [104] base+524288
     c = sbAppend(c, e_str8(9, 28, 5))        // [116] ctrl+40 = stackTop
-    c = sbAppend(c, c_load64(0, 2428672))    // [120] clone flags 0x250F00
-    c = sbAppend(c, e_ldr8(1, 28, 5))        // [136] stackTop
-    c = sbAppend(c, e_movz(2, 0))            // [140] ptid
-    c = sbAppend(c, e_movz(3, 0))            // [144] tls
-    c = sbAppend(c, e_movr(4, 28))           // [148] ctid = ctrl+0
-    c = sbAppend(c, e_movz(8, 220) + e_svc())// [152] clone
-    c = sbAppend(c, e_cmpi0(0))              // [160]
-    c = sbAppend(c, e_blt(20))               // [164] -> fail [184]
-    c = sbAppend(c, e_cbz(0, 48))            // [168] child -> [216]
-    c = sbAppend(c, e_str0(0, 28))           // [172] parent: store tid
-    c = sbAppend(c, e_movr(0, 28))           // [176] return handle
-    c = sbAppend(c, e_b(8))                  // [180] -> restore [188]
-    c = sbAppend(c, e_movz(0, 0))            // [184] fail: return 0
-    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [188] restore pairs
-    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [192]
-    c = sbAppend(c, e_ldp(25, 26, 31, 2))    // [196]
-    c = sbAppend(c, e_ldp(23, 24, 31, 2))    // [200]
-    c = sbAppend(c, e_ldp(21, 22, 31, 2))    // [204]
-    c = sbAppend(c, e_ldp(19, 20, 31, 2))    // [208]
-    c = sbAppend(c, e_ret())                 // [212]
+    c = sbAppend(c, e_movz(9, 0) + e_movk16(9, 8) + e_str8(9, 28, 10)) // [120] ctrl+80 = size 524288
+    c = sbAppend(c, c_load64(0, 2428672))    // [132] clone flags 0x250F00
+    c = sbAppend(c, e_ldr8(1, 28, 5))        // [148] stackTop
+    c = sbAppend(c, e_movz(2, 0))            // [152] ptid
+    c = sbAppend(c, e_movz(3, 0))            // [156] tls
+    c = sbAppend(c, e_movr(4, 28))           // [160] ctid = ctrl+0
+    c = sbAppend(c, e_movz(8, 220) + e_svc())// [164] clone
+    c = sbAppend(c, e_cmpi0(0))              // [172]
+    c = sbAppend(c, e_blt(20))               // [176] -> fail [196]
+    c = sbAppend(c, e_cbz(0, 48))            // [180] child -> [228]
+    c = sbAppend(c, e_str0(0, 28))           // [184] parent: store tid
+    c = sbAppend(c, e_movr(0, 28))           // [188] return handle
+    c = sbAppend(c, e_b(8))                  // [192] -> restore [200]
+    c = sbAppend(c, e_movz(0, 0))            // [196] fail: return 0
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [200] restore pairs
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [204]
+    c = sbAppend(c, e_ldp(25, 26, 31, 2))    // [208]
+    c = sbAppend(c, e_ldp(23, 24, 31, 2))    // [212]
+    c = sbAppend(c, e_ldp(21, 22, 31, 2))    // [216]
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))    // [220]
+    c = sbAppend(c, e_ret())                 // [224]
     // child path (never returns): fresh sp + x20, push arg, blr fn, result->ctrl+8
-    c = sbAppend(c, e_ldr8(20, 28, 4))       // [216] x20 = opstackTop
-    c = sbAppend(c, e_ldr8(9, 28, 5) + e_addi(31, 9, 0))    // [220] sp = stackTop (add imm Rd=31 is sp; ldr/orr Rt/Rd=31 is xzr)
-    c = sbAppend(c, e_subi(20, 20, 16) + e_ldr8(0, 28, 3) + e_str0(0, 20))  // [224] push arg
-    c = sbAppend(c, e_ldr8(0, 28, 2) + e_blr(0))  // [236] blr fnPtr
-    c = sbAppend(c, e_ldr0(0, 20) + e_str8(0, 28, 1))  // [244] result -> ctrl+8
-    c = sbAppend(c, e_movz(0, 1) + e_str8(0, 28, 6))   // [252] done flag = 1
-    c = sbAppend(c, e_dmbIsh())              // [260]
-    c = sbAppend(c, e_movr(0, 28) + e_movz(1, 1) + e_movz(2, 65535) + e_movk16(2, 32767) + e_movz(8, 98) + e_svc())  // [264] futex WAKE
-    c = sbAppend(c, e_movz(0, 0) + e_movz(8, 93) + e_svc())  // [288] exit(0) this thread
+    c = sbAppend(c, e_ldr8(20, 28, 4))       // [228] x20 = opstackTop
+    c = sbAppend(c, e_ldr8(9, 28, 5) + e_addi(31, 9, 0))    // [232] sp = stackTop (add imm Rd=31 is sp; ldr/orr Rt/Rd=31 is xzr)
+    c = sbAppend(c, e_subi(20, 20, 16) + e_ldr8(0, 28, 3) + e_str0(0, 20))  // [240] push arg
+    c = sbAppend(c, e_ldr8(0, 28, 2) + e_blr(0))  // [252] blr fnPtr
+    c = sbAppend(c, e_ldr0(0, 20) + e_str8(0, 28, 1))  // [260] result -> ctrl+8
+    c = sbAppend(c, e_movz(0, 1) + e_str8(0, 28, 9))   // [268] done flag @+72 = 1
+    c = sbAppend(c, e_dmbIsh())              // [276]
+    c = sbAppend(c, e_movr(0, 28) + e_movz(1, 1) + e_movz(2, 65535) + e_movk16(2, 32767) + e_movz(8, 98) + e_svc())  // [280] futex WAKE
+    c = sbAppend(c, e_movz(0, 0) + e_movz(8, 93) + e_svc())  // [304] exit(0) this thread
     emit sbToString(c)
 }
 // threadJoin: x0=handle -> x0=worker result (waits on done flag, futex on tid)
@@ -301,7 +302,7 @@ func emitThreadJoin() {
     c = sbAppend(c, e_stp(27, 28, 31, -2))   // [0]
     c = sbAppend(c, e_stp(29, 30, 31, -2))   // [4]
     c = sbAppend(c, e_movr(28, 0))           // [8] x28 = handle
-    c = sbAppend(c, e_ldr8(1, 28, 6))        // [12] loop: done flag
+    c = sbAppend(c, e_ldr8(1, 28, 9))        // [12] loop: done flag @+72
     c = sbAppend(c, e_cbnz(1, 32))           // [16] -> done [48]
     c = sbAppend(c, e_movr(0, 28))           // [20] futex uaddr
     c = sbAppend(c, e_ldr0(2, 28))           // [24] val = tid word
@@ -309,10 +310,16 @@ func emitThreadJoin() {
     c = sbAppend(c, e_movz(3, 0))            // [32] timeout NULL
     c = sbAppend(c, e_movz(8, 98) + e_svc())// [36] futex
     c = sbAppend(c, e_b(0 - 32))             // [44] -> loop [12]
-    c = sbAppend(c, e_ldr8(0, 28, 1))        // [48] done: result cell
-    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [52]
-    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [56]
-    c = sbAppend(c, e_ret())                 // [60]
+    c = sbAppend(c, e_ldr8(9, 28, 1))        // [48] done: result -> x9
+    c = sbAppend(c, e_movr(0, 9))            // [52] x0 = result (default return)
+    c = sbAppend(c, e_ldr8(1, 28, 10))       // [56] len @+80
+    c = sbAppend(c, e_cbz(1, 20))            // [60] -> restore [80]
+    c = sbAppend(c, e_movr(0, 28))           // [64]
+    c = sbAppend(c, e_movz(8, 215) + e_svc())// [68] munmap(handle, len)
+    c = sbAppend(c, e_movr(0, 9))            // [76] x0 = result again
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [80] restore
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [84]
+    c = sbAppend(c, e_ret())                 // [88]
     emit sbToString(c)
 }
 // atomicInc: x0=ptr -> x0=new value (ldaxr/stlxr loop, no allocation)
@@ -324,6 +331,137 @@ func emitAtomicInc() {
     c = sbAppend(c, e_cbnz(2, 0 - 12))       // [12] retry -> [0]
     c = sbAppend(c, e_movr(0, 1))            // [16]
     c = sbAppend(c, e_ret())                 // [20]
+    emit sbToString(c)
+}
+// atomicAdd: x0=ptr, x1=delta -> x0=new value (ldaxr/stlxr loop)
+func emitAtomicAdd() {
+    let c = sbNew()
+    c = sbAppend(c, e_ldaxr(2, 0))           // [0] loop
+    c = sbAppend(c, e_addr(2, 2, 1))         // [4] x2 += delta
+    c = sbAppend(c, e_stlxr(3, 2, 0))        // [8]
+    c = sbAppend(c, e_cbnz(3, 0 - 12))       // [12] retry -> [0]
+    c = sbAppend(c, e_movr(0, 2))            // [16]
+    c = sbAppend(c, e_ret())                 // [20]
+    emit sbToString(c)
+}
+// atomicCas: x0=ptr, x1=expected, x2=new -> x0=1 swapped / 0 mismatch
+func emitAtomicCas() {
+    let c = sbNew()
+    c = sbAppend(c, e_ldaxr(3, 0))           // [0] loop
+    c = sbAppend(c, e_cmp(3, 1))             // [4]
+    c = sbAppend(c, e_bne(20))               // [8] -> fail [28]
+    c = sbAppend(c, e_stlxr(4, 2, 0))        // [12]
+    c = sbAppend(c, e_cbnz(4, 0 - 16))       // [16] retry -> [0]
+    c = sbAppend(c, e_movz(0, 1))            // [20]
+    c = sbAppend(c, e_ret())                 // [24]
+    c = sbAppend(c, e_movz(0, 0))            // [28] fail
+    c = sbAppend(c, e_ret())                 // [32]
+    emit sbToString(c)
+}
+// threadCtrlAlloc: -> x0=ctrl (8 MiB mmap: ctrl fields + per-thread heap arena)
+// Layout: +0 tid, +8 result, +16 fn, +24 arg, +32 opstackTop, +40 stackTop,
+//         +48 heapBase, +56 heapEnd, +64 heapPtr, +72 done, +80 total size.
+func emitThreadCtrlAlloc() {
+    let c = sbNew()
+    c = sbAppend(c, e_movz(0, 0))            // [0]
+    c = sbAppend(c, e_movz(1, 0) + e_movk16(1, 128))  // [4] len 8388608
+    c = sbAppend(c, e_movz(2, 3))            // [12]
+    c = sbAppend(c, e_movz(3, 34))           // [16]
+    c = sbAppend(c, e_movn(4, 0))            // [20] fd=-1
+    c = sbAppend(c, e_movz(5, 0))            // [24]
+    c = sbAppend(c, e_movz(8, 222) + e_svc())// [28] mmap
+    c = sbAppend(c, e_cmpi0(0))              // [36]
+    c = sbAppend(c, e_blt(64))               // [40] -> fail [104]
+    c = sbAppend(c, e_movr(9, 0))            // [44] x9 = base
+    c = sbAppend(c, e_movz(10, 0) + e_movk16(10, 8) + e_addr(10, 9, 10))  // [48] heapBase=base+524288
+    c = sbAppend(c, e_str8(10, 9, 6) + e_str8(10, 9, 8))  // [60] +48 heapBase, +64 heapPtr
+    c = sbAppend(c, e_movz(10, 0) + e_movk16(10, 128) + e_addr(10, 9, 10))  // [68] heapEnd=base+8388608
+    c = sbAppend(c, e_str8(10, 9, 7))        // [80] +56 heapEnd
+    c = sbAppend(c, e_movz(10, 0) + e_movk16(10, 128) + e_str8(10, 9, 10)) // [84] +80 size
+    c = sbAppend(c, e_movr(0, 9))            // [96]
+    c = sbAppend(c, e_b(8))                  // [100] -> ret [108]
+    c = sbAppend(c, e_movz(0, 0))            // [104] fail
+    c = sbAppend(c, e_ret())                 // [108]
+    emit sbToString(c)
+}
+// threadSpawn2: x0=fnPtr, x1=arg, x2=ctrl (from threadCtrlAlloc) -> x0=ctrl or 0.
+// Same clone/trampoline as threadSpawn but into the caller's control block,
+// so the worker can use threadArg/threadAlloc with an explicit handle.
+func emitThreadSpawn2() {
+    let c = sbNew()
+    c = sbAppend(c, e_stp(19, 20, 31, -2))   // [0]
+    c = sbAppend(c, e_stp(21, 22, 31, -2))   // [4]
+    c = sbAppend(c, e_stp(23, 24, 31, -2))   // [8]
+    c = sbAppend(c, e_stp(25, 26, 31, -2))   // [12]
+    c = sbAppend(c, e_stp(27, 28, 31, -2))   // [16]
+    c = sbAppend(c, e_stp(29, 30, 31, -2))   // [20]
+    c = sbAppend(c, e_movr(26, 0))           // [24] x26 = fnPtr
+    c = sbAppend(c, e_movr(27, 1))           // [28] x27 = arg
+    c = sbAppend(c, e_movr(28, 2))           // [32] x28 = ctrl
+    c = sbAppend(c, e_cmpi0(28))             // [36]
+    c = sbAppend(c, e_beq(108))              // [40] -> fail [148] (null ctrl)
+    c = sbAppend(c, e_str8(26, 28, 2))       // [44] ctrl+16 = fnPtr
+    c = sbAppend(c, e_str8(27, 28, 3))       // [48] ctrl+24 = arg
+    c = sbAppend(c, e_movz(9, 0) + e_movk16(9, 2) + e_addr(9, 28, 9))  // [52] base+131072
+    c = sbAppend(c, e_str8(9, 28, 4))        // [64] ctrl+32 = opstackTop
+    c = sbAppend(c, e_movz(9, 0) + e_movk16(9, 8) + e_addr(9, 28, 9))  // [68] base+524288
+    c = sbAppend(c, e_str8(9, 28, 5))        // [80] ctrl+40 = stackTop
+    c = sbAppend(c, c_load64(0, 2428672))    // [84] clone flags
+    c = sbAppend(c, e_ldr8(1, 28, 5))        // [100] stackTop
+    c = sbAppend(c, e_movz(2, 0))            // [104]
+    c = sbAppend(c, e_movz(3, 0))            // [108]
+    c = sbAppend(c, e_movr(4, 28))           // [112] ctid
+    c = sbAppend(c, e_movz(8, 220) + e_svc())// [116] clone
+    c = sbAppend(c, e_cmpi0(0))              // [124]
+    c = sbAppend(c, e_blt(20))               // [128] -> fail [148]
+    c = sbAppend(c, e_cbz(0, 48))            // [132] child -> [180]
+    c = sbAppend(c, e_str0(0, 28))           // [136] store tid
+    c = sbAppend(c, e_movr(0, 28))           // [140] return handle
+    c = sbAppend(c, e_b(8))                  // [144] -> restore [152]
+    c = sbAppend(c, e_movz(0, 0))            // [148] fail
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [152]
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [156]
+    c = sbAppend(c, e_ldp(25, 26, 31, 2))    // [160]
+    c = sbAppend(c, e_ldp(23, 24, 31, 2))    // [164]
+    c = sbAppend(c, e_ldp(21, 22, 31, 2))    // [168]
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))    // [172]
+    c = sbAppend(c, e_ret())                 // [176]
+    c = sbAppend(c, e_ldr8(20, 28, 4))       // [180] child: x20=opstackTop
+    c = sbAppend(c, e_ldr8(9, 28, 5) + e_addi(31, 9, 0))  // [184] sp=stackTop
+    c = sbAppend(c, e_subi(20, 20, 16) + e_ldr8(0, 28, 3) + e_str0(0, 20))  // [192] push arg
+    c = sbAppend(c, e_ldr8(0, 28, 2) + e_blr(0))  // [204] blr fn
+    c = sbAppend(c, e_ldr0(0, 20) + e_str8(0, 28, 1))  // [212] result
+    c = sbAppend(c, e_movz(0, 1) + e_str8(0, 28, 9))   // [220] done@+72
+    c = sbAppend(c, e_dmbIsh())              // [228]
+    c = sbAppend(c, e_movr(0, 28) + e_movz(1, 1) + e_movz(2, 65535) + e_movk16(2, 32767) + e_movz(8, 98) + e_svc())  // [232] futex WAKE
+    c = sbAppend(c, e_movz(0, 0) + e_movz(8, 93) + e_svc())  // [256] exit thread
+    emit sbToString(c)
+}
+// threadArg: x0=ctrl -> x0=arg value stored by spawn
+func emitThreadArg() {
+    let c = sbNew()
+    c = sbAppend(c, e_ldr8(0, 0, 3))
+    c = sbAppend(c, e_ret())
+    emit sbToString(c)
+}
+// threadAlloc: x0=ctrl, x1=size -> x0=ptr (16-aligned bump in per-thread heap
+// arena at ctrl+48..+56, cursor ctrl+64) or 0 when exhausted. No GC globals.
+func emitThreadAlloc() {
+    let c = sbNew()
+    c = sbAppend(c, e_movr(12, 0))           // [0] x12 = ctrl
+    c = sbAppend(c, e_movr(13, 1))           // [4] x13 = size
+    c = sbAppend(c, e_addi(13, 13, 15))      // [8]
+    c = sbAppend(c, e_movn(14, 15))          // [12] mask ~15
+    c = sbAppend(c, e_and(13, 13, 14))       // [16] aligned size
+    c = sbAppend(c, e_ldr8(0, 12, 8))        // [20] x0 = heapPtr old
+    c = sbAppend(c, e_addr(1, 0, 13))        // [24] x1 = new ptr
+    c = sbAppend(c, e_ldr8(2, 12, 7))        // [28] x2 = heapEnd
+    c = sbAppend(c, e_cmp(1, 2))             // [32]
+    c = sbAppend(c, e_bhs(12))               // [36] -> fail [48]
+    c = sbAppend(c, e_str8(1, 12, 8))        // [40] heapPtr = new
+    c = sbAppend(c, e_ret())                 // [44]
+    c = sbAppend(c, e_movz(0, 0))            // [48] fail: return 0
+    c = sbAppend(c, e_ret())                 // [52]
     emit sbToString(c)
 }
 // GC runtime blob, generated from tests/gc_runtime_aarch64.s. Entry offsets:
@@ -1516,6 +1654,12 @@ func opBytes(ir, i) {
         if cn == "threadSpawn"  { emit "40" }
         if cn == "threadJoin"   { emit "20" }
         if cn == "atomicInc"    { emit "20" }
+        if cn == "atomicAdd"    { emit "40" }
+        if cn == "atomicCas"    { emit "56" }
+        if cn == "threadCtrlAlloc" { emit "12" }
+        if cn == "threadSpawn2" { emit "56" }
+        if cn == "threadArg"    { emit "20" }
+        if cn == "threadAlloc"  { emit "40" }
         if cn == "ioctl" || cn == "fdReadN" { emit "36" }
         emit "4"
     }
@@ -2187,7 +2331,7 @@ just run {
     let funcTab = sbToString(funcTabB)
 
     let allocOff  = HDR + START + codeSize
-    let gcOff = allocOff + 92*512   // slots 89,90,91 = threadSpawn/threadJoin/atomicInc (Kryptos Slice 1)
+    let gcOff = allocOff + 98*512   // slots 89-97 = threads Slice 1+2 (spawn/join/atomics/ctrl/alloc)
     let dataOff = gcOff + 1280 + 1
     // Load base = 0x7F000000 (= 32512<<16) so the int/pointer threshold is high
     // enough for real ints (matches the x86 backend). The backend itself can't hold
@@ -2411,6 +2555,12 @@ just run {
             if cn == "threadSpawn" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 89*512) - (off + 28)) + c_push())  off = off + 40 }  // fn,arg -> handle
             if cn == "threadJoin"  { code = sbAppend(code, c_pop0() + e_bl((allocOff + 90*512) - (off + 8)) + c_push())  off = off + 20 }  // handle -> worker result
             if cn == "atomicInc"   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 91*512) - (off + 8)) + c_push())  off = off + 20 }  // ptr -> new value
+            if cn == "atomicAdd"   { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 92*512) - (off + 28)) + c_push())  off = off + 40 }  // ptr,delta -> new value
+            if cn == "atomicCas"   { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(12, 1) + c_pop1() + e_movr(0, 1) + e_movr(1, 12) + e_movr(2, 11) + e_bl((allocOff + 93*512) - (off + 44)) + c_push())  off = off + 56 }  // ptr,expected,new -> 1/0
+            if cn == "threadCtrlAlloc" { code = sbAppend(code, e_bl((allocOff + 94*512) - off) + c_push())  off = off + 12 }  // -> ctrl handle
+            if cn == "threadSpawn2" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(12, 1) + c_pop1() + e_movr(0, 1) + e_movr(1, 12) + e_movr(2, 11) + e_bl((allocOff + 95*512) - (off + 44)) + c_push())  off = off + 56 }  // fn,arg,ctrl -> ctrl
+            if cn == "threadArg"   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 96*512) - (off + 8)) + c_push())  off = off + 20 }  // ctrl -> arg
+            if cn == "threadAlloc" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 97*512) - (off + 28)) + c_push())  off = off + 40 }  // ctrl,size -> ptr
             // fdReadN and ioctl are CALL aliases in the frontend, not BUILTINs.
             let callSlot = 0
             if cn == "ioctl" || cn == "fdReadN" { callSlot = toInt(syscallBuiltinSlot(cn)) }
@@ -2427,7 +2577,7 @@ just run {
                 off = off + callArgs * 8 + 12
             }
             if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl((allocOff + 32*512) - (off + 16)) + c_push())  off = off + 28 }  // raw bytes: hex-decode "xHH" -> file
-            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && callSlot == 0 {
+            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && cn != "atomicAdd" && cn != "atomicCas" && cn != "threadCtrlAlloc" && cn != "threadSpawn2" && cn != "threadArg" && cn != "threadAlloc" && callSlot == 0 {
                 let tgt = funcVaddrOf(funcTab, cn)
                 if tabHas(funcTab, cn) == "0" { printErr("elf: error: unresolved call to undefined function: " + cn + "\n")  exit(1) }
                 code = sbAppend(code, e_bl(toInt(tgt) - off))  off = off + 4
@@ -2914,6 +3064,12 @@ just run {
     bb = sbAppend(bb, padTo(emitThreadSpawn(), 512))
     bb = sbAppend(bb, padTo(emitThreadJoin(), 512))
     bb = sbAppend(bb, padTo(emitAtomicInc(), 512))
+    bb = sbAppend(bb, padTo(emitAtomicAdd(), 512))
+    bb = sbAppend(bb, padTo(emitAtomicCas(), 512))
+    bb = sbAppend(bb, padTo(emitThreadCtrlAlloc(), 512))
+    bb = sbAppend(bb, padTo(emitThreadSpawn2(), 512))
+    bb = sbAppend(bb, padTo(emitThreadArg(), 512))
+    bb = sbAppend(bb, padTo(emitThreadAlloc(), 512))
     bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)
     bb = sbAppend(bb, "")

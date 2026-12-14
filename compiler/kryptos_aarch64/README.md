@@ -158,6 +158,33 @@ present). **Execution is not yet proven on this host** — no
 `qemu-aarch64` user-mode runner exists here; the script runs the test
 automatically when one is present and says SKIP-EXEC otherwise.
 
+### Slice 2 (this phase)
+
+- `atomicAdd(ptr, delta)` and `atomicCas(ptr, expected, new)` — `ldaxr`/
+  `stlxr` loops beside `atomicInc` (slots 92–93).
+- Explicit control blocks for allocation-capable workers (slots 94–97):
+  `threadCtrlAlloc()` (8 MiB block: ctrl fields + per-thread raw heap
+  arena), `threadSpawn2(fn, arg, ctrl)`, `threadArg(ctrl)`,
+  `threadAlloc(ctrl, size)` (16-byte bump allocation inside the arena,
+  bounds-checked, touches no GC globals). Layout unified: done flag at
+  +72, total size at +80; Slice-1 `threadSpawn` remains compatible.
+- `threadJoin` now `munmap`s the control block after reading the result
+  (no per-thread leak).
+- Verified by `tests/test-threads.sh` on `tests/test_threads_slice2.k`:
+  Capstone disassembly of the emitted ELF confirms 3× `ldaxr`/`stlxr`,
+  2× `blr` trampolines, `mov sp,x9`, `munmap` (215) in join. Execution
+  still pending a Linux-aarch64/qemu-aarch64 runner (none on this host;
+  script asserts 6765 / 7×4 / 1000 / exactly-one-CAS when available).
+
+## Kernel handoff
+
+`KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as
+`docs/KRYPTOS-COMPILER-HANDOFF.md`) specifies the exact Thompson
+Kernel/KUDO interfaces the compiler runtime and KASH need: syscall ABI
+(numbers/semantics from `elf.k`), the thread control-block/clone/futex
+protocol, KUDO capability checks (fail-closed, `/etc/shadow` hard-deny),
+and the KASH seam mapping. Kernel/IAAS acceptance tests are listed there.
+
 ## Queued next
 
 - **Execute Slice 1:** run `tests/test-threads.sh` on Kryptos/Linux
