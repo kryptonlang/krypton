@@ -3822,7 +3822,7 @@ func funcVAddr(table, name) { emit labelOffset(table, name) }
 // Socam with a stale objk_runtime); fail loudly here instead.
 func callTargetOrDie(table, name) {
     let t = funcVAddr(table, name)
-    if len(t) == 0 { printErr("elf: warning: unresolved call to undefined function: " + name + " (emitting call to base; runtime SIGILL if executed)\n") }
+    if len(t) == 0 { printErr("elf: error: unresolved call to undefined function: " + name + "\n")  exit(1) }
     emit t
 }
 
