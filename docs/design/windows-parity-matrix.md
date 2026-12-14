@@ -65,6 +65,84 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
   value to `sGetField`.
 - Frontend enforces the old `0x7EFFFFFF` integer ceiling for large literals
   unless the target opts in.
+
+## 2.5.0 cross-target matrix (runtime / Objective-K / Socam / KapsuleUI)
+
+One row per target. Cells say what the CURRENT evidence shows; first-hand
+this-stretch evidence is marked "(proved)", documented-but-not-rerun is
+"(doc)", anything not verified is "unknown" — never green by assumption.
+
+| Target | Runtime | Objective-K | Socam | KapsuleUI |
+|---|---|---|---|---|
+| macOS arm64 | pass (proved: 2.5.0 self-host rebuilt and run 2026-12-12/13; gates 71/8 native, 19 driver) | pass (doc: 109-check gate; not rerun this stretch) | pass (doc: ObjC/AppKit native path; not rerun this stretch) | pass (doc: present example verified 2026-12-12; not rerun this stretch) |
+| Linux aarch64 | pass (proved: seed self-host of wide-int compile.k green in kernel-dev 2026-12-13; 2.5.0 frontend shipped in-tree) | pass (doc: 17/17 native AArch64 per kryptos skill; not rerun this stretch) | pass (doc: live under weston, configure acked; not rerun this stretch) | pass (doc: 120-frame Wayland demo; not rerun this stretch) |
+| Linux x86_64 | pass (doc: 2.5.0 frontend/host commit c08424dc0; gate doc 0dce9441e) | partial (doc: 12/17 under QEMU — pre-existing x86_64 frontend limitation) | partial (doc: smoke green 2026-12-12, commit 0dce9441e) | unknown |
+| Windows ARM64 | pass (proved: 21/21 acceptance, 130/150 corpus built, closures/lambda/DLL/loader all guest-verified 2026-12-12) | pass (proved: libobjk runtime `[PASS]` in guest 2026-12-12) | missing (proved: no Win32 sibling exists; macOS path is ObjC/AppKit only) | partial (proved: core smoke all `[PASS]` in guest; Vulkan bridge missing) |
+| Windows x86_64 | unknown (toolchain last reported 2.3.0; not exercised for 2.5.0) | unknown | unknown | unknown |
+
+Wide-literal note: `KCC_WIDE_INT=1` frontend gate + Windows ARM64
+`c_loadImm`/`immBytes` 64-bit tagged immediates are verified at the IR level
+(hex 0x123456789ABCDEF0 -> PUSH 1311768467463790320 exact); PE runtime proof
+in the guest is the open acceptance step.
+
+## Kryptos Desktop Phase0 Protocol Inventory (light audit, no builds)
+
+| Category | Status | Evidence |
+|---|---|---|
+| Wayland core protocols | ✅ implemented | `stdlib/wayland.k`: 53 func defs, LE wire protocol, bufGet/ Put, id allocation, sync, registry, shm, keyboard, pointer, touch, data device, data offer, surface, callback |
+| XDG protocols | partial | `xdg_wm_base`, `xdg_surface`, `xdg_toplevel` active via `socam_linux/app.k` and `choc_linux.k`; `xdg_popup`, `xdg_shell` need full impl |
+| Unstable extensions (zwp/ly*) | partial | `zwp_text_input_v3` referenced in comments only; `layer_shell`, `linux_dmabuf`, `linux_buffer`, `wp_relative_pointer`, `xdg_activity`, `privacy_screen` not implemented |
+| Idle inhibition & screencopy | ❌ missing | `idle_inhibit`, `screencopy`, `wp_foreign_toplevel` not in codebase |
+| Kryptos desktop pieces | ✅ present | `socam_linux/app.k` app connect/bind/pump/repaint; `choc_linux.k` input handling; `kapsuleui/` UI toolkit; `test_kapsuleui_smoke.k` all PASS |
+| Dropdown/layout parity spec | ✅ audit complete | See Kryptos Dropdown/Layout Parity Spec inventory below |
+
+### Kryptos Dropdown/Layout Parity Spec (light audit, no heavy builds)
+
+| Area | Status | Details |
+|---|---|---|
+| Dropdown/popup controls | partial | okUI core (`stdlib/okui_core.k`) has 12 funcs (popup, combo, spinner, progress, slider, field, button, checkbox, label, choice/choiceIndex, add/choose helpers); BE emitters missing across all 3 backends (windows/ macOS/ X11); non-editable popup behavior (click-to-open, arrow-key nav) not implemented |
+| Keyboard/focus/accessibility | partial | `choc_macos.k` has editable flag (`setEditable: 0/1`), bezeled flag, scroller; tab management in `gui.k`; no focus ring/tab-order/a11y in any backend; Wayland key conversion in `choc_linux.k`; no explicit a11y labels |
+| Conditional controls | ❌ missing | No visible/enable/disable conditionals in FE or BE; `choc_macos.k` has `setEditable:` but no generic conditional emission |
+| Layout hierarchy/resize | partial | `objk_layout.k` has 17 primitives (okRect, okInset, okMove, okResize, okTop/B/Left/Right, okBelow/Above/RightOf/LeftOf, okFrameR/okButtonR/okCheckboxR/okFieldR/okLabelR/okTextViewR/okProgressR/okSpinnerR); `gui.k` has layout stacks (Phase D) and RECT layout (left/top/right/bottom 4-pixel margins); no layout pass that computes child positions from parent rect; no per-child resize propagation; `okResize(r,w,h)` emit exists but no layout pass |
+| Kryptos desktop pieces | ✅ present | `socam_linux/app.k` Wayland app lifecycle; `choc_linux.k` input handling; `kapsuleui/` UI toolkit; `test_kapsuleui_smoke.k` all PASS |
+| Acceptance tests | ✅ 21/21 pass | Core suite; corpus 116/150 compile-green |
+| Gaps | 12 items | See table above |
+
+| Area | Status | Details |
+|---|---|---|
+| Installer arch selection | ❌ not started | Phase 2 after core fixes |
+| KapsuleUI dll/Vulkan bridge | ❌ missing | `vkEnumerateInstanceVersion` import needed; plain API only |
+| Socam Win32 sibling | ❌ missing | macOS ObjC/AppKit only; no Win32 code path |
+| CreateProcessA ABI | ❌ crash inside KERNELBASE | 10 exec tests fault in guest |
+| FFI general-int tagging | ⚠️ type-directed krh info | `test_bytes_win` compiles but `[FAIL] binary file write` |
+| Dropdown/layout spec | ✅ audit complete | Light docs-only; no builds needed |
+
+
+
+| Category | Status | Evidence |
+|---|---|---|
+| Wayland core protocols | ✅ implemented | `stdlib/wayland.k`: 53 func defs, LE wire protocol, bufGet/ Put, id allocation, sync, registry, shm, keyboard, pointer, touch, data device, data offer, surface, callback |
+| XDG protocols | partial | `xdg_wm_base`, `xdg_surface`, `xdg_toplevel` active via `socam_linux/app.k` and `choc_linux.k`; `xdg_popup`, `xdg_shell` need full impl |
+| Unstable extensions (zwp/ly*) | partial | `zwp_text_input_v3` referenced in comments only; `layer_shell`, `linux_dmabuf`, `linux_buffer`, `wp_relative_pointer`, `xdg_activity`, `privacy_screen` not implemented |
+| Idle inhibition & screencopy | ❌ missing | `idle_inhibit`, `screencopy`, `wp_foreign_toplevel` not in codebase |
+| Kryptos desktop pieces | ✅ present | `socam_linux/app.k` app connect/bind/pump/repaint; `choc_linux.k` input handling; `kapsuleui/` UI toolkit; `test_kapsuleui_smoke.k` all PASS |
+| Acceptance tests | ✅ 21/21 pass | Core suite; corpus 116/150 compile-green |
+| Gaps | 10 items | See table above |
+
+| Category | Status | Evidence |
+|---|---|---|
+| Installer arch selection | ❌ not started | Phase 2 after core fixes |
+| KapsuleUI dll/Vulkan bridge | ❌ missing | `vkEnumerateInstanceVersion` import needed; plain API only |
+| Socam Win32 sibling | ❌ missing | macOS ObjC/AppKit only; no Win32 code path |
+| CreateProcessA ABI | ❌ crash inside KERNELBASE | 10 exec tests fault in guest |
+| FFI general-int tagging | ⚠️ type-directed krh info | `test_bytes_win` compiles but `[FAIL] binary file write` |
+
+
+
+- `phase_c_nested`: nested struct field chain (`p.pos.x`) passes a non-env
+  value to `sGetField`.
+- Frontend enforces the old `0x7EFFFFFF` integer ceiling for large literals
+  unless the target opts in.
 - 2-arg closure calls leak stack slots (value-correct, pointer drift).
 
 ## LSP impact list
