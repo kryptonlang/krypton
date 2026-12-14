@@ -134,10 +134,24 @@ func chocPopupButton(win, x, y, w, h) {
     emit p
 }
 
-func chocSetText(control, text) { msg_1(control, "setStringValue:", nsString(text))  emit "1" }
+func chocSetText(control, text) {
+    // NSTextField uses setStringValue:; NSTextView uses setString:.
+    // Sending stringValue APIs to a text view crashes (unrecognized selector).
+    if msg_1(control, "respondsToSelector:", sel("setStringValue:")) == 1 {
+        msg_1(control, "setStringValue:", nsString(text))
+    } else {
+        msg_1(control, "setString:", nsString(text))
+    }
+    emit "1"
+}
 
 func chocGetText(control) {
-    let s = msg(control, "stringValue")
+    let s = 0
+    if msg_1(control, "respondsToSelector:", sel("stringValue")) == 1 {
+        s = msg(control, "stringValue")
+    } else {
+        s = msg(control, "string")
+    }
     emit msg(s, "UTF8String")
 }
 
