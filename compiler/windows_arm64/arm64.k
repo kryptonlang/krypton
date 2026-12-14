@@ -668,6 +668,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if cn == "loadLibrary" { emit "20" }
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
+        if cn == "callDll1" { emit "28" }
         if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
             // Win32 import call: pop args into x0.., bl thunk, tag 0/1, push
             let argc = toInt(callArgc(ln))
@@ -782,6 +783,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "loadLibrary") { emit "20" }
         if startsWith(bop, "getProcAddress") { emit "40" }
         if startsWith(bop, "callDll0") { emit "20" }
+        if startsWith(bop, "callDll1") { emit "28" }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -2126,6 +2128,7 @@ func runIR(inFile, outFile) {
             else if cn == "loadLibrary" { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 164) - (off + 8)) + c_push())  off = off + 20 }
             else if cn == "getProcAddress" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
+            else if cn == "callDll1" { code = sbAppend(code, e_ldr0(0, 20) + e_addi(20, 20, 16) + e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 28 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
             else if indexOf("\n" + impNameList + "\n", "\n" + cn + "\n") >= 0 {
                 // Win32 call: the last pushed arg is the last parameter.
@@ -2394,6 +2397,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "loadLibrary") { code = sbAppend(code, c_pop0() + e_bl((RVA_TEXT + 164) - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "getProcAddress") { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(2, 0) + e_movr(0, 1) + e_movr(1, 2) + e_bl((RVA_TEXT + 176) - (off + 28)) + c_push())  off = off + 40 }
             if startsWith(b, "callDll0") { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 24 }
+            if startsWith(b, "callDll1") { code = sbAppend(code, e_ldr0(0, 20) + e_addi(20, 20, 16) + e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 28 }
             if startsWith(b, "print ") {
                 // pop str->x12; handle=GetStdHandle(-11)->x13; len loop in x2;
                 // WriteFile(handle,str,len,&written,0); WriteFile(handle,"\n",1,...);
