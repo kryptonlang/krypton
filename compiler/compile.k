@@ -97,6 +97,7 @@ func decGE(a, b) {
 }
 
 func readNumber(text, i) {
+    let wide = environ("KCC_WIDE_INT")
     let start = i
     // hex literal: 0x... or 0X...
     if text[i] == "0" && i + 1 < len(text) && (text[i + 1] == "x" || text[i + 1] == "X") {
@@ -105,30 +106,45 @@ func readNumber(text, i) {
         while i < len(text) && hexDigitVal(text[i]) >= 0 {
             i += 1
         }
-        // Magnitude guard: the native runtime tags any value >= 0x7F000000 as a
-        // pointer, so building such an int segfaults. Decide on the digit STRING
-        // (before any int math) and fail cleanly instead of crashing.
+        // Magnitude guard. Default (32-bit tagged immediates): values >=
+        // 0x7F000000 are rejected. KCC_WIDE_INT=1 opts into 64-bit tagged
+        // immediates (Scheme A bit-0 tag discriminates on ANY width; the
+        // backend emits movz+3x movk for wide positives). The bound is
+        // checked on the digit STRING (before any int math) so the compiler
+        // itself never materializes the literal: hex guard is digit-count +
+        // first-digit, decimal guard is a decGE string compare. Bounds keep
+        // tagged = 2v+1 strictly positive: v <= 0x3FFFFFFFFFFFFFFF.
         let z = hstart
         while z < i - 1 && text[z] == "0" { z += 1 }   // strip leading zeros
         let sig = i - z                                // significant hex digits
         let over = "0"
-        if sig > 8 { over = "1" }
-        if sig == 8 {
-            let d0 = hexDigitVal(text[z])
-            if d0 > 7 { over = "1" }
-            if d0 == 7 && hexDigitVal(text[z + 1]) == 15 { over = "1" }
+        if wide == "1" {
+            if sig > 16 { over = "1" }
+            if sig == 16 && hexDigitVal(text[z]) > 3 { over = "1" }
+        } else {
+            if sig > 8 { over = "1" }
+            if sig == 8 {
+                let d0 = hexDigitVal(text[z])
+                if d0 > 7 { over = "1" }
+                if d0 == 7 && hexDigitVal(text[z + 1]) == 15 { over = "1" }
+            }
         }
         if over == "1" {
             printErr("kcc: integer literal 0x" + substring(text, hstart, i) + " exceeds the native runtime limit (max 0x7EFFFFFF) — represent it as a string or split it.\n")
             exit(1)
         }
-        let hexVal = 0
-        let k = hstart
+        // Hex -> decimal as a digit string (schoolbook via decMul16Add).
+        // Start at z (leading zeros stripped by the guard) so the digit
+        // string has no leading zeros. The value is NEVER materialized as a
+        // frontend integer — the IR operand is decimal text, which the
+        // target backend parses (windows parseImm handles up to 2^62).
+        let dec = "0"
+        let k = z
         while k < i {
-            hexVal = hexVal * 16 + hexDigitVal(text[k])
+            dec = decMul16Add(dec, hexDigitVal(text[k]))
             k += 1
         }
-        emit hexVal + "," + i
+        emit dec + "," + i
     }
     let dstart = i
     while i < len(text) && isDigit(text[i]) {
@@ -145,16 +161,52 @@ func readNumber(text, i) {
             }
         }
     }
-    // Same magnitude guard for decimal integers (ceiling 0x7F000000 = 2130706432).
+    // Same magnitude guard for decimal integers. Default ceiling
+    // 0x7F000000 = 2130706432; KCC_WIDE_INT=1 raises it to 2^62 (checked as
+    // a digit string, so no large literal is materialized in the compiler).
     if isFloat == "0" && i > dstart {
         let z2 = dstart
         while z2 < i - 1 && text[z2] == "0" { z2 += 1 }
-        if decGE(substring(text, z2, i), "2130706432") == "1" {
+        let decBound = "2130706432"
+        if wide == "1" { decBound = "4611686018427387904" }
+        if decGE(substring(text, z2, i), decBound) == "1" {
             printErr("kcc: integer literal " + substring(text, dstart, i) + " exceeds the native runtime limit (max 2130706431) — represent it as a string or split it.\n")
             exit(1)
         }
     }
     emit substring(text, start, i) + "," + i
+}
+
+// decMul16Add(ds, add): decimal digit string ds (unsigned, no leading zeros)
+// times 16 plus add (0..15), returned as a decimal digit string. Schoolbook
+// carry loop; every intermediate stays <= 159, so the compiler never
+// materializes a big integer (the frontend runtime misreads values >= ~2^35
+// as pointers). Consumed by readNumber's hex path.
+func decMul16Add(ds, add) {
+    let digs = "0123456789"
+    // Build least-significant digit first via sbAppend (byte semantics) and
+    // reverse once at the end. NEVER assemble digits with `+`: `+` on
+    // numeric-looking text performs numeric addition ("1" + "8" -> 9).
+    let sb = sbNew()
+    let carry = add
+    let j = len(ds) - 1
+    while j >= 0 {
+        let v = (charCode(ds[j]) - 48) * 16 + carry
+        // NB: extract digits via substring, never `"" + digit` — `+` on
+        // numeric-looking text performs numeric addition ("1" + "8" -> 9).
+        let d = v - v / 10 * 10
+        sb = sbAppend(sb, substring(digs, d, d + 1))
+        carry = v / 10
+        j -= 1
+    }
+    while carry > 0 {
+        let d = carry - carry / 10 * 10
+        sb = sbAppend(sb, substring(digs, d, d + 1))
+        carry = carry / 10
+    }
+    let out = reverse(sbToString(sb))
+    if out == "" { out = "0" }
+    emit out
 }
 
 func readIdent(text, i) {
@@ -4081,11 +4133,12 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
         let tk = tokAt(tokens, p)
         if tk == "LBRACE" { depth += 1  p += 1  continue }
         if tk == "RBRACE" { depth -= 1  p += 1  continue }
+        let p1 = tokAt(tokens, p + 1)
         // A6 static locals: `static let n = v` — record n as an alias to a
         // unique module global __static_<declpos>_<n> (mangled by the `static`
         // token position, so two functions' statics never collide). References
         // to n in this function resolve to that global (resolveStatic).
-        if tk == "KW:static" && tokAt(tokens, p + 1) == "KW:let" {
+        if tk == "KW:static" && p1 == "KW:let" {
             let snTk = tokAt(tokens, p + 2)
             if len(snTk) >= 3 && substring(snTk, 0, 3) == "ID:" {
                 let snm = substring(snTk, 3, len(snTk))
@@ -4098,7 +4151,7 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
         // A5: `let arr = array(N)` — track arr as __array so arr[i] / arr[i]=v lower
         // to bufGetQwordAt/bufSetQwordAt (8-byte slots). substring, not startsWith==1.
         if tk == "KW:let" {
-            let anTk = tokAt(tokens, p + 1)
+            let anTk = p1
             if len(anTk) >= 3 && substring(anTk, 0, 3) == "ID:" && tokAt(tokens, p + 2) == "ASSIGN" && tokAt(tokens, p + 3) == "ID:array" && tokAt(tokens, p + 4) == "LPAREN" {
                 sb = sbAppend(sb, substring(anTk, 3, len(anTk)) + "|__array\n")
             }
@@ -4107,7 +4160,7 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
         // through the base ptr and s.len/s.cap read the triple. Detect a COLON at
         // bracket depth 1. substring, not startsWith==1 (dead on macho).
         if tk == "KW:let" {
-            let slNm = tokAt(tokens, p + 1)
+            let slNm = p1
             if len(slNm) >= 3 && substring(slNm, 0, 3) == "ID:" && tokAt(tokens, p + 2) == "ASSIGN" {
                 let slSrc = tokAt(tokens, p + 3)
                 if len(slSrc) >= 3 && substring(slSrc, 0, 3) == "ID:" && tokAt(tokens, p + 4) == "LBRACK" {
