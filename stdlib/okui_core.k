@@ -46,12 +46,14 @@ func progress(win, r)           { emit okProgressR(win, r) }
 func spinner(win, r)            { emit okSpinnerR(win, r) }
 func slider(win, r, mn, mx, v)  { emit okSliderR(win, r, mn, mx, v) }
 func choices(win, r)            { emit okComboR(win, r) }
+func popup(win, r)              { emit okPopupR(win, r) }
 
 // Values
 func text(control)              { emit okText(control) }
 func state(control)             { emit okState(control) }
 func choice(combo)              { emit okComboText(combo) }
 func choiceIndex(combo)         { emit okComboIndex(combo) }
+func popupIndex(popup)          { emit okPopupIndex(popup) }
 
 // Action-only helpers
 func doText(control, value)     { emit okSetText(control, value) }
@@ -77,6 +79,8 @@ func doStart(p)                 { emit okStart(p) }
 func doStop(p)                  { emit okStop(p) }
 func doAddChoice(combo, value)  { emit okComboAdd(combo, value) }
 func doChoose(combo, index)     { emit okComboSelect(combo, index) }
+func doAddPopup(popup, value)   { emit okPopupAdd(popup, value) }
+func doPopupChoose(popup, index) { emit okPopupSelect(popup, index) }
 func doClick(control, key, fnPtr) { emit okOn(control, key, fnPtr) }
 func doSet(obj, key, value)     { emit okSet(obj, key, value) }
 func get(obj, key)              { emit okGet(obj, key) }

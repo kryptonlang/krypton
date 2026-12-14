@@ -110,8 +110,9 @@ Scope assessed: FreeBSD x86_64 (the only BSD backend in tree).
 
 ## Notes
 
-- KASH (Krypton Atomic Shell) is hidden/unlisted and makes no 2.5.0
-  release claim in this draft.
-- Site copy for 2.5.0 (KapsuleUI, Kryptic Glass) is prepared locally
-  and built, but **not deployed**; live site still serves the previous
-  copy until Brian approves.
+- Core (all platforms): kapsuleui/geometry @ `k:kapsuleui/geometry` (shebang
+  `#!/kapsules/kash`) — Kryptic Ice theming with variant C baked default.
+- KSH (Krypton Shell) is hidden/unlisted and makes no 2.5.0 release claim.
+- Site copy for 2.5.0 (KapsuleUI, Kryptic Ice) is prepared locally and built,
+  but **not deployed**; live site still serves the previous copy until
+  Brian approves.

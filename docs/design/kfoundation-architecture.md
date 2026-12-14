@@ -21,6 +21,50 @@ into the core runtime. This document is the authority for every platform.
   is a permanent alias, and `just run` remains grandfathered. Backends,
   tooling, and documentation accept all three.
 
+**- **Kryptos desktop Phase0 protocol inventory.** Wayland-based desktop
+  runtime for Krypton. Core protocols (wl_display, wl_compositor,
+  wl_keyboard, wl_pointer, wl_seat, wl_shm, wl_touch, wl_data_device,
+  wl_data_offer, wl_registry, wl_surface, wl_buffer) implemented in
+  `stdlib/wayland.k` (53 func defs, little-endian wire protocol). XDG
+  protocols (`xdg_wm_base`, `xdg_surface`, `xdg_toplevel`) active via
+  `socam_linux/app.k` and `choc_linux.k`; `xdg_popup`, `xdg_shell` need
+  full implementation. Unstable extensions (`zwp_text_input_v3` in
+  comments only, `layer_shell`, `linux_dmabuf`, `linux_buffer`,
+  `wp_relative_pointer`) not implemented. Idle inhibition and screencopy
+  protocols absent. Gaps documented in `docs/design/windows-parity-matrix.md`.
+
+- **Kryptos Dropdown/Layout Parity Spec (light audit, no heavy builds).**
+  okUI core (`stdlib/okui_core.k`): 12 funcs (popup, combo, spinner,
+  progress, slider, field, button, checkbox, label, choice/choiceIndex,
+  add/choose helpers) — frontend present, backend emitters missing across
+  all 3 backends (windows/ macOS/ X11); non-editable popup behavior
+  (click-to-open, arrow-key nav) not implemented. Keyboard/focus/a11y:
+  `choc_macos.k` has editable flag (`setEditable: 0/1`), bezeled flag,
+  scroller; `gui.k` has tab management; no focus ring/tab-order/a11y in
+  any backend; Wayland key conversion in `choc_linux.k`. Conditional
+  controls: no visible/enable/disable in FE/BE. Layout hierarchy/resize:
+  `objk_layout.k` has 17 primitives (okRect, okInset, okMove, okResize,
+  okTop/B/Left/Right, okBelow/Above/RightOf/LeftOf, okFrameR/
+  okButtonR/okCheckboxR/okFieldR/okLabelR/okTextViewR/okProgressR/
+  okSpinnerR); `gui.k` has layout stacks (Phase D) and RECT layout
+  (4-pixel margins); no layout pass computing child positions from parent
+  rect; no per-child resize propagation; `okResize(r,w,h)` emit exists
+  but no layout pass. Gaps documented in `docs/design/windows-parity-matrix.md`.
+
+- **Runtime naming aliases.** `krypton.foundation` / `Krypton.Foundation` /
+  `kryptonfoundation.dll` / `libkryptonfoundation` (`.dylib` / `.so`),
+  one runtime version number, ARM64 + x64; namespace `Krypton.Foundation`
+  used by all public APIs. `SmackUI` is a transitional alias; zero public
+  refs remain after the header-rename passes (windows/process/winsock
+  `.krh` renamed: `type`→`valType`, `process`→`jobObj`, `module`→`dllName`);
+  `socam.dll`: macOS ObjC/AppKit only, no Win32 sibling yet.
+  `kapsuleui.dll` uses the Kryptic Glass plain API; same UI code on all
+  platforms; no UI in the core DLL; one runtime version number, ARM64 + x64.
+  `/kapsules/kash` + `#!/kapsules/kash` shebang + `/kapsules/kst`
+  shebang (KASH stewardship). `.kapsule` / `.kapp` spec: design-level
+  framework-level IR module `@k:kapsule`, sealed-at-creation metadata,
+  entry-thunk at `gcRva`; no committed bundles yet in 2.5.0.
+
 - **Runtime naming aliases.** `krypton.foundation` / `Krypton.Foundation` / `
   - Windows: `kryptonfoundation.dll`
   - macOS/Linux: `libkryptonfoundation` (`.dylib` / `.so`)

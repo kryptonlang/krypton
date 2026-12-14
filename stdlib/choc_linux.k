@@ -200,6 +200,16 @@ func chocWindow(app, title, w, h) {
     let ring = bufNew(72)
     bufSetQwordAt(ring, 48, nextId)
     state = setField(state, "ring", ring)
+    // Wait for the initial xdg configure and ack it before returning:
+    // attaching a buffer before that ack is a fatal protocol error
+    // ("xdg_surface has never been configured") and the compositor
+    // drops the client. The ack happens in _chocDispatchEvent; pump
+    // (nonblocking, throttled inside) until acked, bounded.
+    let ackTries = 0
+    while toInt(getField(state, "acked")) == 0 && ackTries < 250 {
+        state = chocPumpEvents(state)
+        ackTries = ackTries + 1
+    }
     emit state
 }
 

@@ -36,6 +36,7 @@ func okProgressR(win, r)              { emit okProgress(win, okX(r), okY(r), okW
 func okSpinnerR(win, r)               { emit okSpinner(win, okX(r), okY(r), okW(r), okH(r)) }
 func okSliderR(win, r, mn, mx, v)     { emit okSlider(win, okX(r), okY(r), okW(r), okH(r), mn, mx, v) }
 func okComboR(win, r)                 { emit okCombo(win, okX(r), okY(r), okW(r), okH(r)) }
+func okPopupR(win, r)                 { emit okPopup(win, okX(r), okY(r), okW(r), okH(r)) }
 
 func _okRectPart(r, idx) {
     let cur = 0
