@@ -68,7 +68,11 @@ Proven by `tests/test-kash.sh` §3 (3 denied reads, 1 denied write, no
   Linux-aarch64 host or `qemu-aarch64` (not installed here — next step).
 - `tests/test-kash.sh`: dot chain, `&` pipe, aliases, KUDO denial, Thompson
   fail-closed — all pass.
-- `bench/bench-kash.sh`: timings for dot-chain ×1000, pipe ×10000, startup.
+- `bench/bench-kash.sh`: timings for dot-chain (default ×200), pipe
+  ×10000, startup. Measured 2026-12-14: dot-chain ×1000 took 720s —
+  quadratic blowup in interpreter list/string handling; fixing this is
+  first work in the queued concurrency/performance phase. Pipe ×10000
+  and startup are fast (sub-second, warm cache).
 
 ## Queued next (same plan, not this phase)
 
