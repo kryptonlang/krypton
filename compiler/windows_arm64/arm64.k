@@ -672,7 +672,16 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
             // Win32 import call: pop args into x0.., bl thunk, tag 0/1, push
             let argc = toInt(callArgc(ln))
-            emit ((argc * 8 + 32) + "")
+            if cn == "GetFileAttributesA" {
+                // DECIMAL STRING contract (settings.k/fs.k compare string
+                // literals and bitAnd the value): bl thunk; tag; bl sStrInt;
+                // push = argc*8 + 24 (the 20-byte generic tag is replaced by
+                // lsl1+orrImm1+bl = 12). INVALID_FILE_ATTRIBUTES (0xFFFFFFFF)
+                // zero-extends, tags to 0x1FFFFFFFF, and asr#1 decodes exactly.
+                emit ((argc * 8 + 24) + "")
+            } else {
+                emit ((argc * 8 + 32) + "")
+            }
         }
         if indexOf(allFuncs, "\n" + cn + " ") < 0 {
             // indirect closure call: env insert + fp extract + blr
@@ -1817,14 +1826,14 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let STUB = 308
+    let STUB = 380
     let DATA_VSIZE = 268435456
     let OPTOP_OFF = 268435200
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
     // Imported kernel32 functions, in IAT/thunk order (offsets are computed
     // from this list; never hardcode them).
-    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject\nDeleteFileA\nFindFirstFileA\nGetConsoleMode\nGetTempPathA\nGetFileAttributesA\nSetConsoleMode"
+    let impNameList = "ExitProcess\nGetStdHandle\nWriteFile\nCreateFileA\nGetFileSizeEx\nReadFile\nCloseHandle\nLoadLibraryA\nGetProcAddress\nGetEnvironmentVariableA\nCreatePipe\nCreateProcessA\nWaitForSingleObject\nDeleteFileA\nFindFirstFileA\nGetConsoleMode\nGetTempPathA\nGetFileAttributesA\nSetConsoleMode\nCreateDirectoryA\nRemoveDirectoryA\nSetCurrentDirectoryA\nGetCurrentDirectoryA\nMoveFileA\nCopyFileA"
     let nImp = toInt(lineCount(impNameList))
 
     let mainStart = 0 - 1
@@ -2147,11 +2156,20 @@ func runIR(inFile, outFile) {
                     ai = ai - 1
                 }
                 kc = sbAppend(kc, e_bl((RVA_TEXT + 80 + impIdx * 12) - (off + argc * 8)))
-                // BOOL/NULL convention: 0/1 become tagged ints; real handles stay raw.
-                kc = sbAppend(kc, e_movz(9, 2) + e_cmp(0, 9) + e_bhs(8) + e_lsl1(0, 0) + e_orrImm1(0, 0))
+                if cn == "GetFileAttributesA" {
+                    // Tag the raw DWORD, then stringify via sStrInt.
+                    kc = sbAppend(kc, e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + argc * 8 + 12)))
+                } else {
+                    // BOOL/NULL convention: 0/1 become tagged ints; real handles stay raw.
+                    kc = sbAppend(kc, e_movz(9, 2) + e_cmp(0, 9) + e_bhs(8) + e_lsl1(0, 0) + e_orrImm1(0, 0))
+                }
                 kc = sbAppend(kc, e_subi(20, 20, 16) + e_str0(0, 20))
                 code = sbAppend(code, sbToString(kc))
-                off = off + argc * 8 + 32
+                if cn == "GetFileAttributesA" {
+                    off = off + argc * 8 + 24
+                } else {
+                    off = off + argc * 8 + 32
+                }
             }
             else if tabHas(funcTab, cn) == "0" {
                 if tabHas(curSlots, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
@@ -2489,6 +2507,12 @@ func runIR(inFile, outFile) {
     stub = stub + e_adrp(16, RVA_TEXT + 272, iatRva) + e_ldrOff(16, (iatRva % 4096) + 128) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 284, iatRva) + e_ldrOff(16, (iatRva % 4096) + 136) + e_br(16)
     stub = stub + e_adrp(16, RVA_TEXT + 296, iatRva) + e_ldrOff(16, (iatRva % 4096) + 144) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 308, iatRva) + e_ldrOff(16, (iatRva % 4096) + 152) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 320, iatRva) + e_ldrOff(16, (iatRva % 4096) + 160) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 332, iatRva) + e_ldrOff(16, (iatRva % 4096) + 168) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 344, iatRva) + e_ldrOff(16, (iatRva % 4096) + 176) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 356, iatRva) + e_ldrOff(16, (iatRva % 4096) + 184) + e_br(16)
+    stub = stub + e_adrp(16, RVA_TEXT + 368, iatRva) + e_ldrOff(16, (iatRva % 4096) + 192) + e_br(16)
     if len(stub) / 3 != STUB { printErr("windows_arm64 stub size mismatch\n")  exit(1) }
 
     // Runtime helpers (9 slots x 512B) + GC blob (1280B) after main code.
