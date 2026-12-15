@@ -813,6 +813,54 @@ func emitAtomicStore() {
     c = sbAppend(c, e_movr(0, 1) + e_ret())  // [8] return val
     emit sbToString(c)
 }
+// threadJoinTimeout: x0=handle, x1=timeoutMs -> worker result, or -2 on
+// timeout (no wake consumed; worker keeps running and may be joined later),
+// or -1 fail-closed (null handle / negative timeout). ms==0 is a poll.
+// The wait is a futex timed wait per wake cycle (timeout re-armed after
+// spurious/EAGAIN wakes); a wake before the deadline returns promptly.
+func emitThreadJoinTimeout(regOff, opOff, gcSlotOff) {
+    let c = sbNew()
+    c = sbAppend(c, e_stp(27, 28, 31, -2))   // [0]
+    c = sbAppend(c, e_stp(29, 30, 31, -2))   // [4]
+    c = sbAppend(c, e_movr(28, 0))           // [8] handle
+    c = sbAppend(c, e_movr(27, 1))           // [12] timeoutMs
+    c = sbAppend(c, e_cbz(28, 244))          // [16] null -> failret [260]
+    c = sbAppend(c, e_movz(11, 0) + e_cmp(27, 11) + e_blt(232))  // [20] ms<0 -> failret [260]
+    c = sbAppend(c, e_ldr8(1, 28, 9))        // [32] loop: done?
+    c = sbAppend(c, e_cbnz(1, 92))           // [36] -> done [128]
+    c = sbAppend(c, e_subi(31, 31, 16))      // [40] timespec at sp
+    c = sbAppend(c, e_movz(11, 1000) + e_udiv(12, 27, 11) + e_str0(12, 31))  // [44] sec = ms/1000
+    c = sbAppend(c, e_msub(12, 12, 11, 27))  // [56] rem = ms - sec*1000
+    c = sbAppend(c, e_movz(13, 16960) + e_movk16(13, 15) + e_mul(12, 12, 13) + e_str8(12, 31, 1))  // [60] nsec = rem*1e6
+    c = sbAppend(c, e_ldr0(2, 28))           // [76] tid val
+    c = sbAppend(c, e_movr(0, 28) + e_movz(1, 0) + e_addi(3, 31, 0) + e_movz(8, 98) + e_svc())  // [80] futex WAIT timed
+    c = sbAppend(c, e_addi(31, 31, 16))      // [100] sp restore
+    c = sbAppend(c, e_movn(12, 109) + e_cmp(0, 12) + e_beq(8))  // [104] -ETIMEDOUT -> timeout [120]
+    c = sbAppend(c, e_b(0 - 84))             // [116] -> loop [32]
+    c = sbAppend(c, e_movn(0, 1))            // [120] timeout: return -2
+    c = sbAppend(c, e_b(124))                // [124] -> restore [248]
+    c = sbAppend(c, e_ldr8(13, 28, 1))       // [128] done: result -> x13
+    c = sbAppend(c, e_movr(0, 13))           // [132]
+    c = sbAppend(c, e_movz(10, opOff % 65536) + e_movk16(10, 32512 + opOff / 65536))  // [136] mainGB
+    c = sbAppend(c, e_movz(11, gcSlotOff % 65536) + e_movk16(11, 32512 + gcSlotOff / 65536) + e_str0(10, 11))  // [144] restore gc_base_slot
+    c = sbAppend(c, e_movz(9, regOff % 65536) + e_movk16(9, 32512 + regOff / 65536))  // [156] unregister scan
+    c = sbAppend(c, e_movz(10, 0))           // [164] i=0
+    c = sbAppend(c, e_movz(11, 16) + e_cmp(10, 11) + e_bge(48))  // [168] -> unregdone [224]
+    c = sbAppend(c, e_lslImm(11, 10, 3) + e_addr(11, 9, 11) + e_ldr0(11, 11))  // [180]
+    c = sbAppend(c, e_cmp(11, 28) + e_beq(12))  // [192] -> found [208]
+    c = sbAppend(c, e_addi(10, 10, 1) + e_b(0 - 36))  // [200] -> scan [168]
+    c = sbAppend(c, e_lslImm(11, 10, 3) + e_addr(11, 9, 11) + e_movz(12, 0) + e_str0(12, 11))  // [208] zero slot
+    c = sbAppend(c, e_ldr8(1, 28, 10))       // [224] unregdone: len
+    c = sbAppend(c, e_cbz(1, 20))            // [228] -> restore [248]
+    c = sbAppend(c, e_movr(0, 28) + e_movz(8, 215) + e_svc())  // [232] munmap
+    c = sbAppend(c, e_movr(0, 13))           // [244] x0 = result
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [248] restore
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [252]
+    c = sbAppend(c, e_ret())                 // [256]
+    c = sbAppend(c, e_movn(0, 0))            // [260] failret: -1
+    c = sbAppend(c, e_b(0 - 16))             // [264] -> restore [248]
+    emit sbToString(c)
+}
 // GC runtime blob, generated from tests/gc_runtime_aarch64.s. Entry offsets:
 //   rt_alloc 0x80  gc_collect 0x1b4  gc_mark 0x1c8  gc_sweep 0x284
 //   gc_reset 0x328  gc_base_slot 0x360  total 0x368 (padded to 1024)
@@ -2022,6 +2070,7 @@ func opBytes(ir, i) {
         if cn == "atomicSwap"   { emit "40" }
         if cn == "atomicLoad"   { emit "20" }
         if cn == "atomicStore"  { emit "40" }
+        if cn == "threadJoinTimeout" { emit "40" }
         if cn == "ioctl" || cn == "fdReadN" { emit "36" }
         emit "4"
     }
@@ -2693,7 +2742,7 @@ just run {
     let funcTab = sbToString(funcTabB)
 
     let allocOff  = HDR + START + codeSize
-    let gcOff = allocOff + 111*512   // slots 89-110 = threads 1-3 + MPMC channel (4) + work queue (5) + try ops/atomics (6)
+    let gcOff = allocOff + 112*512   // slots 89-111 = threads 1-3 + channel (4) + wq (5) + try/atomics (6) + joinTimeout (7)
     let dataOff = gcOff + 1280 + 1
     // Load base = 0x7F000000 (= 32512<<16) so the int/pointer threshold is high
     // enough for real ints (matches the x86 backend). The backend itself can't hold
@@ -2937,6 +2986,7 @@ just run {
             if cn == "atomicSwap"  { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 108*512) - (off + 28)) + c_push())  off = off + 40 }  // ptr,new -> old
             if cn == "atomicLoad"  { code = sbAppend(code, c_pop0() + e_bl((allocOff + 109*512) - (off + 8)) + c_push())  off = off + 20 }  // ptr -> val (acquire)
             if cn == "atomicStore" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 110*512) - (off + 28)) + c_push())  off = off + 40 }  // ptr,val -> val (release)
+            if cn == "threadJoinTimeout" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 111*512) - (off + 28)) + c_push())  off = off + 40 }  // handle,ms -> result / -2 timeout / -1 invalid
             // fdReadN and ioctl are CALL aliases in the frontend, not BUILTINs.
             let callSlot = 0
             if cn == "ioctl" || cn == "fdReadN" { callSlot = toInt(syscallBuiltinSlot(cn)) }
@@ -2953,7 +3003,7 @@ just run {
                 off = off + callArgs * 8 + 12
             }
             if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl((allocOff + 32*512) - (off + 16)) + c_push())  off = off + 28 }  // raw bytes: hex-decode "xHH" -> file
-            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && cn != "atomicAdd" && cn != "atomicCas" && cn != "threadCtrlAlloc" && cn != "threadSpawn2" && cn != "threadArg" && cn != "threadAlloc" && cn != "chanNew" && cn != "chanSend" && cn != "chanRecv" && cn != "chanClose" && cn != "wqNew" && cn != "wqStart" && cn != "wqSubmit" && cn != "wqClose" && cn != "chanTrySend" && cn != "chanTryRecv" && cn != "atomicSwap" && cn != "atomicLoad" && cn != "atomicStore" && callSlot == 0 {
+            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && cn != "atomicAdd" && cn != "atomicCas" && cn != "threadCtrlAlloc" && cn != "threadSpawn2" && cn != "threadArg" && cn != "threadAlloc" && cn != "chanNew" && cn != "chanSend" && cn != "chanRecv" && cn != "chanClose" && cn != "wqNew" && cn != "wqStart" && cn != "wqSubmit" && cn != "wqClose" && cn != "chanTrySend" && cn != "chanTryRecv" && cn != "atomicSwap" && cn != "atomicLoad" && cn != "atomicStore" && cn != "threadJoinTimeout" && callSlot == 0 {
                 let tgt = funcVaddrOf(funcTab, cn)
                 if tabHas(funcTab, cn) == "0" { printErr("elf: error: unresolved call to undefined function: " + cn + "\n")  exit(1) }
                 code = sbAppend(code, e_bl(toInt(tgt) - off))  off = off + 4
@@ -3459,6 +3509,7 @@ just run {
     bb = sbAppend(bb, padTo(emitAtomicSwap(), 512))
     bb = sbAppend(bb, padTo(emitAtomicLoad(), 512))
     bb = sbAppend(bb, padTo(emitAtomicStore(), 512))
+    bb = sbAppend(bb, padTo(emitThreadJoinTimeout(regOff, opOff, gcOff + 0x360), 512))
     bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)
     bb = sbAppend(bb, "")

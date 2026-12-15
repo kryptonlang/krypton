@@ -134,6 +134,21 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 6 try-op/atomic instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 7 (join timeout) test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice7.k" > "$TMP/slice7.kir"
+"$HOST" "$TMP/slice7.kir" "$TMP/slice7.elf"
+chmod +x "$TMP/slice7.elf"
+file "$TMP/slice7.elf"
+file "$TMP/slice7.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice7 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice7.elf" of="$TMP/payload7.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload7.bin" > "$TMP/slice7.dis"
+  grep -q 'x8, #0x62' "$TMP/slice7.dis" || { echo "FAIL: slice7 futex (98) not found"; exit 1; }
+  grep -q 'udiv' "$TMP/slice7.dis" || { echo "FAIL: slice7 timespec udiv not found"; exit 1; }
+  echo "  slice7 futex timed-wait + timespec setup: present"
+  echo "[threads] PASS: Slice 7 timed-wait instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -176,6 +191,13 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT6" | grep -qx '\-1' || { echo "FAIL: slice6 tryrecv empty must be -1"; exit 1; }
   echo "$OUT6" | grep -qx 'slice6-done' || { echo "FAIL: slice6 completion"; exit 1; }
   echo "[threads] PASS: Slice 6 exec (try ops + atomicSwap/Load/Store) ok"
+  OUT7="$(timeout 120 qemu-aarch64 "$TMP/slice7.elf")"
+  echo "$OUT7"
+  echo "$OUT7" | grep -qx '\-2' || { echo "FAIL: slice7 timeout must return -2 first"; exit 1; }
+  echo "$OUT7" | grep -qx '77' || { echo "FAIL: slice7 wake-before-deadline result"; exit 1; }
+  echo "$OUT7" | grep -qx '\-1' || { echo "FAIL: slice7 null handle must fail closed -1"; exit 1; }
+  echo "$OUT7" | grep -qx 'slice7-done' || { echo "FAIL: slice7 completion"; exit 1; }
+  echo "[threads] PASS: Slice 7 exec (timed wait timeout/wake/denied) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"

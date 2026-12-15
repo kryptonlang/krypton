@@ -336,6 +336,25 @@ OUT="$(KASH_CAPS=write,exec run_kash "$WORK/t13cap2.ks")"
 echo "$OUT" | grep -q 'KUDO denied read (missing CAP_READ)' || fail "tryrecv CAP_READ gate: $OUT"
 pass "try ops: trysend/tryrecv non-blocking semantics + capability gates"
 
+# ── 14. timed wait (waitms): timeout, wake-before-deadline, denied ─────────
+cat > "$WORK/t14.ks" <<EOF
+cd $WORK
+bg sleep 2
+waitms 1 100
+waitms 1 5000
+waitms 99 10
+poll 1
+EOF
+OUT="$(run_kash "$WORK/t14.ks")"
+[ "$(echo "$OUT" | grep -c '^timeout$')" = "1" ] || fail "waitms: exactly one timeout expected: $OUT"
+echo "$OUT" | grep -q 'unknown job 99' || fail "waitms unknown job: $OUT"
+echo "$OUT" | grep -qx 'done' || fail "waitms second call should observe completion (done): $OUT"
+printf 'waitms 1 10\n' > "$WORK/t14cap.ks"
+OUT="$(KASH_CAPS=read,write run_kash "$WORK/t14cap.ks")"
+echo "$OUT" | grep -q 'KUDO denied exec (missing CAP_EXEC)' || fail "waitms CAP_EXEC gate: $OUT"
+grep -q 'kudo-deny op=exec-cap' "$AUDIT" || fail "waitms denial audit record missing"
+pass "waitms: timeout without consuming completion, wake-before-deadline, denied fail-closed"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

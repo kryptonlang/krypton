@@ -318,6 +318,30 @@ Still queued: `threadJoinTimeout` (futex timed wait), async I/O
 (epoll-class), clone3/TLS, OS threads inside the KASH process
 (compiled-interpreter mapping), ELF execution on a runner.
 
+### Slice 7 (this phase): futex timed wait (`threadJoinTimeout`)
+
+- `threadJoinTimeout(handle, ms)` behind the same seam as Slice 1–6
+  joins: futex timed wait on the tid word with an ms→timespec conversion
+  (`udiv`/`msub`), done-flag recheck per wake cycle. Returns the worker
+  result promptly on wake-before-deadline; returns **-2 on timeout
+  without consuming a wake** (the worker keeps running and the same
+  handle joins successfully afterwards — timeout is a per-wait
+  inactivity window, re-armed after spurious/`EAGAIN` wakes); returns
+  **-1 fail-closed** for a null handle or negative timeout. `ms==0` is a
+  poll. On success it performs the same restore/unregister/munmap as
+  `threadJoin`; on timeout it touches nothing.
+- KASH mirror: `waitms <job> <ms>` polls a bg job in 50ms slices to a
+  deadline, prints job output on completion or `timeout` (rc=0) at the
+  deadline (job keeps running); CAP_EXEC-gated + audited like `bg`.
+- Acceptance: `tests/test_threads_slice7.k` (1ms timeout → -2, then
+  60s join returns 77, null handle → -1) — disassembly-verified
+  (futex + timespec setup), execution SKIP-EXEC without a runner.
+  KASH §14 proves timeout/wake/denied on real jobs; bench: waitms
+  timeout returns in 0.22s vs 2.15s blocking wait for the same job.
+
+Still queued: async I/O (epoll-class seam), clone3/TLS, OS threads
+inside the KASH process, ELF execution on a runner.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

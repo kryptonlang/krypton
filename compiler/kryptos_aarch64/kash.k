@@ -677,7 +677,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool trysend tryrecv"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool trysend tryrecv waitms"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -879,6 +879,25 @@ func evalCommand(line) {
         JOBN = JOBN + 1
         varSet("__job" + JOBN, jd)
         emit JOBN + ""
+    }
+    if w == "waitms" {
+        // Timed wait on a bg job: polls completion in 50ms slices until
+        // the deadline; returns job output, or "timeout" (rc=0) when the
+        // deadline passes first — the job keeps running (no wake lost).
+        if kudoCapOk("exec") == "0" { kudoAuditDeny("exec-cap", a1)  printErr("kash: KUDO denied exec (missing CAP_EXEC)\n")  LASTRC = 1  emit "" }
+        let jd = varGet("__job" + a1)
+        if jd == "" { printErr("kash: waitms: unknown job " + a1 + "\n")  LASTRC = 1  emit "" }
+        let left = toInt(a2)
+        while left > 0 && scAsyncDone(jd) == "0" {
+            sysExec("sleep 0.05")
+            left = left - 50
+        }
+        if scAsyncDone(jd) == "1" {
+            let r = scAsyncResult(jd)
+            LASTRC = toInt(getField(r, "rc"))
+            emit trim(getField(r, "out"))
+        }
+        emit "timeout"
     }
     if w == "poll" {
         let jd = varGet("__job" + a1)
