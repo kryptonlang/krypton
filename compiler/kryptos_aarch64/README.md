@@ -191,6 +191,38 @@ skeleton itself is written in a different dialect (single quotes,
 `return`, `loop{}`) that the current frontend does not accept — drift
 reported to the kernel side; only the Kryptos copy was changed here.
 
+### Slice 3 (this phase): per-thread GC roots + thread-safe bump cell
+
+- **Thread registry** (reserved data block, 16 control slots + GC lock):
+  `threadSpawn`/`threadSpawn2` register the control block on success;
+  `threadJoin` unregisters before `munmap`. Main-thread-side only, so
+  registration needs no locking.
+- **Per-thread GC cell:** `threadCtrlAlloc` copies the main GC cell
+  (160 bytes at GB+0, layout decoded from the GC blob: heap bounds
+  +0x40/+0x48/+0x50, stack bound +0x60, heap_top +0x78, opstack bound
+  +0x90) into `ctrl+96` and repoints the bounds at the thread’s own
+  heap/stack/opstack regions. The trampoline swaps `x22` to the
+  per-thread heap base and `gc_base_slot` to the thread cell (only when
+  a heap arena exists); `threadJoin` restores the main cell pointer.
+- **Thread-safe allocation:** the `emitAlloc` wrapper now derives the
+  calling thread’s cell from `x22` by scanning the registry, takes a
+  global GC lock (`ldaxr`/`stlxr` spinlock in the registry block) around
+  the GC blob call, and sets `gc_base_slot` while holding it — so
+  concurrent GC-managed allocation from workers is serialized with the
+  correct per-thread cell, heap bounds, and bump pointer. Collector
+  root scans use the per-thread cell bounds, so worker roots are the
+  worker’s own stack/opstack ranges.
+- Workers may now allocate GC-managed values (strings, builders, lists)
+  safely. Remaining contract notes: do not call the `gcShadow*` builtins
+  from workers (they address the main cell directly), and v1
+  `threadSpawn` blocks (no heap arena) stay allocation-free as before.
+- Verified by `tests/test-threads.sh` on `tests/test_threads_slice3.k`
+  (workers grow StringBuilders via the GC allocator): Capstone
+  disassembly confirms wrapper lock+derive (4× `ldaxr`), trampoline
+  `x22`/cell swap, join restore+munmap. Execution on Linux
+  aarch64/qemu-aarch64 remains unproven (no runner on this host; the
+  script asserts 7250×4 / 1000 / gc-ok-250 / slice3-done when one exists).
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

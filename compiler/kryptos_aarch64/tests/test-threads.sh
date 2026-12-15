@@ -66,6 +66,25 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 2 instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 3 test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice3.k" > "$TMP/slice3.kir"
+"$HOST" "$TMP/slice3.kir" "$TMP/slice3.elf"
+chmod +x "$TMP/slice3.elf"
+file "$TMP/slice3.elf"
+file "$TMP/slice3.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice3 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice3.elf" of="$TMP/payload3.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload3.bin" > "$TMP/slice3.dis"
+  c="$(grep -c ' ldaxr ' "$TMP/slice3.dis" || true)"
+  echo "  slice3 ldaxr: $c (wrapper GC lock + 3 atomic helpers)"
+  [ "$c" -ge 4 ] || { echo "FAIL: slice3 ldaxr count $c < 4"; exit 1; }
+  grep -q 'mov x22, x9' "$TMP/slice3.dis" || { echo "FAIL: slice3 trampoline x22 swap not found"; exit 1; }
+  grep -q 'x8, #0xd7' "$TMP/slice3.dis" || { echo "FAIL: slice3 munmap svc not found"; exit 1; }
+  grep -q 'mov sp, x9' "$TMP/slice3.dis" || { echo "FAIL: slice3 mov sp,x9 not found"; exit 1; }
+  echo "  slice3 trampoline x22/cell swap + munmap: present"
+  echo "[threads] PASS: Slice 3 instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -80,6 +99,13 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT2" | grep -qx '1000' || { echo "FAIL: slice2 atomicAdd lost updates"; exit 1; }
   echo "$OUT2" | grep -qx '1' || { echo "FAIL: slice2 atomicCas exactly-one expected"; exit 1; }
   echo "[threads] PASS: Slice 2 exec (threadAlloc/atomicAdd/atomicCas) ok"
+  OUT3="$(timeout 120 qemu-aarch64 "$TMP/slice3.elf")"
+  echo "$OUT3"
+  [ "$(echo "$OUT3" | grep -c '^7250$')" = "4" ] || { echo "FAIL: slice3 worker GC results"; exit 1; }
+  echo "$OUT3" | grep -qx '1000' || { echo "FAIL: slice3 atomicAdd lost updates"; exit 1; }
+  echo "$OUT3" | grep -qx 'gc-ok-250' || { echo "FAIL: slice3 main GC after joins"; exit 1; }
+  echo "$OUT3" | grep -qx 'slice3-done' || { echo "FAIL: slice3 GC-pressure loop"; exit 1; }
+  echo "[threads] PASS: Slice 3 exec (per-thread GC allocation) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"
