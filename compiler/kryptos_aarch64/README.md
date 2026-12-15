@@ -176,6 +176,21 @@ automatically when one is present and says SKIP-EXEC otherwise.
   still pending a Linux-aarch64/qemu-aarch64 runner (none on this host;
   script asserts 6765 / 7×4 / 1000 / exactly-one-CAS when available).
 
+### Thompson alignment + KUDO audit (this phase)
+
+`kash.k` aligned with Thompson-Kernel `kernel-lang/kash.k` (spec skeleton):
+aliases `ll`/`l`/`h`/`j`/`gc` (`kash_expand_alias`), `CAP_READ` gate per
+dot-chain step (`kash_dot_chain`), `CAP_EXEC` gate on pipe/exec paths
+(`kash_pipe`/`kash_execve`) — caps are session strings in `KASH_CAPS`
+(default `read,write,exec`). Every KUDO denial in the syscall seam
+(`sysRead`/`sysWrite`/`sysExec`/`bgLaunch`) now appends an audit record
+to `$TMPDIR/kash-kudo-audit.log` (`<epoch> kudo-deny op=… path=… caps=…`)
+and fails closed. Proven by `tests/test-kash.sh` §7 (aliases, shadow
+audit record, CAP_READ/CAP_EXEC denials with records). Note the Thompson
+skeleton itself is written in a different dialect (single quotes,
+`return`, `loop{}`) that the current frontend does not accept — drift
+reported to the kernel side; only the Kryptos copy was changed here.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

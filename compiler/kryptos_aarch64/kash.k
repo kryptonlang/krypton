@@ -17,6 +17,11 @@
 // /etc/shadow and /etc/gshadow are always denied, reads and writes fail
 // closed. Writes are allowed only inside the session directory or TMPDIR.
 //
+// Aligned with Thompson-Kernel kernel-lang/kash.k (spec skeleton):
+//   aliases ll/l/h/j/gc (kash_expand_alias), CAP_READ gate per dot-chain
+//   step (kash_dot_chain), CAP_EXEC gate on pipe/exec (kash_pipe/
+//   kash_execve). Caps are session strings in KASH_CAPS (default
+//   "read,write,exec"); every denial writes an audit record (see below).
 // Kernel seam: KASH_KERNEL=linux (default, today) or thompson (later,
 // same API, fail-closed stub until it exists — never claimed present).
 
@@ -33,6 +38,8 @@ let CURDONE = "1"
 let JOBN = 0
 let TASKN = 0
 let QEMPTY = "1"
+let KASH_CAPS = "read,write,exec"
+let HISTORY = ""
 let RS = ""
 let US = ""
 
@@ -183,6 +190,20 @@ func kudoWriteOk(abs) {
     emit "0"
 }
 
+func kudoAuditDeny(op, path) {
+    // Audit record: one line appended to $TMPDIR/kash-kudo-audit.log per
+    // denial. Fail-closed means the operation is refused AND recorded.
+    let rec = scNowEpoch() + " kudo-deny op=" + op + " path=" + path + " caps=" + KASH_CAPS + "\n"
+    let f = scTmpDir() + "/kash-kudo-audit.log"
+    scWriteText(f, scReadTextOr(f, "") + rec)
+    printErr("kash: audit " + rec)
+    emit ""
+}
+
+func kudoCapOk(cap) {
+    emit indexOf("," + KASH_CAPS + ",", "," + cap + ",") >= 0 ? "1" : "0"
+}
+
 func sysKernelOk() {
     if KASH_KERNEL == "thompson" {
         printErr("kash: Thompson kernel seam not implemented yet (fail-closed)\n")
@@ -193,7 +214,14 @@ func sysKernelOk() {
 
 func sysRead(p) {
     let abs = kudoAbs(p)
+    if kudoCapOk("read") == "0" {
+        kudoAuditDeny("read-cap", abs)
+        printErr("kash: KUDO denied read (missing CAP_READ): " + abs + "\n")
+        LASTRC = 1
+        emit ""
+    }
     if kudoDenied(abs) == "1" {
+        kudoAuditDeny("read", abs)
         printErr("kash: KUDO denied read: " + abs + "\n")
         LASTRC = 1
         emit ""
@@ -204,7 +232,14 @@ func sysRead(p) {
 
 func sysWrite(p, text) {
     let abs = kudoAbs(p)
+    if kudoCapOk("write") == "0" {
+        kudoAuditDeny("write-cap", abs)
+        printErr("kash: KUDO denied write (missing CAP_WRITE): " + abs + "\n")
+        LASTRC = 1
+        emit "0"
+    }
     if kudoWriteOk(abs) == "0" {
+        kudoAuditDeny("write", abs)
         printErr("kash: KUDO denied write: " + abs + "\n")
         LASTRC = 1
         emit "0"
@@ -238,6 +273,12 @@ func envPrefix() {
 
 func sysExec(cmd) {
     // Seam: Linux today via the host shell; Kryptos native = execve syscall.
+    if kudoCapOk("exec") == "0" {
+        kudoAuditDeny("exec-cap", kFirstWord(cmd))
+        printErr("kash: KUDO denied exec (missing CAP_EXEC)\n")
+        LASTRC = 1
+        emit ""
+    }
     if sysKernelOk() == "0" { LASTRC = 1  emit "" }
     emit scRun(envPrefix() + cmd)
 }
@@ -603,6 +644,12 @@ func evalChain(expr) {
         if close < 0 { printErr("kash: unbalanced (\n")  LASTRC = 1  emit base }
         let arg = substring(body, par + 1, close)
         let after = substring(body, close + 1, len(body))
+        if kudoCapOk("read") == "0" {
+            kudoAuditDeny("dotchain", "method:." + method)
+            printErr("kash: KUDO denied dot-chain (missing CAP_READ)\n")
+            LASTRC = 1
+            emit ""
+        }
         let wasList = kStarts(base, "[")
         if wasList == "1" { base = applyMethod(base, method, arg) }
         if wasList == "0" {
@@ -619,7 +666,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -688,9 +735,15 @@ func kashLockRelease(lockPath) {
 func bgLaunch(rest) {
     // KUDO lexical fail-closed scan: denied paths anywhere in the command
     // text abort the launch before any process/thread starts.
-    if indexOf(rest, "/etc/shadow") >= 0 { printErr("kash: KUDO denied read: /etc/shadow\n")  LASTRC = 1  emit "" }
-    if indexOf(rest, "/etc/gshadow") >= 0 { printErr("kash: KUDO denied read: /etc/gshadow\n")  LASTRC = 1  emit "" }
-    if indexOf(rest, "/.ssh/id_") >= 0 { printErr("kash: KUDO denied read: private key\n")  LASTRC = 1  emit "" }
+    if kudoCapOk("exec") == "0" {
+        kudoAuditDeny("exec-cap", kFirstWord(rest))
+        printErr("kash: KUDO denied exec (missing CAP_EXEC)\n")
+        LASTRC = 1
+        emit ""
+    }
+    if indexOf(rest, "/etc/shadow") >= 0 { kudoAuditDeny("read", "/etc/shadow")  printErr("kash: KUDO denied read: /etc/shadow\n")  LASTRC = 1  emit "" }
+    if indexOf(rest, "/etc/gshadow") >= 0 { kudoAuditDeny("read", "/etc/gshadow")  printErr("kash: KUDO denied read: /etc/gshadow\n")  LASTRC = 1  emit "" }
+    if indexOf(rest, "/.ssh/id_") >= 0 { kudoAuditDeny("read", "private-key")  printErr("kash: KUDO denied read: private key\n")  LASTRC = 1  emit "" }
     if sysKernelOk() == "0" { LASTRC = 1  emit "" }
     emit scAsyncStart("cd " + _scQ(KWD) + " && " + rest)
 }
@@ -743,23 +796,23 @@ func evalCommand(line) {
         emit ""
     }
     if w == "mkdir" {
-        if kudoWriteOk(kudoAbs(a1)) == "0" { printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoWriteOk(kudoAbs(a1)) == "0" { kudoAuditDeny("write", kudoAbs(a1))  printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         scMkdirp(kudoAbs(a1))
         emit ""
     }
     if w == "touch" {
-        if kudoWriteOk(kudoAbs(a1)) == "0" { printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoWriteOk(kudoAbs(a1)) == "0" { kudoAuditDeny("write", kudoAbs(a1))  printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         scTouch(kudoAbs(a1))
         emit ""
     }
     if w == "cp" {
-        if kudoDenied(kudoAbs(a1)) == "1" { printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
-        if kudoWriteOk(kudoAbs(a2)) == "0" { printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
+        if kudoDenied(kudoAbs(a1)) == "1" { kudoAuditDeny("read", kudoAbs(a1))  printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoWriteOk(kudoAbs(a2)) == "0" { kudoAuditDeny("write", kudoAbs(a2))  printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         emit scCopy(kudoAbs(a1), kudoAbs(a2)) == "1" ? "" : "cp failed"
     }
     if w == "mv" {
-        if kudoDenied(kudoAbs(a1)) == "1" { printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
-        if kudoWriteOk(kudoAbs(a2)) == "0" { printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
+        if kudoDenied(kudoAbs(a1)) == "1" { kudoAuditDeny("read", kudoAbs(a1))  printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoWriteOk(kudoAbs(a2)) == "0" { kudoAuditDeny("write", kudoAbs(a2))  printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         emit scMove(kudoAbs(a1), kudoAbs(a2)) == "1" ? "" : "mv failed"
     }
     if w == "rm" {
@@ -928,6 +981,38 @@ func evalCommand(line) {
         }
         emit out
     }
+    if w == "ll" { emit sysExec("ls -la " + _scQ(a1 == "" ? KWD : kudoAbs(a1))) }
+    if w == "l" { emit sysExec("ls -CF " + _scQ(a1 == "" ? KWD : kudoAbs(a1))) }
+    if w == "gc" { emit sysExec("git checkout " + rest) }
+    if w == "j" {
+        let out = ""
+        let i = 1
+        while i <= JOBN {
+            let jd = varGet("__job" + i)
+            if jd != "" {
+                let r = scAsyncResult(jd)
+                if out != "" { out = out + "\n" }
+                out = out + "[" + i + "] " + getField(r, "done") + " " + jd
+            }
+            i = i + 1
+        }
+        emit out
+    }
+    if w == "h" {
+        let out = ""
+        let n = toInt(kWordCount2(HISTORY))
+        elemsReset(HISTORY)
+        let idx = 1
+        while CURDONE == "0" {
+            elemsNext()
+            if CURELEM != "" {
+                if out != "" { out = out + "\n" }
+                out = out + idx + "  " + CURELEM
+                idx = idx + 1
+            }
+        }
+        emit out
+    }
     if w == "exit" { emit "KASH_EXIT_SENTINEL" }
     printErr("kash: unknown command: " + w + "\n")
     LASTRC = 127
@@ -1015,9 +1100,22 @@ func pipeStage(value, stage) {
 
 // ── line evaluation ─────────────────────────────────────────────────────────
 
+func lastHistLine() {
+    let at = 0
+    let i = len(HISTORY) - 1
+    while i >= 0 {
+        if HISTORY[i] == RS { at = i + 1 }
+        if at > 0 { i = 0 - 1 }
+        if at == 0 { i = i - 1 }
+    }
+    emit substring(HISTORY, at, len(HISTORY))
+}
+
 func evalLine(raw) {
     let line = trim(raw)
     if line == "" { emit "0" }
+    if HISTORY == "" { HISTORY = line }
+    if HISTORY != "" && lastHistLine() != line { HISTORY = HISTORY + RS + line }
     if kStarts(line, "#") == "1" { emit "0" }
     if line == "exit" { emit "1" }
 
@@ -1080,6 +1178,7 @@ just run {
     US = fromCharCode(31)
     KWD = scCwd()
     KASH_KERNEL = scEnvOr("KASH_KERNEL", "linux")
+    KASH_CAPS = scEnvOr("KASH_CAPS", "read,write,exec")
     if argCount() >= 1 && arg(0) == "-c" {
         if argCount() >= 2 { evalLine(arg(1)) }
     }

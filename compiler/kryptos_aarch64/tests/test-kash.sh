@@ -181,7 +181,45 @@ LAST="$(echo "$OUT" | tail -n 1 | tr -d ' \r')"
 [ "$LAST" = "100" ] || fail "aincr lost updates: final=$LAST (expected 100): $OUT"
 pass "cross-process: chan recv got all 4 bg senders exactly once; 4x aincr 25 = 100 exact (no lost updates)"
 
-# ── 6. Thompson seam fails closed (not implemented, never claimed) ─────────
+# ── 7. Thompson alignment: aliases ll/l/j/h, KUDO audit record, CAP gates ──
+AUDIT="${TMPDIR:-/tmp}/kash-kudo-audit.log"
+rm -f "$AUDIT"
+cat > "$WORK/t7.ks" <<EOF
+cd $WORK
+ll
+l
+bg echo jobx
+wait 1
+j
+h
+cat /etc/shadow
+EOF
+OUT="$(run_kash "$WORK/t7.ks")"
+echo "$OUT" | grep -q 'total ' || fail "ll alias (ls -la): $OUT"
+echo "$OUT" | grep -q 'made/' || fail "l alias (ls -CF dir suffix): $OUT"
+echo "$OUT" | grep -q '\[1\] 1 ' || fail "j jobs listing: $OUT"
+echo "$OUT" | grep -q 'bg echo jobx' || fail "h history contains bg line: $OUT"
+echo "$OUT" | grep -q 'KUDO denied read: /etc/shadow' || fail "shadow denial message: $OUT"
+[ -f "$AUDIT" ] || fail "audit log missing at $AUDIT"
+grep -q 'kudo-deny op=read path=/etc/shadow' "$AUDIT" || fail "audit record for shadow denial missing: $(cat "$AUDIT")"
+pass "alignment: ll/l/j/h aliases work; shadow denial writes audit record"
+
+# CAP gates (Thompson kash_dot_chain CAP_READ / kash_pipe+kash_execve CAP_EXEC)
+printf 'cd %s\ncat notes.txt\n' "$WORK" > "$WORK/t7cap.ks"
+OUT="$(KASH_CAPS=write run_kash "$WORK/t7cap.ks")"
+echo "$OUT" | grep -q 'KUDO denied read (missing CAP_READ)' || fail "CAP_READ gate on cat: $OUT"
+grep -q 'kudo-deny op=read-cap path=' "$AUDIT" || fail "audit record for CAP_READ denial missing"
+printf 'let data = [{"name":"ana","active":true}]\ndata.filter(&.active)\n' > "$WORK/t7cap2.ks"
+OUT="$(KASH_CAPS=write run_kash "$WORK/t7cap2.ks")"
+echo "$OUT" | grep -q 'KUDO denied dot-chain (missing CAP_READ)' || fail "CAP_READ gate on dot-chain: $OUT"
+echo "$OUT" | grep -q 'ana' && fail "dot-chain leaked data without CAP_READ: $OUT" || true
+grep -q 'kudo-deny op=dotchain' "$AUDIT" || fail "audit record for dotchain denial missing"
+printf 'cd %s\nbg echo hi\n' "$WORK" > "$WORK/t7cap3.ks"
+OUT="$(KASH_CAPS=read,write run_kash "$WORK/t7cap3.ks")"
+echo "$OUT" | grep -q 'KUDO denied exec (missing CAP_EXEC)' || fail "CAP_EXEC gate on bg: $OUT"
+pass "capability gates: CAP_READ (cat + dot-chain), CAP_EXEC (bg) deny fail-closed with audit records"
+
+# ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"
 pass "syscall seam: KASH_KERNEL=thompson fails closed (stub, documented)"
