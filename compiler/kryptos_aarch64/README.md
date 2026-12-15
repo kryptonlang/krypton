@@ -385,6 +385,19 @@ suffix safety, overwrite, incr).
 Still queued: epoll numbers verification (kernel side), clone3/TLS,
 OS threads inside the KASH process, ELF execution on a runner.
 
+### Performance: one-shot channel operations (this phase)
+
+File-backed channel ops (`send`/`recv`/`trysend`/`tryrecv`/`aincr`)
+previously took ~6 shell forks per operation (lock acquire/release via
+separate calls, `ls|grep -c` counts, `cat`, `rm`…). They now run as one
+locked shell invocation per op (`shellOnce`: mkdir-lock, seq/count
+files maintained under the lock, glob+`read` builtins for the recv
+path, one retry loop on lock contention). Dead lock helpers removed.
+Measured (warm, same bench scripts): in-session 1000 send+1000 recv
+71.67s → 41.54s; cross-process 4×250+1000 recv 72.11s → 31.16s; try ops
+72.16s → 39.69s. Semantics unchanged (cap gates, would-block vs silent
+try-empty, FULL sentinel, aincr totals all regression-proven).
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

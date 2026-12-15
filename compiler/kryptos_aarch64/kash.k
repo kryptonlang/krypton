@@ -753,22 +753,7 @@ func qCount(q) {
     emit n + ""
 }
 
-func kashLockAcquire(lockPath) {
-    let tries = 0
-    let ok = "0"
-    while tries < 2000 && ok == "0" {
-        let r = trim(scRun("mkdir " + _scQ(lockPath) + " 2>/dev/null; echo $?"))
-        if r == "0" { ok = "1" }
-        if ok == "0" { scSleepMs(2) }
-        tries = tries + 1
-    }
-    emit ok
-}
 
-func kashLockRelease(lockPath) {
-    scRemove(lockPath)
-    emit ""
-}
 
 func bgLaunch(rest) {
     // KUDO lexical fail-closed scan: denied paths anywhere in the command
@@ -795,10 +780,19 @@ func chanDir(name) {
     emit scTmpDir() + "/kash-chan-" + name
 }
 
-func pad6(n) {
-    let s = n + ""
-    while len(s) < 6 { s = "0" + s }
-    emit s
+
+func shellOnce(cmd) {
+    // Run a one-shot locked shell operation; retry while the mkdir lock
+    // is held by a peer (empty output == lock busy exit). Returns trimmed
+    // stdout, or "" after 40 tries.
+    let tries = 0
+    let out = ""
+    while tries < 40 && out == "" {
+        out = trim(scRun(cmd))
+        if out == "" { scRun("sleep 0.01") }
+        tries = tries + 1
+    }
+    emit out
 }
 
 func taskDrainOldest() {
@@ -986,97 +980,43 @@ func evalCommand(line) {
         if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
-        scMkdirp(dir)
-        let lock = dir + "/lock"
-        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let existing = trim(scRun("ls " + _scQ(dir) + " 2>/dev/null | grep -c '^m' || true"))
-        let cnt = toInt(existing)
-        if cnt >= 1024 {
-            kashLockRelease(lock)
-            printErr("kash: channel full (cap 1024): " + a1 + "\n")
-            LASTRC = 1
-            emit ""
-        }
-        let seq = toInt(scReadTextOr(dir + "/seq", "0"))
+        if scIsDir(dir) == "0" { scMkdirp(dir) }
         let msg = kRest(rest)
-        scWriteText(dir + "/m" + pad6(seq) + ".txt", msg)
-        scWriteText(dir + "/seq", seq + 1 + "")
-        kashLockRelease(lock)
-        emit cnt + 1 + ""
+        let out = shellOnce("cd " + _scQ(dir) + " && mkdir lock 2>/dev/null || exit 9; n=0; [ -f seq ] && IFS= read -r n < seq; c=0; [ -f count ] && IFS= read -r c < count; if [ $c -ge 1024 ]; then rmdir lock; echo FULL; exit 0; fi; printf %s " + _scQ(msg) + " > m$(printf %06d $n).txt; echo $((n+1)) > seq; echo $((c+1)) > count; rmdir lock; echo $((c+1))")
+        if out == "" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        if out == "FULL" { printErr("kash: channel full (cap 1024): " + a1 + "\n")  LASTRC = 1  emit "" }
+        emit out
     }
     if w == "recv" {
         if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", a1)  printErr("kash: KUDO denied read (missing CAP_READ): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
-        scMkdirp(dir)
-        let lock = dir + "/lock"
-        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let listing = scRun("ls " + _scQ(dir) + " 2>/dev/null")
-        let first = ""
-        let n = lineCount(listing)
-        let i = 0
-        while i < n {
-            let ln = trim(getLine(listing, i))
-            if kStarts(ln, "m") == "1" && kEnds(ln, ".txt") == "1" { first = ln }
-            if first != "" { i = n }
-            i = i + 1
-        }
-        if first == "" {
-            kashLockRelease(lock)
-            printErr("kash: recv would block (empty channel): " + a1 + "\n")
-            LASTRC = 1
-            emit ""
-        }
-        let msg = scReadText(dir + "/" + first)
-        scRemoveFile(dir + "/" + first)
-        kashLockRelease(lock)
-        emit msg
+        if scIsDir(dir) == "0" { scMkdirp(dir) }
+        let out = shellOnce("cd " + _scQ(dir) + " && mkdir lock 2>/dev/null || exit 9; f=; for x in m*.txt; do [ -f \"$x\" ] && { f=$x; break; }; done; if [ -z \"$f\" ]; then rmdir lock; echo __KASH_EMPTY__; exit 0; fi; IFS= read -r line < \"$f\"; printf %s \"$line\"; rm -f \"$f\"; c=0; [ -f count ] && IFS= read -r c < count; if [ $c -gt 0 ]; then echo $((c-1)) > count; fi; rmdir lock")
+        if out == "" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        if out == "__KASH_EMPTY__" { printErr("kash: recv would block (empty channel): " + a1 + "\n")  LASTRC = 1  emit "" }
+        emit out
     }
     if w == "trysend" {
         if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
-        scMkdirp(dir)
-        let lock = dir + "/lock"
-        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let existing = trim(scRun("ls " + _scQ(dir) + " 2>/dev/null | grep -c '^m' || true"))
-        let cnt = toInt(existing)
-        if cnt >= 1024 {
-            kashLockRelease(lock)
-            emit "0"
-        }
-        let seq = toInt(scReadTextOr(dir + "/seq", "0"))
+        if scIsDir(dir) == "0" { scMkdirp(dir) }
         let msg = kRest(rest)
-        scWriteText(dir + "/m" + pad6(seq) + ".txt", msg)
-        scWriteText(dir + "/seq", seq + 1 + "")
-        kashLockRelease(lock)
-        emit cnt + 1 + ""
+        let out = shellOnce("cd " + _scQ(dir) + " && mkdir lock 2>/dev/null || exit 9; n=0; [ -f seq ] && IFS= read -r n < seq; c=0; [ -f count ] && IFS= read -r c < count; if [ $c -ge 1024 ]; then rmdir lock; echo FULL; exit 0; fi; printf %s " + _scQ(msg) + " > m$(printf %06d $n).txt; echo $((n+1)) > seq; echo $((c+1)) > count; rmdir lock; echo $((c+1))")
+        if out == "" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        if out == "FULL" { emit "0" }
+        emit out
     }
     if w == "tryrecv" {
         if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", a1)  printErr("kash: KUDO denied read (missing CAP_READ): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
-        scMkdirp(dir)
-        let lock = dir + "/lock"
-        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let listing = scRun("ls " + _scQ(dir) + " 2>/dev/null")
-        let first = ""
-        let n = lineCount(listing)
-        let i = 0
-        while i < n {
-            let ln = trim(getLine(listing, i))
-            if kStarts(ln, "m") == "1" && kEnds(ln, ".txt") == "1" { first = ln }
-            if first != "" { i = n }
-            i = i + 1
-        }
-        if first == "" {
-            kashLockRelease(lock)
-            emit ""
-        }
-        let msg = scReadText(dir + "/" + first)
-        scRemoveFile(dir + "/" + first)
-        kashLockRelease(lock)
-        emit msg
+        if scIsDir(dir) == "0" { scMkdirp(dir) }
+        let out = shellOnce("cd " + _scQ(dir) + " && mkdir lock 2>/dev/null || exit 9; f=; for x in m*.txt; do [ -f \"$x\" ] && { f=$x; break; }; done; if [ -z \"$f\" ]; then rmdir lock; echo __KASH_EMPTY__; exit 0; fi; IFS= read -r line < \"$f\"; printf %s \"$line\"; rm -f \"$f\"; c=0; [ -f count ] && IFS= read -r c < count; if [ $c -gt 0 ]; then echo $((c-1)) > count; fi; rmdir lock")
+        if out == "" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        if out == "__KASH_EMPTY__" { emit "" }
+        emit out
     }
     if w == "incr" || w == "decr" {
         let delta = a2 == "" ? 1 : toInt(a2)
@@ -1095,14 +1035,11 @@ func evalCommand(line) {
         // mkdir lock in TMPDIR, so concurrent aincr calls never lose updates.
         if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied counter name: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let file = scTmpDir() + "/kash-atomic-" + a1 + ".txt"
-        let lock = file + ".lock"
-        if kashLockAcquire(lock) == "0" { printErr("kash: atomic lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
-        let cur = toInt(trim(scReadTextOr(file, "0")))
-        let nv = cur + (a2 == "" ? 1 : toInt(a2))
-        scWriteText(file, nv + "")
-        kashLockRelease(lock)
-        emit nv + ""
+        let delta = a2 == "" ? 1 : toInt(a2)
+        let file = "kash-atomic-" + a1 + ".txt"
+        let out = shellOnce("cd " + _scQ(scTmpDir()) + " && mkdir " + file + ".lock 2>/dev/null || exit 9; cur=0; [ -f " + file + " ] && IFS= read -r cur < " + file + "; nv=$((cur + " + delta + ")); printf %s $nv > " + file + "; rmdir " + file + ".lock; echo $nv")
+        if out == "" { printErr("kash: atomic lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        emit out
     }
     if w == "pool" {
         varSet("__pooln", a1)
