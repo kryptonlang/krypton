@@ -390,6 +390,15 @@ echo "$OUT" | grep -qx 'overwritten' || fail "varstore: overwrite same var: $OUT
 echo "$OUT" | grep -qx '2' || fail "varstore: incr after overwrites: $OUT"
 pass "varstore: suffix-safe lookup, overwrite-in-place, incr intact (indexOf spans)"
 
+# ── 17. sleep alias actually sleeps (shell-backed, sanitized int) ──────────
+printf 'sleep 1\necho slept-ok\n' > "$WORK/t17.ks"
+S0="$(date +%s)"
+OUT="$(run_kash "$WORK/t17.ks")"
+S1="$(date +%s)"
+echo "$OUT" | grep -qx 'slept-ok' || fail "sleep alias output: $OUT"
+[ $((S1 - S0)) -ge 1 ] || fail "sleep 1 returned in $((S1 - S0))s (alias must really sleep)"
+pass "sleep alias: sleeps >=1s (shell-backed, int-sanitized) + completes"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

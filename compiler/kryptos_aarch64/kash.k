@@ -43,6 +43,12 @@ let HISTORY = ""
 let CACHE_SRC = ""
 let CACHE_ELEMS = ""
 let ELEMS_N = 0
+let ARRSRC = ""
+let ARRPOS = 0
+let ARRDEPTH = 0
+let ARRINSTR = "0"
+let ARRESC = "0"
+let ARELEM_OK = "0"
 let RS = ""
 let US = ""
 
@@ -358,41 +364,49 @@ func varSet(name, value) {
 
 // ── JSON list helpers (elements are RS-joined JSON texts) ───────────────────
 
-func jsonElems(arr) {
-    ELEMS_N = 0
-    let out = ""
-    let depth = 0
-    let inStr = "0"
-    let esc = "0"
-    let cur = ""
-    let i = 1
-    let end = len(arr) - 1
-    while i < end {
-        let ch = arr[i]
-        let isSep = (inStr == "0" && ch == "," && depth == 0) ? "1" : "0"
-        if isSep == "1" {
-            out = out + trim(cur) + RS
-            ELEMS_N = ELEMS_N + 1
-            cur = ""
-        }
-        if isSep == "0" {
-            let wasEsc2 = esc
-            if esc == "1" { esc = "0" }
-            if wasEsc2 == "0" && ch == "\\" && inStr == "1" { esc = "1" }
-            if wasEsc2 == "0" && ch == "\"" { inStr = inStr == "1" ? "0" : "1" }
-            if inStr == "0" {
-                if ch == "{" || ch == "[" { depth = depth + 1 }
-                if ch == "}" || ch == "]" { depth = depth - 1 }
-            }
-            cur = cur + ch
+func arrReset(arr) {
+    // Streaming cursor over a JSON array text: elements are produced
+    // one at a time by arrNext() with no intermediate joined string,
+    // so method passes are O(n) in array size (no quadratic building).
+    ARRSRC = arr
+    ARRPOS = 1
+    ARRDEPTH = 0
+    ARRINSTR = "0"
+    ARRESC = "0"
+    ARELEM_OK = "0"
+    CURELEM = ""
+    CURDONE = len(arr) <= 2 ? "1" : "0"
+    emit ""
+}
+
+func arrNext() {
+    if CURDONE == "1" { emit "" }
+    let end = len(ARRSRC) - 1
+    let start = ARRPOS
+    let i = ARRPOS
+    let stop = -1
+    while i < end && stop < 0 {
+        let ch = ARRSRC[i]
+        let wasEsc = ARRESC
+        if ARRESC == "1" { ARRESC = "0" }
+        if wasEsc == "0" && ch == "\\" && ARRINSTR == "1" { ARRESC = "1" }
+        if wasEsc == "0" && ch == "\"" { ARRINSTR = ARRINSTR == "1" ? "0" : "1" }
+        if ARRINSTR == "0" {
+            if ch == "{" || ch == "[" { ARRDEPTH = ARRDEPTH + 1 }
+            if ch == "}" || ch == "]" { ARRDEPTH = ARRDEPTH - 1 }
+            if ch == "," && ARRDEPTH == 0 { stop = i }
         }
         i = i + 1
     }
-    if trim(cur) != "" { out = out + trim(cur)  ELEMS_N = ELEMS_N + 1 }
-    if out != "" {
-        if out[len(out) - 1] == RS { out = substring(out, 0, len(out) - 1) }
+    let elemEnd = stop < 0 ? end : stop
+    CURELEM = trim(substring(ARRSRC, start, elemEnd))
+    ARELEM_OK = CURELEM == "" ? "0" : "1"
+    if stop < 0 {
+        CURDONE = "1"
+        ARRPOS = end
     }
-    emit out
+    if stop >= 0 { ARRPOS = stop + 1 }
+    emit CURELEM
 }
 
 func elemFieldSlow(elem, field) {
@@ -495,53 +509,76 @@ func elemsNext() {
 }
 
 func applyMethod(listJson, method, arg) {
-    let elems = ""
-    if listJson == CACHE_SRC { elems = CACHE_ELEMS }
-    if CACHE_SRC != listJson {
-        elems = jsonElems(listJson)
-        CACHE_SRC = listJson
-        CACHE_ELEMS = elems
+    if method == "count" {
+        arrReset(listJson)
+        let n = 0
+        while CURDONE == "0" {
+            arrNext()
+            if ARELEM_OK == "1" { n = n + 1 }
+        }
+        emit n + ""
     }
-    let n = ELEMS_N
-    if method == "count" { emit n + "" }
     if method == "join" {
         let sep = trimUnquote(arg)
         let out = ""
         let first = "1"
-        elemsReset(elems)
+        arrReset(listJson)
         while CURDONE == "0" {
-            elemsNext()
-            let e = CURELEM
-            let v = e
-            if kStarts(trim(e), "\"") == "1" { v = trimUnquote(e) }
-            if kStarts(trim(e), "{") == "1" { v = e }
-            if first == "0" { out = out + sep }
-            first = "0"
-            out = out + v
+            arrNext()
+            if ARELEM_OK == "1" {
+                let e = CURELEM
+                let v = e
+                if kStarts(trim(e), "\"") == "1" { v = trimUnquote(e) }
+                if kStarts(trim(e), "{") == "1" { v = e }
+                if first == "0" { out = out + sep }
+                first = "0"
+                out = out + v
+            }
         }
         emit out
     }
     if method == "head" || method == "tail" {
         let cnt = toInt(trimUnquote(arg))
         if cnt <= 0 { cnt = 1 }
-        if cnt > n { cnt = n }
+        arrReset(listJson)
+        let total = 0
+        while CURDONE == "0" {
+            arrNext()
+            if ARELEM_OK == "1" { total = total + 1 }
+        }
+        if cnt > total { cnt = total }
+        let skip = method == "tail" ? total - cnt : 0
+        arrReset(listJson)
         let out = "["
-        let i = 0
-        while i < cnt {
-            let idx = method == "head" ? i : n - cnt + i
-            if i > 0 { out = out + "," }
-            out = out + kWordAt2(elems, idx)
-            i = i + 1
+        let first = "1"
+        let idx = 0
+        while CURDONE == "0" {
+            arrNext()
+            if ARELEM_OK == "1" {
+                if idx >= skip {
+                    if first == "0" { out = out + "," }
+                    first = "0"
+                    out = out + CURELEM
+                }
+                idx = idx + 1
+            }
         }
         emit out + "]"
     }
     if method == "first" {
-        if n == 0 { emit "" }
-        emit kWordAt2(elems, 0)
+        arrReset(listJson)
+        if CURDONE == "1" { emit "" }
+        arrNext()
+        emit ARELEM_OK == "1" ? CURELEM : ""
     }
     if method == "last" {
-        if n == 0 { emit "" }
-        emit kWordAt2(elems, n - 1)
+        arrReset(listJson)
+        let last = ""
+        while CURDONE == "0" {
+            arrNext()
+            if ARELEM_OK == "1" { last = CURELEM }
+        }
+        emit last
     }
     if method == "filter" {
         let spec = parseFieldArg(arg)
@@ -551,19 +588,21 @@ func applyMethod(listJson, method, arg) {
         let want = substring(rest, indexOf(rest, US) + 1, len(rest))
         let out = "["
         let kept = 0
-        elemsReset(elems)
+        arrReset(listJson)
         while CURDONE == "0" {
-            elemsNext()
-            let e = CURELEM
-            let v = fieldVal(elemField(e, f))
-            let keep = "0"
-            if op == "==" { keep = v == want ? "1" : "0" }
-            if op == "!=" { keep = v != want ? "1" : "0" }
-            if op == "" { keep = truthy(v) }
-            if keep == "1" {
-                if kept > 0 { out = out + "," }
-                out = out + e
-                kept = kept + 1
+            arrNext()
+            if ARELEM_OK == "1" {
+                let e = CURELEM
+                let v = fieldVal(elemField(e, f))
+                let keep = "0"
+                if op == "==" { keep = v == want ? "1" : "0" }
+                if op == "!=" { keep = v != want ? "1" : "0" }
+                if op == "" { keep = truthy(v) }
+                if keep == "1" {
+                    if kept > 0 { out = out + "," }
+                    out = out + e
+                    kept = kept + 1
+                }
             }
         }
         emit out + "]"
@@ -573,17 +612,19 @@ func applyMethod(listJson, method, arg) {
         let f = fieldVal(spec)
         let out = "["
         let first = "1"
-        elemsReset(elems)
+        arrReset(listJson)
         while CURDONE == "0" {
-            elemsNext()
-            let pair = elemField(CURELEM, f)
-            let v = fieldVal(pair)
-            let t = fieldType(pair)
-            if first == "0" { out = out + "," }
-            first = "0"
-            if t == "s" { out = out + scJsonStr(v) }
-            if t == "n" || t == "b" { out = out + v }
-            if t != "s" && t != "n" && t != "b" { out = out + "null" }
+            arrNext()
+            if ARELEM_OK == "1" {
+                let pair = elemField(CURELEM, f)
+                let v = fieldVal(pair)
+                let t2 = fieldType(pair)
+                if first == "0" { out = out + "," }
+                first = "0"
+                if t2 == "s" { out = out + scJsonStr(v) }
+                if t2 == "n" || t2 == "b" { out = out + v }
+                if t2 != "s" && t2 != "n" && t2 != "b" { out = out + "null" }
+            }
         }
         emit out + "]"
     }
@@ -591,7 +632,6 @@ func applyMethod(listJson, method, arg) {
     emit listJson
 }
 
-// RS-joined list access (elements must not contain RS/newlines)
 func kWordCount2(list) {
     let n = 0
     if list != "" { n = 1 }
@@ -891,7 +931,7 @@ func evalCommand(line) {
         if kudoDenied(kudoAbs(a1)) == "1" { printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         emit sysExec("wc -l " + _scQ(kudoAbs(a1)))
     }
-    if w == "sleep" { scSleepMs(toInt(a1) * 1000)  emit "" }
+    if w == "sleep" { emit sysExec("sleep " + toInt(a1)) }
     if w == "true" { emit "" }
     if w == "false" { LASTRC = 1  emit "" }
     if w == "bg" {

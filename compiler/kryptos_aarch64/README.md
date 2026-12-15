@@ -398,6 +398,21 @@ Measured (warm, same bench scripts): in-session 1000 send+1000 recv
 72.16s → 39.69s. Semantics unchanged (cap gates, would-block vs silent
 try-empty, FULL sentinel, aincr totals all regression-proven).
 
+### Performance: streaming dot-chain + working `sleep` (this phase)
+
+- `applyMethod` no longer materializes an RS-joined elements string per
+  method: it streams elements directly from the JSON array text
+  (`arrReset`/`arrNext` with depth/quote tracking), so a chain pass is
+  one scan with no intermediate string building. Bench (warm):
+  ×200 0.11s → 0.08s; ×1000 1.44s → 0.70s (720.77s originally).
+  Honest scaling note: at N=10000 the per-character interpreter cost
+  (~90µs/char-index under load) still dominates — streaming removes the
+  quadratic copying, not the per-char floor.
+- `sleep` alias now really sleeps: it delegates to shell `/bin/sleep`
+  with an int-sanitized argument (`toInt`), because the runtime’s
+  `scSleepMs` timer scale is unreliable on this host (sleep 1 returned
+  in ~0s; now measured ≥1s by §17).
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as
