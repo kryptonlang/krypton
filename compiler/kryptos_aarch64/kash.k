@@ -677,7 +677,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool trysend tryrecv waitms"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool trysend tryrecv waitms awaitchan"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -897,6 +897,24 @@ func evalCommand(line) {
             LASTRC = toInt(getField(r, "rc"))
             emit trim(getField(r, "out"))
         }
+        emit "timeout"
+    }
+    if w == "awaitchan" {
+        // Async readiness wait on a channel: poll tryrecv every 50ms up
+        // to the deadline; prints the message, or "timeout" (rc=0) when
+        // the deadline passes with the channel still empty (nothing
+        // consumed). Mirrors aWaitReadable semantics in the ELF runtime.
+        if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", a1)  printErr("kash: KUDO denied read (missing CAP_READ): " + a1 + "\n")  LASTRC = 1  emit "" }
+        let left = toInt(a2)
+        let got = ""
+        while left > 0 && got == "" {
+            got = evalCommand("tryrecv " + a1)
+            if got == "" {
+                scRun("sleep 0.05")
+                left = left - 50
+            }
+        }
+        if got != "" { emit got }
         emit "timeout"
     }
     if w == "poll" {

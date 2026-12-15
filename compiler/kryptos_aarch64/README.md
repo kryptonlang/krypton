@@ -342,6 +342,34 @@ Still queued: `threadJoinTimeout` (futex timed wait), async I/O
 Still queued: async I/O (epoll-class seam), clone3/TLS, OS threads
 inside the KASH process, ELF execution on a runner.
 
+### Slice 8 (this phase): async I/O seam (`aWaitReadable` + `awaitchan`)
+
+Epoll syscall numbers could not be verified on this host (no asm headers,
+no in-repo precedent), so the async seam is built only on primitives
+already proven in this backend and keeps the same API shape epoll will
+slot into later:
+
+- `aWaitReadable(fd, timeoutMs)` (slot 112): readiness wait via
+  `recvfrom(fd, buf, 1, MSG_PEEK|MSG_DONTWAIT=66)` peeks with 1 ms
+  `nanosleep` between peeks. Returns **1 readable**, **2 hangup/EOF**
+  (peek returns 0), **0 timeout** (deadline, nothing consumed), **−1
+  fail-closed** (fd<0 or negative timeout). `EAGAIN`/`EINTR` retry;
+  other errors fail closed. When the kernel side confirms its
+  `epoll_create1/ctl/wait` numbers, they replace the peek loop behind
+  this exact API (noted in `KERNEL-HANDOFF.md` follow-up needed).
+- KASH mirror `awaitchan <name> <ms>`: polls `tryrecv` every 50 ms to
+  the deadline; prints the message on arrival or `timeout` (nothing
+  consumed); CAP_READ-gated + audited.
+- Acceptance: `tests/test_threads_slice8.k` (loopback TCP pair:
+  timeout→0 before send, readable→1 after, payload intact, invalid
+  fd/ms → −1) — disassembly-verified (recvfrom 207 + nanosleep 101
+  present), execution SKIP-EXEC without a runner. KASH §15 proves
+  awaitchan semantics deterministically; bench: awaitchan wakes at
+  ~1.2s on a 1s-delayed send (deadline 5s) vs 2.11s blocking wait.
+
+Still queued: epoll proper (needs verified numbers from kernel side),
+clone3/TLS, OS threads inside the KASH process, ELF execution.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

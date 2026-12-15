@@ -120,6 +120,12 @@ EOF
 printf 'bg sleep 2\nwaitms 1 100\necho after-timeout\n' > "$WORK/bench10.ks"
 printf 'bg sleep 2\nwait 1\necho after-wait\n' > "$WORK/bench11.ks"
 
+cat > "$WORK/bench12.ks" <<EOF
+chan benchawait
+bg sleep 1 && $KR $DIR/kash.k -c 'send benchawait delayed'
+awaitchan benchawait 5000
+EOF
+
 echo "== KASH benchmarks (macOS dev host, via kr) =="
 timeit "warmup: echo bench-ok (untimed compile-cache fill)" "$WORK/bench3.ks"
 timeit "dot-chain filter/map/join x200 records" "$WORK/bench1_200.ks"
@@ -133,4 +139,5 @@ timeit "chan cross-process MPMC: 4x250 send + 1000 recv" "$WORK/bench7.ks"
 timeit "pool2: 4x spawn sleep 1 + joins (bounded scheduler)" "$WORK/bench8.ks"
 timeit "chan try ops in-session: 1000 trysend + 1000 tryrecv" "$WORK/bench9.ks"
 timeit "waitms timeout: bg sleep 2 + waitms 100 (returns ~0.1s)" "$WORK/bench10.ks"
+timeit "awaitchan wake: bg delayed send + awaitchan 5000 (returns ~1s)" "$WORK/bench12.ks"
 timeit "blocking wait baseline: bg sleep 2 + wait (returns ~2s)" "$WORK/bench11.ks"

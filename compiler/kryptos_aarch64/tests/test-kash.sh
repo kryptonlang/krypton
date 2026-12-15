@@ -355,6 +355,22 @@ echo "$OUT" | grep -q 'KUDO denied exec (missing CAP_EXEC)' || fail "waitms CAP_
 grep -q 'kudo-deny op=exec-cap' "$AUDIT" || fail "waitms denial audit record missing"
 pass "waitms: timeout without consuming completion, wake-before-deadline, denied fail-closed"
 
+# ── 15. awaitchan: readiness wait with deadline (async seam mirror) ────────
+cat > "$WORK/t15.ks" <<EOF
+chan ac$$
+awaitchan ac$$ 100
+bg $KR $DIR/kash.k -c 'send ac$$ delayed-value'
+awaitchan ac$$ 5000
+awaitchan ac$$ 100
+EOF
+OUT="$(run_kash "$WORK/t15.ks")"
+[ "$(echo "$OUT" | grep -c '^timeout$')" = "2" ] || fail "awaitchan: expected 2 timeouts (empty before/after): $OUT"
+[ "$(echo "$OUT" | grep -c '^delayed-value$')" = "1" ] || fail "awaitchan: delayed-value must arrive exactly once: $OUT"
+printf 'awaitchan ac$$ 10\n' > "$WORK/t15cap.ks"
+OUT="$(KASH_CAPS=write,exec run_kash "$WORK/t15cap.ks")"
+echo "$OUT" | grep -q 'KUDO denied read (missing CAP_READ)' || fail "awaitchan CAP_READ gate: $OUT"
+pass "awaitchan: deadline timeouts don't consume, wake-before-deadline delivers once, CAP_READ gated"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

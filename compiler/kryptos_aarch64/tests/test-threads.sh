@@ -149,6 +149,21 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 7 timed-wait instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 8 (async readable wait) test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice8.k" > "$TMP/slice8.kir"
+"$HOST" "$TMP/slice8.kir" "$TMP/slice8.elf"
+chmod +x "$TMP/slice8.elf"
+file "$TMP/slice8.elf"
+file "$TMP/slice8.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice8 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice8.elf" of="$TMP/payload8.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload8.bin" > "$TMP/slice8.dis"
+  grep -q 'x8, #0xcf' "$TMP/slice8.dis" || { echo "FAIL: slice8 recvfrom peek (207) not found"; exit 1; }
+  grep -q 'x8, #0x65' "$TMP/slice8.dis" || { echo "FAIL: slice8 nanosleep (101) not found"; exit 1; }
+  echo "  slice8 recvfrom-peek + nanosleep async seam: present"
+  echo "[threads] PASS: Slice 8 async-wait instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -197,7 +212,15 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT7" | grep -qx '77' || { echo "FAIL: slice7 wake-before-deadline result"; exit 1; }
   echo "$OUT7" | grep -qx '\-1' || { echo "FAIL: slice7 null handle must fail closed -1"; exit 1; }
   echo "$OUT7" | grep -qx 'slice7-done' || { echo "FAIL: slice7 completion"; exit 1; }
-  echo "[threads] PASS: Slice 7 exec (timed wait timeout/wake/denied) ok"
+  echo "[threads] PASS: Slice 7 exec (timed wait timeout/wait/denied) ok"
+  OUT8="$(timeout 120 qemu-aarch64 "$TMP/slice8.elf")"
+  echo "$OUT8"
+  echo "$OUT8" | grep -qx '0' || { echo "FAIL: slice8 initial wait must time out (0)"; exit 1; }
+  echo "$OUT8" | grep -qx '1' || { echo "FAIL: slice8 readable must be 1"; exit 1; }
+  echo "$OUT8" | grep -qx 'hello' || { echo "FAIL: slice8 payload"; exit 1; }
+  [ "$(echo "$OUT8" | grep -c '^\-1$')" = "2" ] || { echo "FAIL: slice8 invalid fd/ms must fail closed -1 twice"; exit 1; }
+  echo "$OUT8" | grep -qx 'slice8-done' || { echo "FAIL: slice8 completion"; exit 1; }
+  echo "[threads] PASS: Slice 8 exec (aWaitReadable semantics) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"
