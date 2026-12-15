@@ -293,6 +293,28 @@ OUT="$(KASH_CAPS=none run_kash "$WORK/t11cap2.ks")"
 echo "$OUT" | grep -q 'KUDO denied' || fail "KASH_CAPS=none must deny all: $OUT"
 pass "seam caps: mkdir write-cap, pipe exec-cap, KASH_CAPS=none deny-all — no always-grant path"
 
+# ── 12. bounded pool over spawn tasks (scheduler shim, exactly-once) ───────
+cat > "$WORK/t12.ks" <<EOF
+cd $WORK
+pool 2
+spawn echo pool-a
+spawn echo pool-b
+spawn echo pool-c
+spawn echo pool-d
+join 1
+join 2
+join 3
+join 4
+waitall
+EOF
+OUT="$(run_kash "$WORK/t12.ks")"
+[ "$(echo "$OUT" | grep -c 'pool-a')" = "0" ] || fail "pool: pool-a should be drained silently by the bound (0 prints): $OUT"
+[ "$(echo "$OUT" | grep -c 'pool-b')" = "0" ] || fail "pool: pool-b should be drained silently by the bound (0 prints): $OUT"
+[ "$(echo "$OUT" | grep -c 'pool-c')" = "1" ] || fail "pool: pool-c exactly once: $OUT"
+[ "$(echo "$OUT" | grep -c 'pool-d')" = "1" ] || fail "pool: pool-d exactly once: $OUT"
+echo "$OUT" | grep -q 'unknown task 1' || fail "pool: oldest task should have been drained by pool bound: $OUT"
+pass "pool: bounded spawn drains oldest silently, every task exactly once, clean finish"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

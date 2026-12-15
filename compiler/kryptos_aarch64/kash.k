@@ -677,7 +677,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -772,6 +772,19 @@ func pad6(n) {
     let s = n + ""
     while len(s) < 6 { s = "0" + s }
     emit s
+}
+
+func taskDrainOldest() {
+    let id = qPop("__tasks")
+    if QEMPTY == "1" { emit "" }
+    let jd = varGet("__taskjob" + id)
+    varSet("__taskjob" + id, "")
+    if jd == "" { emit "" }
+    let act = toInt(varGet("__poolactive"))
+    if act > 0 { varSet("__poolactive", act - 1 + "") }
+    let r = scAsyncWait(jd)
+    LASTRC = toInt(getField(r, "rc"))
+    emit trim(getField(r, "out"))
 }
 
 func evalCommand(line) {
@@ -896,6 +909,7 @@ func evalCommand(line) {
             }
             i = i + 1
         }
+        varSet("__poolactive", "0")
         emit out
     }
     if w == "chan" {
@@ -980,13 +994,25 @@ func evalCommand(line) {
         kashLockRelease(lock)
         emit nv + ""
     }
+    if w == "pool" {
+        varSet("__pooln", a1)
+        if toInt(a1) <= 0 { varSet("__pooln", "0") }
+        emit a1
+    }
     if w == "spawn" {
         // Real parallel execution (OS job via bgLaunch, same KUDO scan).
         // On Kryptos-compiled programs the equivalent surface is the
         // backend threadSpawn/threadJoin (elf.k Slice 1); spawn tasks are
         // shell commands, so both hosts run the same script unchanged.
+        let pn = toInt(varGet("__pooln"))
+        let act = toInt(varGet("__poolactive"))
+        while pn > 0 && act >= pn {
+            taskDrainOldest()
+            act = toInt(varGet("__poolactive"))
+        }
         let jd = bgLaunch(rest)
         if jd == "" { emit "" }
+        varSet("__poolactive", act + 1 + "")
         TASKN = TASKN + 1
         varSet("__taskjob" + TASKN, jd)
         let q = varGet("__tasks")
@@ -994,20 +1020,15 @@ func evalCommand(line) {
         emit TASKN + ""
     }
     if w == "yield" {
-        let id = qPop("__tasks")
-        if QEMPTY == "1" { emit "" }
-        let jd = varGet("__taskjob" + id)
-        varSet("__taskjob" + id, "")
-        if jd == "" { emit "" }
-        let r = scAsyncWait(jd)
-        LASTRC = toInt(getField(r, "rc"))
-        emit trim(getField(r, "out"))
+        emit taskDrainOldest()
     }
     if w == "join" {
         let jd = varGet("__taskjob" + a1)
         if jd == "" { printErr("kash: join: unknown task " + a1 + "\n")  LASTRC = 1  emit "" }
         qRemove("__tasks", a1)
         varSet("__taskjob" + a1, "")
+        let pact = toInt(varGet("__poolactive"))
+        if pact > 0 { varSet("__poolactive", pact - 1 + "") }
         let r = scAsyncWait(jd)
         LASTRC = toInt(getField(r, "rc"))
         emit trim(getField(r, "out"))

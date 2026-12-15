@@ -642,6 +642,100 @@ func emitChanClose() {
     c = sbAppend(c, e_movz(0, 0) + e_ret())  // [96] fail0
     emit sbToString(c)
 }
+// ── work queue + scheduler (Slice 5) ─────────────────────────────────────────
+// A wq block IS a Slice-4 channel block (same header offsets) plus:
+// +48 nworkers, +56 started, ring slots at +64 (cap qwords), then worker
+// control-block handles (8 bytes each). Workers are ordinary Slice-2/3
+// threads running a user loop: job=chanRecv(wq); if job==-1 break;
+// callPtr(job, arg). wqClose = chanClose (drain, then -1 wakes idle
+// workers) + join every worker; returns the sum of worker results.
+// Exactly-once: ring mutation only under the channel lock; close drains
+// before signalling -1, so no accepted job is lost or duplicated.
+func emitWqNew() {
+    let c = sbNew()
+    c = sbAppend(c, e_movr(12, 0))           // [0] workers
+    c = sbAppend(c, e_movr(13, 1))           // [4] cap
+    c = sbAppend(c, e_cmpi0(12) + e_beq(108))  // [8] workers==0 -> fail [120]
+    c = sbAppend(c, e_movz(14, 17) + e_cmp(12, 14) + e_bhs(96))  // [16] workers>16 -> fail
+    c = sbAppend(c, e_cmpi0(13) + e_beq(88))  // [28] cap==0 -> fail [120]
+    c = sbAppend(c, e_movz(14, 1025) + e_cmp(13, 14) + e_bhs(76))  // [36] cap>1024 -> fail
+    c = sbAppend(c, e_movz(0, 0))            // [48]
+    c = sbAppend(c, e_lslImm(1, 13, 3) + e_addi(1, 1, 64) + e_lslImm(14, 12, 3) + e_addr(1, 1, 14))  // [52] len=64+cap*8+workers*8
+    c = sbAppend(c, e_movz(2, 3) + e_movz(3, 34) + e_movn(4, 0) + e_movz(5, 0) + e_movz(8, 222) + e_svc())  // [68] mmap
+    c = sbAppend(c, e_cmpi0(0) + e_blt(24))  // [92] -> fail [120]
+    c = sbAppend(c, e_movr(9, 0))            // [100]
+    c = sbAppend(c, e_str8(13, 9, 5) + e_str8(12, 9, 6))  // [104] cap@+40, nworkers@+48
+    c = sbAppend(c, e_movr(0, 9) + e_ret())  // [112]
+    c = sbAppend(c, e_movz(0, 0) + e_ret())  // [120] fail
+    emit sbToString(c)
+}
+func emitWqStart(thisOff, allocOff) {
+    let c = sbNew()
+    c = sbAppend(c, e_stp(19, 20, 31, -2))   // [0]
+    c = sbAppend(c, e_stp(21, 22, 31, -2))   // [4]
+    c = sbAppend(c, e_stp(23, 24, 31, -2))   // [8]
+    c = sbAppend(c, e_stp(25, 26, 31, -2))   // [12]
+    c = sbAppend(c, e_stp(27, 28, 31, -2))   // [16]
+    c = sbAppend(c, e_stp(29, 30, 31, -2))   // [20]
+    c = sbAppend(c, e_movr(26, 0))           // [24] wq
+    c = sbAppend(c, e_movr(27, 1))           // [28] workerFn
+    c = sbAppend(c, e_cbz(26, 108))          // [32] -> fail [140]
+    c = sbAppend(c, e_movz(28, 0))           // [36] i=0
+    c = sbAppend(c, e_ldr8(11, 26, 6) + e_cmp(28, 11) + e_bhs(76))  // [40] loop: i>=nworkers -> done [124]
+    c = sbAppend(c, e_bl((allocOff + 94*512) - (thisOff + 52)))  // [52] threadCtrlAlloc
+    c = sbAppend(c, e_cbz(0, 84))            // [56] -> fail [140]
+    c = sbAppend(c, e_movr(12, 0))           // [60] ctrl
+    c = sbAppend(c, e_movr(0, 27) + e_movr(1, 26) + e_movr(2, 12))  // [64] fn,wq,ctrl
+    c = sbAppend(c, e_bl((allocOff + 95*512) - (thisOff + 76)))  // [76] threadSpawn2
+    c = sbAppend(c, e_cbz(0, 60))            // [80] -> fail [140]
+    c = sbAppend(c, e_ldr8(11, 26, 5) + e_lslImm(11, 11, 3) + e_movz(10, 64) + e_addr(10, 26, 10) + e_addr(10, 10, 11) + e_lslImm(11, 28, 3) + e_addr(10, 10, 11) + e_str0(12, 10))  // [84] handles[i]=ctrl
+    c = sbAppend(c, e_addi(28, 28, 1) + e_b(0 - 80))  // [116] i++; -> loop [40]
+    c = sbAppend(c, e_movz(11, 1) + e_str8(11, 26, 7) + e_movz(0, 1))  // [124] done: started=1, return 1
+    c = sbAppend(c, e_b(8))                  // [136] -> restore [144]
+    c = sbAppend(c, e_movz(0, 0))            // [140] fail
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [144] restore
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))
+    c = sbAppend(c, e_ldp(25, 26, 31, 2))
+    c = sbAppend(c, e_ldp(23, 24, 31, 2))
+    c = sbAppend(c, e_ldp(21, 22, 31, 2))
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))
+    c = sbAppend(c, e_ret())
+    emit sbToString(c)
+}
+func emitWqSubmit(thisOff, allocOff) {
+    let c = sbNew()
+    c = sbAppend(c, e_bl((allocOff + 99*512) - thisOff))  // [0] tail-call chanSend
+    c = sbAppend(c, e_ret())                 // [4]
+    emit sbToString(c)
+}
+func emitWqClose(thisOff, allocOff) {
+    let c = sbNew()
+    c = sbAppend(c, e_stp(19, 20, 31, -2))   // [0]
+    c = sbAppend(c, e_stp(21, 22, 31, -2))   // [4]
+    c = sbAppend(c, e_stp(23, 24, 31, -2))   // [8]
+    c = sbAppend(c, e_stp(25, 26, 31, -2))   // [12]
+    c = sbAppend(c, e_stp(27, 28, 31, -2))   // [16]
+    c = sbAppend(c, e_stp(29, 30, 31, -2))   // [20]
+    c = sbAppend(c, e_movr(26, 0))           // [24] wq
+    c = sbAppend(c, e_cbz(26, 92))           // [28] null -> failmovz [120]
+    c = sbAppend(c, e_movr(0, 26) + e_bl((allocOff + 101*512) - (thisOff + 36)))  // [32] chanClose(wq)
+    c = sbAppend(c, e_movz(28, 0) + e_movz(14, 0))  // [40] i=0, sum=0
+    c = sbAppend(c, e_ldr8(11, 26, 6) + e_cmp(28, 11) + e_bhs(56))  // [48] loop -> done [112]
+    c = sbAppend(c, e_ldr8(11, 26, 5) + e_lslImm(11, 11, 3) + e_movz(10, 64) + e_addr(10, 26, 10) + e_addr(10, 10, 11) + e_lslImm(11, 28, 3) + e_addr(10, 10, 11) + e_ldr0(12, 10))  // [60] ctrl=handles[i]
+    c = sbAppend(c, e_movr(0, 12) + e_bl((allocOff + 90*512) - (thisOff + 96)))  // [92] threadJoin(ctrl)
+    c = sbAppend(c, e_addr(14, 14, 0) + e_addi(28, 28, 1) + e_b(0 - 60))  // [100] sum+=r; i++; -> loop [48]
+    c = sbAppend(c, e_movr(0, 14))           // [112] done: return sum
+    c = sbAppend(c, e_b(8))                  // [116] -> restore [124]
+    c = sbAppend(c, e_movz(0, 0))            // [120] fail
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [124] restore
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))
+    c = sbAppend(c, e_ldp(25, 26, 31, 2))
+    c = sbAppend(c, e_ldp(23, 24, 31, 2))
+    c = sbAppend(c, e_ldp(21, 22, 31, 2))
+    c = sbAppend(c, e_ldp(19, 20, 31, 2))
+    c = sbAppend(c, e_ret())
+    emit sbToString(c)
+}
 // GC runtime blob, generated from tests/gc_runtime_aarch64.s. Entry offsets:
 //   rt_alloc 0x80  gc_collect 0x1b4  gc_mark 0x1c8  gc_sweep 0x284
 //   gc_reset 0x328  gc_base_slot 0x360  total 0x368 (padded to 1024)
@@ -1842,6 +1936,10 @@ func opBytes(ir, i) {
         if cn == "chanSend"     { emit "40" }
         if cn == "chanRecv"     { emit "20" }
         if cn == "chanClose"    { emit "20" }
+        if cn == "wqNew"        { emit "40" }
+        if cn == "wqStart"      { emit "40" }
+        if cn == "wqSubmit"     { emit "40" }
+        if cn == "wqClose"      { emit "20" }
         if cn == "ioctl" || cn == "fdReadN" { emit "36" }
         emit "4"
     }
@@ -2513,7 +2611,7 @@ just run {
     let funcTab = sbToString(funcTabB)
 
     let allocOff  = HDR + START + codeSize
-    let gcOff = allocOff + 102*512   // slots 89-101 = threads Slice 1-3 + bounded MPMC channel (Slice 4)
+    let gcOff = allocOff + 106*512   // slots 89-105 = threads Slice 1-3 + MPMC channel (4) + work queue (5)
     let dataOff = gcOff + 1280 + 1
     // Load base = 0x7F000000 (= 32512<<16) so the int/pointer threshold is high
     // enough for real ints (matches the x86 backend). The backend itself can't hold
@@ -2748,6 +2846,10 @@ just run {
             if cn == "chanSend"  { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 99*512) - (off + 28)) + c_push())  off = off + 40 }  // chan,val -> 1/0 blocking
             if cn == "chanRecv"  { code = sbAppend(code, c_pop0() + e_bl((allocOff + 100*512) - (off + 8)) + c_push())  off = off + 20 }  // chan -> val or -1 when closed+empty
             if cn == "chanClose" { code = sbAppend(code, c_pop0() + e_bl((allocOff + 101*512) - (off + 8)) + c_push())  off = off + 20 }  // chan -> 1, wakes all waiters
+            if cn == "wqNew"     { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 102*512) - (off + 28)) + c_push())  off = off + 40 }  // workers,cap -> wq
+            if cn == "wqStart"   { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 103*512) - (off + 28)) + c_push())  off = off + 40 }  // wq,workerFn -> 1/0
+            if cn == "wqSubmit"  { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 104*512) - (off + 28)) + c_push())  off = off + 40 }  // wq,jobFn -> 1/0 blocking
+            if cn == "wqClose"   { code = sbAppend(code, c_pop0() + e_bl((allocOff + 105*512) - (off + 8)) + c_push())  off = off + 20 }  // wq -> sum of worker results
             // fdReadN and ioctl are CALL aliases in the frontend, not BUILTINs.
             let callSlot = 0
             if cn == "ioctl" || cn == "fdReadN" { callSlot = toInt(syscallBuiltinSlot(cn)) }
@@ -2764,7 +2866,7 @@ just run {
                 off = off + callArgs * 8 + 12
             }
             if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl((allocOff + 32*512) - (off + 16)) + c_push())  off = off + 28 }  // raw bytes: hex-decode "xHH" -> file
-            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && cn != "atomicAdd" && cn != "atomicCas" && cn != "threadCtrlAlloc" && cn != "threadSpawn2" && cn != "threadArg" && cn != "threadAlloc" && cn != "chanNew" && cn != "chanSend" && cn != "chanRecv" && cn != "chanClose" && callSlot == 0 {
+            if cn != "bitAnd" && cn != "bitOr" && cn != "bitXor" && cn != "bitNot" && cn != "shl" && cn != "shr" && cn != "repeat" && cn != "hex" && cn != "rawAlloc" && cn != "rawFree" && cn != "rawRealloc" && cn != "rawReadQword" && cn != "rawWriteQword" && cn != "rawReadByte" && cn != "rawReadWord" && cn != "rawWriteWord" && cn != "writeBytes" && cn != "ptrAdd" && cn != "ptrToInt" && cn != "intToPtr" && cn != "ptrEq" && cn != "threadSpawn" && cn != "threadJoin" && cn != "atomicInc" && cn != "atomicAdd" && cn != "atomicCas" && cn != "threadCtrlAlloc" && cn != "threadSpawn2" && cn != "threadArg" && cn != "threadAlloc" && cn != "chanNew" && cn != "chanSend" && cn != "chanRecv" && cn != "chanClose" && cn != "wqNew" && cn != "wqStart" && cn != "wqSubmit" && cn != "wqClose" && callSlot == 0 {
                 let tgt = funcVaddrOf(funcTab, cn)
                 if tabHas(funcTab, cn) == "0" { printErr("elf: error: unresolved call to undefined function: " + cn + "\n")  exit(1) }
                 code = sbAppend(code, e_bl(toInt(tgt) - off))  off = off + 4
@@ -3261,6 +3363,10 @@ just run {
     bb = sbAppend(bb, padTo(emitChanSend(), 512))
     bb = sbAppend(bb, padTo(emitChanRecv(), 512))
     bb = sbAppend(bb, padTo(emitChanClose(), 512))
+    bb = sbAppend(bb, padTo(emitWqNew(), 512))
+    bb = sbAppend(bb, padTo(emitWqStart(allocOff + 103*512, allocOff), 512))
+    bb = sbAppend(bb, padTo(emitWqSubmit(allocOff + 104*512, allocOff), 512))
+    bb = sbAppend(bb, padTo(emitWqClose(allocOff + 105*512, allocOff), 512))
     bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)
     bb = sbAppend(bb, "")

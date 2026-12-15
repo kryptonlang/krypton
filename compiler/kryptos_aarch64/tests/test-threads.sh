@@ -102,6 +102,22 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 4 channel instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 5 (work queue) test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice5.k" > "$TMP/slice5.kir"
+"$HOST" "$TMP/slice5.kir" "$TMP/slice5.elf"
+chmod +x "$TMP/slice5.elf"
+file "$TMP/slice5.elf"
+file "$TMP/slice5.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice5 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice5.elf" of="$TMP/payload5.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload5.bin" > "$TMP/slice5.dis"
+  grep -q 'x8, #0x62' "$TMP/slice5.dis" || { echo "FAIL: slice5 futex (98) not found"; exit 1; }
+  grep -q 'mov sp, x9' "$TMP/slice5.dis" || { echo "FAIL: slice5 mov sp,x9 not found"; exit 1; }
+  grep -q 'x8, #0xd7' "$TMP/slice5.dis" || { echo "FAIL: slice5 munmap (215) not found"; exit 1; }
+  echo "  slice5 futex + per-thread stacks + munmap: present"
+  echo "[threads] PASS: Slice 5 work-queue instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -131,6 +147,12 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT4" | grep -qx '\-1' || { echo "FAIL: slice4 close-wake recv must return -1"; exit 1; }
   echo "$OUT4" | grep -qx 'slice4-done' || { echo "FAIL: slice4 completion"; exit 1; }
   echo "[threads] PASS: Slice 4 exec (MPMC channel + close semantics) ok"
+  OUT5="$(timeout 120 qemu-aarch64 "$TMP/slice5.elf")"
+  echo "$OUT5"
+  echo "$OUT5" | grep -qx '100' || { echo "FAIL: slice5 worker job total (exactly-once)"; exit 1; }
+  echo "$OUT5" | grep -qx '300' || { echo "FAIL: slice5 atomic total (lost/dup jobs)"; exit 1; }
+  echo "$OUT5" | grep -qx 'slice5-done' || { echo "FAIL: slice5 clean shutdown"; exit 1; }
+  echo "[threads] PASS: Slice 5 exec (work queue exactly-once + clean shutdown) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"

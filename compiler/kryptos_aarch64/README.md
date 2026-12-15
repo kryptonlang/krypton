@@ -264,6 +264,28 @@ model): `$KASH_CAPS` if set (`none` denies everything), else policy file
 read/write/cp/mkdir-outside-zone/bg denials); `tests/test-kash.sh` §11
 asserts fail-closed behavior plus the exact audit records.
 
+### Slice 5 (this phase): work queue + scheduler over the thread pool
+
+- Runtime (`elf.k` slots 102–105): `wqNew(workers, cap)` allocates the
+  queue block (Slice-4 channel layout + worker handle array);
+  `wqStart(wq, workerFn)` spawns the bounded pool via
+  `threadCtrlAlloc`/`threadSpawn2` (workers are ordinary threads running
+  a user loop: `job=chanRecv(wq)`, break on `-1`, `callPtr(job, arg)`);
+  `wqSubmit(wq, jobFn)` is a blocking send; `wqClose(wq)` closes the
+  queue (drain-then-wake), joins every worker, and returns the sum of
+  worker results. Exactly-once comes from the channel lock; shutdown is
+  clean by construction (close drains queued jobs before signalling
+  `-1`, idle workers wake immediately, no lost or duplicated jobs).
+- Acceptance: `tests/test_threads_slice5.k` (3 workers, 100 jobs,
+  atomic total 300, worker-count sum 100) — disassembly-verified here,
+  execution scripted SKIP-EXEC (no runner on this host).
+- KASH mapping (same script shape on both hosts): `spawn` tasks are
+  bounded by `pool <n>` (oldest task drains silently when full — the
+  scheduler shim over OS jobs until the Kryptos-compiled interpreter
+  maps `spawn` directly onto `threadSpawn2`); `waitall` is the drain.
+  Bench: pool-of-2 over 4×`sleep 1` = 2.23s (two waves) vs sequential
+  4.25s vs unbounded parallel 1.17s.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

@@ -97,6 +97,20 @@ done
   for i in $(seq 1 1000); do echo "recv benchchan"; done
 } > "$WORK/bench7.ks"
 
+cat > "$WORK/bench8.ks" <<EOF
+cd $WORK
+pool 2
+spawn sleep 1
+spawn sleep 1
+spawn sleep 1
+spawn sleep 1
+join 1
+join 2
+join 3
+join 4
+echo pool-done
+EOF
+
 echo "== KASH benchmarks (macOS dev host, via kr) =="
 timeit "warmup: echo bench-ok (untimed compile-cache fill)" "$WORK/bench3.ks"
 timeit "dot-chain filter/map/join x200 records" "$WORK/bench1_200.ks"
@@ -107,3 +121,4 @@ timeit "parallel: 4x bg sleep 1 + waits" "$WORK/bench4.ks"
 timeit "sequential: 4x (bg sleep 1 + wait)" "$WORK/bench5.ks"
 timeit "chan in-session: 1000 send + 1000 recv (cooperative baseline)" "$WORK/bench6.ks"
 timeit "chan cross-process MPMC: 4x250 send + 1000 recv" "$WORK/bench7.ks"
+timeit "pool2: 4x spawn sleep 1 + joins (bounded scheduler)" "$WORK/bench8.ks"
