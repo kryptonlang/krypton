@@ -288,44 +288,71 @@ func sysExec(cmd) {
 
 // ── variables (RS-separated name US value records) ──────────────────────────
 
-func varGet(name) {
-    let rec = VARS + RS
-    let i = 0
-    let start = 0
-    while i <= len(rec) {
-        if i == len(rec) || rec[i] == RS {
-            let line = substring(rec, start, i)
-            let sep = indexOf(line, US)
-            if sep > 0 && substring(line, 0, sep) == name { emit substring(line, sep + 1, len(line)) }
-            start = i + 1
+func varSpan(name) {
+    // Locate record "name US value" in VARS (RS-separated records).
+    // Returns "start:vstart:vend" (value spans vstart..vend) or "-1:-1:-1".
+    // Uses indexOf (host-speed search) instead of per-char scans.
+    let rest = VARS
+    let base = 0
+    let done = "0"
+    let result = "-1:-1:-1"
+    while done == "0" {
+        let q = indexOf(rest, name + US)
+        if q < 0 { done = "1" }
+        if q >= 0 {
+            let abs = base + q
+            let atStart = "0"
+            if abs == 0 { atStart = "1" }
+            if abs > 0 {
+                if VARS[abs - 1] == RS { atStart = "1" }
+            }
+            if atStart == "1" {
+                let vstart = q + len(name) + 1
+                let eol = indexOf(substring(rest, vstart, len(rest)), RS)
+                let vend = eol < 0 ? base + len(rest) : base + vstart + eol
+                result = abs + ":" + (base + vstart) + ":" + vend
+                done = "1"
+            }
+            if atStart == "0" {
+                base = base + q + 1
+                rest = substring(VARS, base, len(VARS))
+                if base >= len(VARS) { done = "1" }
+            }
         }
-        i = i + 1
     }
-    emit ""
+    emit result
+}
+
+func spanField(sp, idx) {
+    let c1 = indexOf(sp, ":")
+    let f0 = substring(sp, 0, c1)
+    if idx == 0 { emit f0 }
+    let rest = substring(sp, c1 + 1, len(sp))
+    let c2 = indexOf(rest, ":")
+    if idx == 1 { emit substring(rest, 0, c2) }
+    emit substring(rest, c2 + 1, len(rest))
+}
+
+func varGet(name) {
+    let sp = varSpan(name)
+    if kStarts(sp, "-1:") == "1" { emit "" }
+    emit substring(VARS, toInt(spanField(sp, 1)), toInt(spanField(sp, 2)))
 }
 
 func varHas(name) {
-    emit varGet(name) != "" ? "1" : (indexOf(VARS, name + US) >= 0 ? "1" : "0")
+    emit kStarts(varSpan(name), "-1:") == "1" ? "0" : "1"
 }
 
 func varSet(name, value) {
-    // replace existing record if present
-    let out = ""
-    let rec = VARS
-    let i = 0
-    let start = 0
-    while i <= len(rec) {
-        if i == len(rec) || rec[i] == RS {
-            let line = substring(rec, start, i)
-            let sep = indexOf(line, US)
-            if !(sep > 0 && substring(line, 0, sep) == name) {
-                if line != "" { out = out + line + RS }
-            }
-            start = i + 1
-        }
-        i = i + 1
+    let sp = varSpan(name)
+    if kStarts(sp, "-1:") == "1" {
+        if VARS == "" { VARS = name + US + value }
+        if VARS != "" { VARS = VARS + RS + name + US + value }
+        emit ""
     }
-    VARS = out + name + US + value
+    let start = toInt(spanField(sp, 0))
+    let vend = toInt(spanField(sp, 2))
+    VARS = substring(VARS, 0, start) + name + US + value + substring(VARS, vend, len(VARS))
     emit ""
 }
 

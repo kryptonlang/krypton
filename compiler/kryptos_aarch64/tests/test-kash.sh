@@ -371,6 +371,25 @@ OUT="$(KASH_CAPS=write,exec run_kash "$WORK/t15cap.ks")"
 echo "$OUT" | grep -q 'KUDO denied read (missing CAP_READ)' || fail "awaitchan CAP_READ gate: $OUT"
 pass "awaitchan: deadline timeouts don't consume, wake-before-deadline delivers once, CAP_READ gated"
 
+# ── 16. varstore: indexOf spans, suffix-name safety, overwrite ─────────────
+cat > "$WORK/t16.ks" <<EOF
+let data = BIGVALUE
+let ata = small
+ata
+data
+let ata = overwritten
+ata
+incr counter
+incr counter
+counter
+EOF
+OUT="$(run_kash "$WORK/t16.ks")"
+echo "$OUT" | grep -qx 'small' || fail "varstore: suffix var ata must resolve to its own value: $OUT"
+echo "$OUT" | grep -q 'BIGVALUE' || fail "varstore: data value lost after ata set: $OUT"
+echo "$OUT" | grep -qx 'overwritten' || fail "varstore: overwrite same var: $OUT"
+echo "$OUT" | grep -qx '2' || fail "varstore: incr after overwrites: $OUT"
+pass "varstore: suffix-safe lookup, overwrite-in-place, incr intact (indexOf spans)"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

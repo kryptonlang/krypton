@@ -370,6 +370,21 @@ slot into later:
 Still queued: epoll proper (needs verified numbers from kernel side),
 clone3/TLS, OS threads inside the KASH process, ELF execution.
 
+### Performance: indexOf variable store (this phase)
+
+`varGet`/`varHas`/`varSet` used to scan the whole RS-separated variable
+store character-by-character on every lookup (twice per expression via
+`varHas`+`varGet`), costing ~3.8s per access against a 37KB data var.
+They now locate records via host-speed `indexOf` spans (`varSpan`:
+record-start guarded so suffix names like `ata` vs `data` stay distinct;
+`varSet` splices in place). Measured (warm, same scripts): 10×
+`data.count()` 38.26s → 0.66s; bench dot-chain ×1000 3.23s → 1.44s,
+×200 0.16s → 0.11s. Semantics unchanged (proven by §16 varstore tests:
+suffix safety, overwrite, incr).
+
+Still queued: epoll numbers verification (kernel side), clone3/TLS,
+OS threads inside the KASH process, ELF execution on a runner.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as
