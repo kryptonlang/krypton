@@ -315,6 +315,27 @@ OUT="$(run_kash "$WORK/t12.ks")"
 echo "$OUT" | grep -q 'unknown task 1' || fail "pool: oldest task should have been drained by pool bound: $OUT"
 pass "pool: bounded spawn drains oldest silently, every task exactly once, clean finish"
 
+# ── 13. non-blocking try ops (trysend/tryrecv) + caps ──────────────────────
+cat > "$WORK/t13.ks" <<EOF
+chan tc$$
+trysend tc$$ hello
+tryrecv tc$$
+tryrecv tc$$
+send tc$$ world
+recv tc$$
+EOF
+OUT="$(run_kash "$WORK/t13.ks")"
+[ "$(echo "$OUT" | grep -c '^hello$')" = "1" ] || fail "tryrecv hello exactly once: $OUT"
+[ "$(echo "$OUT" | grep -c '^world$')" = "1" ] || fail "recv world after try ops: $OUT"
+echo "$OUT" | grep -q 'would block' && fail "tryrecv on empty must not would-block error: $OUT" || true
+printf 'trysend tc$$ x\n' > "$WORK/t13cap.ks"
+OUT="$(KASH_CAPS=read,exec run_kash "$WORK/t13cap.ks")"
+echo "$OUT" | grep -q 'KUDO denied write (missing CAP_WRITE)' || fail "trysend CAP_WRITE gate: $OUT"
+printf 'tryrecv tc$$\n' > "$WORK/t13cap2.ks"
+OUT="$(KASH_CAPS=write,exec run_kash "$WORK/t13cap2.ks")"
+echo "$OUT" | grep -q 'KUDO denied read (missing CAP_READ)' || fail "tryrecv CAP_READ gate: $OUT"
+pass "try ops: trysend/tryrecv non-blocking semantics + capability gates"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

@@ -286,6 +286,38 @@ asserts fail-closed behavior plus the exact audit records.
   Bench: pool-of-2 over 4×`sleep 1` = 2.23s (two waves) vs sequential
   4.25s vs unbounded parallel 1.17s.
 
+### Slice 6 (this phase): non-blocking try ops + atomic completion
+
+Audit after Slice 5 (exact): blocking-only channels (`emitChanSend:566`,
+`emitChanRecv:598`); atomics partial (`Inc/Add/Cas` only); no
+`chanTrySend`/`chanTryRecv`/`atomicSwap`/`atomicLoad`/`atomicStore`
+(0 hits); no `threadJoinTimeout`, epoll, or clone3 (still queued);
+KASH `spawn` process-backed (compiled-interpreter mapping queued).
+
+Implemented:
+- `chanTrySend(chan, val)` → 1 stored / 0 full-or-closed, never blocks;
+  `chanTryRecv(chan)` → value or -1 when empty, never blocks. Same ring
+  + lock as Slice 4; the runtime itself never busy-waits (a user-level
+  retry loop over `chanTrySend` is how producers poll — see test).
+- `atomicSwap(ptr, new)` → old value (`ldaxr`/`stlxr` loop);
+  `atomicLoad(ptr)` (load + acquire `dmb`); `atomicStore(ptr, val)`
+  (store + release `dmb`, returns val). Atomics coverage in `elf.k` is
+  now Inc/Add/Cas/Swap/Load/Store.
+- KASH mirrors: `trysend`/`tryrecv` commands with the same capability
+  gates (CAP_WRITE/CAP_READ) and audit records; `tryrecv` on empty is
+  silent-empty rc=0 (vs blocking `recv` would-block error).
+- Acceptance: `tests/test_threads_slice6.k` (try full/empty semantics,
+  swap/load/store, threaded trySend producer + blocking consumer,
+  total 4950) — disassembly-verified (10× `ldaxr`), execution
+  SKIP-EXEC without a runner. KASH §13 proves try semantics + caps.
+  Bench: KASH try ops 82.37s vs blocking baseline 76.47s per 1000 pairs
+  (same run; cost is per-op file-lock overhead, not blocking) — ELF
+  futex try-op throughput awaits a runner.
+
+Still queued: `threadJoinTimeout` (futex timed wait), async I/O
+(epoll-class), clone3/TLS, OS threads inside the KASH process
+(compiled-interpreter mapping), ELF execution on a runner.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as

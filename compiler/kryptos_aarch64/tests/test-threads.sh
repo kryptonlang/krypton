@@ -118,6 +118,22 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 5 work-queue instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 6 (try ops + atomic completion) test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice6.k" > "$TMP/slice6.kir"
+"$HOST" "$TMP/slice6.kir" "$TMP/slice6.elf"
+chmod +x "$TMP/slice6.elf"
+file "$TMP/slice6.elf"
+file "$TMP/slice6.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice6 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice6.elf" of="$TMP/payload6.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload6.bin" > "$TMP/slice6.dis"
+  grep -q 'x8, #0x62' "$TMP/slice6.dis" || { echo "FAIL: slice6 futex (98) not found"; exit 1; }
+  c="$(grep -c ' ldaxr ' "$TMP/slice6.dis" || true)"
+  echo "  slice6 ldaxr: $c (GC lock + atomics + chan locks)"
+  [ "$c" -ge 7 ] || { echo "FAIL: slice6 ldaxr count $c < 7"; exit 1; }
+  echo "[threads] PASS: Slice 6 try-op/atomic instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -153,6 +169,13 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT5" | grep -qx '300' || { echo "FAIL: slice5 atomic total (lost/dup jobs)"; exit 1; }
   echo "$OUT5" | grep -qx 'slice5-done' || { echo "FAIL: slice5 clean shutdown"; exit 1; }
   echo "[threads] PASS: Slice 5 exec (work queue exactly-once + clean shutdown) ok"
+  OUT6="$(timeout 120 qemu-aarch64 "$TMP/slice6.elf")"
+  echo "$OUT6"
+  [ "$(echo "$OUT6" | grep -c '^100$')" = "2" ] || { echo "FAIL: slice6 producer/consumer counts"; exit 1; }
+  echo "$OUT6" | grep -qx '4950' || { echo "FAIL: slice6 try-channel total (exactly-once)"; exit 1; }
+  echo "$OUT6" | grep -qx '\-1' || { echo "FAIL: slice6 tryrecv empty must be -1"; exit 1; }
+  echo "$OUT6" | grep -qx 'slice6-done' || { echo "FAIL: slice6 completion"; exit 1; }
+  echo "[threads] PASS: Slice 6 exec (try ops + atomicSwap/Load/Store) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"

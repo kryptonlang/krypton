@@ -677,7 +677,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall pool trysend tryrecv"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -961,6 +961,52 @@ func evalCommand(line) {
             kashLockRelease(lock)
             printErr("kash: recv would block (empty channel): " + a1 + "\n")
             LASTRC = 1
+            emit ""
+        }
+        let msg = scReadText(dir + "/" + first)
+        scRemoveFile(dir + "/" + first)
+        kashLockRelease(lock)
+        emit msg
+    }
+    if w == "trysend" {
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let dir = chanDir(a1)
+        scMkdirp(dir)
+        let lock = dir + "/lock"
+        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let existing = trim(scRun("ls " + _scQ(dir) + " 2>/dev/null | grep -c '^m' || true"))
+        let cnt = toInt(existing)
+        if cnt >= 1024 {
+            kashLockRelease(lock)
+            emit "0"
+        }
+        let seq = toInt(scReadTextOr(dir + "/seq", "0"))
+        let msg = kRest(rest)
+        scWriteText(dir + "/m" + pad6(seq) + ".txt", msg)
+        scWriteText(dir + "/seq", seq + 1 + "")
+        kashLockRelease(lock)
+        emit cnt + 1 + ""
+    }
+    if w == "tryrecv" {
+        if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", a1)  printErr("kash: KUDO denied read (missing CAP_READ): " + a1 + "\n")  LASTRC = 1  emit "" }
+        if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let dir = chanDir(a1)
+        scMkdirp(dir)
+        let lock = dir + "/lock"
+        if kashLockAcquire(lock) == "0" { printErr("kash: channel lock timeout: " + a1 + "\n")  LASTRC = 1  emit "" }
+        let listing = scRun("ls " + _scQ(dir) + " 2>/dev/null")
+        let first = ""
+        let n = lineCount(listing)
+        let i = 0
+        while i < n {
+            let ln = trim(getLine(listing, i))
+            if kStarts(ln, "m") == "1" && kEnds(ln, ".txt") == "1" { first = ln }
+            if first != "" { i = n }
+            i = i + 1
+        }
+        if first == "" {
+            kashLockRelease(lock)
             emit ""
         }
         let msg = scReadText(dir + "/" + first)

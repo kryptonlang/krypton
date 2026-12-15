@@ -111,6 +111,12 @@ join 4
 echo pool-done
 EOF
 
+{
+  echo "chan benchtry"
+  for i in $(seq 1 1000); do echo "trysend benchtry $i"; done
+  for i in $(seq 1 1000); do echo "tryrecv benchtry"; done
+} > "$WORK/bench9.ks"
+
 echo "== KASH benchmarks (macOS dev host, via kr) =="
 timeit "warmup: echo bench-ok (untimed compile-cache fill)" "$WORK/bench3.ks"
 timeit "dot-chain filter/map/join x200 records" "$WORK/bench1_200.ks"
@@ -122,3 +128,4 @@ timeit "sequential: 4x (bg sleep 1 + wait)" "$WORK/bench5.ks"
 timeit "chan in-session: 1000 send + 1000 recv (cooperative baseline)" "$WORK/bench6.ks"
 timeit "chan cross-process MPMC: 4x250 send + 1000 recv" "$WORK/bench7.ks"
 timeit "pool2: 4x spawn sleep 1 + joins (bounded scheduler)" "$WORK/bench8.ks"
+timeit "chan try ops in-session: 1000 trysend + 1000 tryrecv" "$WORK/bench9.ks"
