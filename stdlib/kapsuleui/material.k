@@ -69,8 +69,8 @@ func sheenAlpha(dark, reduced) {
 
 func rimColor(dark, reduced) {
     if toInt(reduced) == 1 { emit glassBorder(dark) }
-    if toInt(dark) == 1 { emit colorRGB(167, 139, 250) }
-    emit colorRGB(124, 58, 237)
+    if toInt(dark) == 1 { emit colorRGB(103, 232, 249) }
+    emit colorRGB(3, 105, 161)
 }
 
 func shadowAlpha(dark, reduced) {
