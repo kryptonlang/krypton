@@ -219,6 +219,32 @@ OUT="$(KASH_CAPS=read,write run_kash "$WORK/t7cap3.ks")"
 echo "$OUT" | grep -q 'KUDO denied exec (missing CAP_EXEC)' || fail "CAP_EXEC gate on bg: $OUT"
 pass "capability gates: CAP_READ (cat + dot-chain), CAP_EXEC (bg) deny fail-closed with audit records"
 
+# ── 9. waitall + elems cache correctness ────────────────────────────────────
+cat > "$WORK/t9.ks" <<EOF
+cd $WORK
+bg echo wa-one
+bg echo wa-two
+waitall
+let alpha = [{"name":"ana","active":true},{"name":"bob","active":false},{"name":"cara","active":true}]
+let beta = [{"name":"zed","active":false},{"name":"yara","active":true}]
+alpha.filter(&.active).map(&.name)
+beta.filter(&.active).map(&.name)
+alpha.count()
+beta.count()
+alpha.filter(&.active).count()
+EOF
+OUT="$(run_kash "$WORK/t9.ks")"
+echo "$OUT" | grep -q 'wa-one' || fail "waitall output 1: $OUT"
+echo "$OUT" | grep -q 'wa-two' || fail "waitall output 2: $OUT"
+WA1="$(echo "$OUT" | grep -n 'wa-one' | cut -d: -f1)"
+WA2="$(echo "$OUT" | grep -n 'wa-two' | cut -d: -f1)"
+[ "$WA1" -lt "$WA2" ] || fail "waitall must preserve job order: $OUT"
+echo "$OUT" | grep -qx '\["ana","cara"\]' || fail "cache: alpha filter/map: $OUT"
+echo "$OUT" | grep -qx '\["yara"\]' || fail "cache: beta filter/map (invalidation): $OUT"
+echo "$OUT" | grep -qx '3' || fail "cache: alpha count: $OUT"
+echo "$OUT" | grep -qx '2' || fail "cache: beta count: $OUT"
+pass "waitall (ordered drain) + elems cache correctness across datasets"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

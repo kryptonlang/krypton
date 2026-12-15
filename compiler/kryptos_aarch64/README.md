@@ -200,6 +200,32 @@ Kernel/KUDO interfaces the compiler runtime and KASH need: syscall ABI
 protocol, KUDO capability checks (fail-closed, `/etc/shadow` hard-deny),
 and the KASH seam mapping. Kernel/IAAS acceptance tests are listed there.
 
+### Dot-chain cache + waitall (this phase)
+
+- `applyMethod` no longer rescans the element list to count it:
+  `jsonElems` counts elements while building (`ELEMS_N`), and element
+  lists are cached (`CACHE_SRC`/`CACHE_ELEMS`) so repeated operations on
+  the same list in a session skip re-splitting. Bench (warm, same script,
+  filter/map/join): ×200 0.16s → 0.14s; ×1000 3.23s → 2.78s. (The big
+  720s → ~3s win was the earlier cursor fix; this slice removes the
+  remaining per-method count rescans.)
+- `waitall` drains all `bg` jobs in id order and prints their outputs.
+
+Queued concurrency items (exact, not claimed done):
+
+1. OS threads inside the KASH process (today `spawn`/`bg` are OS
+   processes; in-process threads need the Kryptos-compiled interpreter
+   using backend `threadSpawn2` — macOS dev host runs KASH via `kr`).
+2. Compiler Slice 3: per-thread GC roots + thread-safe bump cell
+   (lifts the allocation-free worker contract in `elf.k`).
+3. Bounded MPMC channels of Krypton values in the compiled runtime
+   (values in flight as GC roots); KASH file channels stay the
+   scripting-level mechanism until then.
+4. Work queue/scheduler over a thread pool.
+5. Execute Slice 1/2 ELF tests on Linux aarch64 / qemu-aarch64
+   (no runner on the dev host; `tests/test-threads.sh` asserts
+   automatically when one appears).
+
 ## Queued next
 
 - **Execute Slice 1:** run `tests/test-threads.sh` on Kryptos/Linux

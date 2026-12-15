@@ -40,6 +40,9 @@ let TASKN = 0
 let QEMPTY = "1"
 let KASH_CAPS = "read,write,exec"
 let HISTORY = ""
+let CACHE_SRC = ""
+let CACHE_ELEMS = ""
+let ELEMS_N = 0
 let RS = ""
 let US = ""
 
@@ -329,6 +332,7 @@ func varSet(name, value) {
 // ── JSON list helpers (elements are RS-joined JSON texts) ───────────────────
 
 func jsonElems(arr) {
+    ELEMS_N = 0
     let out = ""
     let depth = 0
     let inStr = "0"
@@ -341,6 +345,7 @@ func jsonElems(arr) {
         let isSep = (inStr == "0" && ch == "," && depth == 0) ? "1" : "0"
         if isSep == "1" {
             out = out + trim(cur) + RS
+            ELEMS_N = ELEMS_N + 1
             cur = ""
         }
         if isSep == "0" {
@@ -356,7 +361,7 @@ func jsonElems(arr) {
         }
         i = i + 1
     }
-    if trim(cur) != "" { out = out + trim(cur) }
+    if trim(cur) != "" { out = out + trim(cur)  ELEMS_N = ELEMS_N + 1 }
     if out != "" {
         if out[len(out) - 1] == RS { out = substring(out, 0, len(out) - 1) }
     }
@@ -463,8 +468,14 @@ func elemsNext() {
 }
 
 func applyMethod(listJson, method, arg) {
-    let elems = jsonElems(listJson)
-    let n = toInt(kWordCount2(elems))
+    let elems = ""
+    if listJson == CACHE_SRC { elems = CACHE_ELEMS }
+    if CACHE_SRC != listJson {
+        elems = jsonElems(listJson)
+        CACHE_SRC = listJson
+        CACHE_ELEMS = elems
+    }
+    let n = ELEMS_N
     if method == "count" { emit n + "" }
     if method == "join" {
         let sep = trimUnquote(arg)
@@ -666,7 +677,7 @@ func evalChain(expr) {
 // ── sh/POSIX aliases ────────────────────────────────────────────────────────
 
 func isCommand(w) {
-    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h"
+    let cmds = "pwd cd ls cat echo env export mkdir cp mv rm touch which whoami date head tail wc sleep true false exit bg poll wait chan send recv incr decr cas aincr spawn yield join tasks ll l gc j h waitall"
     emit indexOf(" " + cmds + " ", " " + w + " ") >= 0 ? "1" : "0"
 }
 
@@ -860,6 +871,24 @@ func evalCommand(line) {
         let r = scAsyncWait(jd)
         LASTRC = toInt(getField(r, "rc"))
         emit trim(getField(r, "out"))
+    }
+    if w == "waitall" {
+        let out = ""
+        let i = 1
+        while i <= JOBN {
+            let jd = varGet("__job" + i)
+            if jd != "" {
+                let r = scAsyncWait(jd)
+                LASTRC = toInt(getField(r, "rc"))
+                let o = trim(getField(r, "out"))
+                if o != "" {
+                    if out != "" { out = out + "\n" }
+                    out = out + o
+                }
+            }
+            i = i + 1
+        }
+        emit out
     }
     if w == "chan" {
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
