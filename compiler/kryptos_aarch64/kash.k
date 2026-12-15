@@ -802,26 +802,33 @@ func evalCommand(line) {
     if w == "export" {
         let eq = indexOf(a1, "=")
         if eq <= 0 { printErr("usage: export K=V\n")  LASTRC = 1  emit "" }
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", substring(a1, 0, eq))  printErr("kash: KUDO denied write (missing CAP_WRITE): export " + substring(a1, 0, eq) + "\n")  LASTRC = 1  emit "" }
         setEnviron(substring(a1, 0, eq), substring(a1, eq + 1, len(a1)))
         varSet("__env_" + substring(a1, 0, eq), substring(a1, eq + 1, len(a1)))
         emit ""
     }
     if w == "mkdir" {
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", kudoAbs(a1))  printErr("kash: KUDO denied write (missing CAP_WRITE): " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         if kudoWriteOk(kudoAbs(a1)) == "0" { kudoAuditDeny("write", kudoAbs(a1))  printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         scMkdirp(kudoAbs(a1))
         emit ""
     }
     if w == "touch" {
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", kudoAbs(a1))  printErr("kash: KUDO denied write (missing CAP_WRITE): " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         if kudoWriteOk(kudoAbs(a1)) == "0" { kudoAuditDeny("write", kudoAbs(a1))  printErr("kash: KUDO denied write: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         scTouch(kudoAbs(a1))
         emit ""
     }
     if w == "cp" {
+        if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", kudoAbs(a1))  printErr("kash: KUDO denied read (missing CAP_READ): " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", kudoAbs(a2))  printErr("kash: KUDO denied write (missing CAP_WRITE): " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         if kudoDenied(kudoAbs(a1)) == "1" { kudoAuditDeny("read", kudoAbs(a1))  printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         if kudoWriteOk(kudoAbs(a2)) == "0" { kudoAuditDeny("write", kudoAbs(a2))  printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         emit scCopy(kudoAbs(a1), kudoAbs(a2)) == "1" ? "" : "cp failed"
     }
     if w == "mv" {
+        if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", kudoAbs(a1))  printErr("kash: KUDO denied read (missing CAP_READ): " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", kudoAbs(a2))  printErr("kash: KUDO denied write (missing CAP_WRITE): " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         if kudoDenied(kudoAbs(a1)) == "1" { kudoAuditDeny("read", kudoAbs(a1))  printErr("kash: KUDO denied read: " + kudoAbs(a1) + "\n")  LASTRC = 1  emit "" }
         if kudoWriteOk(kudoAbs(a2)) == "0" { kudoAuditDeny("write", kudoAbs(a2))  printErr("kash: KUDO denied write: " + kudoAbs(a2) + "\n")  LASTRC = 1  emit "" }
         emit scMove(kudoAbs(a1), kudoAbs(a2)) == "1" ? "" : "mv failed"
@@ -830,7 +837,8 @@ func evalCommand(line) {
         let target = a1
         let rec = "0"
         if a1 == "-r" || a1 == "-rf" { rec = "1"  target = a2 }
-        if kudoWriteOk(kudoAbs(target)) == "0" { printErr("kash: KUDO denied write: " + kudoAbs(target) + "\n")  LASTRC = 1  emit "" }
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", kudoAbs(target))  printErr("kash: KUDO denied write (missing CAP_WRITE): " + kudoAbs(target) + "\n")  LASTRC = 1  emit "" }
+        if kudoWriteOk(kudoAbs(target)) == "0" { kudoAuditDeny("write", kudoAbs(target))  printErr("kash: KUDO denied write: " + kudoAbs(target) + "\n")  LASTRC = 1  emit "" }
         if rec == "1" { scRemove(kudoAbs(target)) }
         if rec == "0" { scRemoveFile(kudoAbs(target)) }
         emit ""
@@ -891,11 +899,13 @@ func evalCommand(line) {
         emit out
     }
     if w == "chan" {
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         scMkdirp(chanDir(a1))
         emit "ok"
     }
     if w == "send" {
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
         scMkdirp(dir)
@@ -917,6 +927,7 @@ func evalCommand(line) {
         emit cnt + 1 + ""
     }
     if w == "recv" {
+        if kudoCapOk("read") == "0" { kudoAuditDeny("read-cap", a1)  printErr("kash: KUDO denied read (missing CAP_READ): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied channel name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let dir = chanDir(a1)
         scMkdirp(dir)
@@ -958,6 +969,7 @@ func evalCommand(line) {
     if w == "aincr" {
         // Cross-process atomic counter: read-modify-write under an atomic
         // mkdir lock in TMPDIR, so concurrent aincr calls never lose updates.
+        if kudoCapOk("write") == "0" { kudoAuditDeny("write-cap", a1)  printErr("kash: KUDO denied write (missing CAP_WRITE): " + a1 + "\n")  LASTRC = 1  emit "" }
         if chanDirFail(a1) == "1" { printErr("kash: KUDO denied counter name: " + a1 + "\n")  LASTRC = 1  emit "" }
         let file = scTmpDir() + "/kash-atomic-" + a1 + ".txt"
         let lock = file + ".lock"
@@ -1177,6 +1189,12 @@ func evalLine(raw) {
     let stages = splitPipe(line)
     if lineCount(stages) > 1 {
         let first = getLine(stages, 0)
+        if isCommand(kFirstWord(first)) == "1" && kudoCapOk("exec") == "0" {
+            kudoAuditDeny("exec-cap", kFirstWord(first))
+            printErr("kash: KUDO denied pipe (missing CAP_EXEC)\n")
+            LASTRC = 1
+            emit "0"
+        }
         let value = isCommand(kFirstWord(first)) == "1" ? evalCommand(first) : evalChain(first)
         if kStarts(value, "KASH_EXIT_SENTINEL") == "1" { emit "1" }
         let printed = "0"
@@ -1207,7 +1225,16 @@ just run {
     US = fromCharCode(31)
     KWD = scCwd()
     KASH_KERNEL = scEnvOr("KASH_KERNEL", "linux")
-    KASH_CAPS = scEnvOr("KASH_CAPS", "read,write,exec")
+    // Capability resolution (launcher-granted, like kernel ctx caps):
+    // 1) $KASH_CAPS if set ("none" denies everything), else
+    // 2) policy file ~/.config/kash/caps if present, else
+    // 3) ambient terminal grant read,write,exec.
+    KASH_CAPS = scEnvOr("KASH_CAPS", "")
+    if KASH_CAPS == "" {
+        let pol = trim(scReadTextOr(scHome() + "/.config/kash/caps", ""))
+        if pol != "" { KASH_CAPS = pol }
+    }
+    if KASH_CAPS == "" { KASH_CAPS = "read,write,exec" }
     if argCount() >= 1 && arg(0) == "-c" {
         if argCount() >= 2 { evalLine(arg(1)) }
     }

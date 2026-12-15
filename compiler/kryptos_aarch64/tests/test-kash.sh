@@ -268,6 +268,31 @@ VS="$(echo "$VALS" | awk '{s+=$1} END {print s}')"
 [ "$VS" = "151200" ] || fail "MPMC: wrong total (sum=$VS, expected 151200): $OUT"
 pass "MPMC channel: 4 producers x25 cross-process, 100/100 exactly-once, total 151200 correct"
 
+# ── 11. syscall seam integration: test_kash_syscall.k denials + audit ──────
+rm -f "$AUDIT"
+OUT="$(run_kash "$DIR/tests/test_kash_syscall.k")"
+DENIES="$(echo "$OUT" | grep -c 'KUDO denied' || true)"
+echo "$OUT" | grep -q 'root:' && fail "shadow leaked via syscall seam script: $OUT" || true
+[ "$DENIES" -ge 6 ] || fail "expected >=6 denials in test_kash_syscall.k, got $DENIES: $OUT"
+echo "$OUT" | grep -q 'syscall-seam-done' || fail "seam script did not finish: $OUT"
+grep -q 'kudo-deny op=read path=/etc/shadow' "$AUDIT" || fail "audit: shadow read record missing: $(cat "$AUDIT" 2>/dev/null)"
+grep -q 'kudo-deny op=write path=/etc/shadow' "$AUDIT" || fail "audit: shadow write record missing: $(cat "$AUDIT" 2>/dev/null)"
+grep -q 'kudo-deny op=write path=/etc/shadowdir' "$AUDIT" || fail "audit: mkdir-outside-zone record missing: $(cat "$AUDIT" 2>/dev/null)"
+[ ! -e "$WORK/stolen.txt" ] && [ ! -e "/tmp/stolen.txt" ] || fail "denied cp created stolen.txt"
+pass "syscall seam: test_kash_syscall.k denials fail closed with audit records (read/write/glob)"
+# capability gates on direct-write branches (no always-grant bypass)
+printf 'cd %s\nmkdir newdir\n' "$WORK" > "$WORK/t11cap.ks"
+OUT="$(KASH_CAPS=read,exec run_kash "$WORK/t11cap.ks")"
+echo "$OUT" | grep -q 'KUDO denied write (missing CAP_WRITE)' || fail "CAP_WRITE gate on mkdir: $OUT"
+grep -q 'kudo-deny op=write-cap path=' "$AUDIT" || fail "audit: write-cap record missing"
+[ ! -e "$WORK/newdir" ] || fail "mkdir without CAP_WRITE created dir"
+printf 'cd %s\ncat notes.txt & count & print\n' "$WORK" > "$WORK/t11cap2.ks"
+OUT="$(KASH_CAPS=read,write run_kash "$WORK/t11cap2.ks")"
+echo "$OUT" | grep -q 'KUDO denied pipe (missing CAP_EXEC)' || fail "CAP_EXEC gate on pipe entry: $OUT"
+OUT="$(KASH_CAPS=none run_kash "$WORK/t11cap2.ks")"
+echo "$OUT" | grep -q 'KUDO denied' || fail "KASH_CAPS=none must deny all: $OUT"
+pass "seam caps: mkdir write-cap, pipe exec-cap, KASH_CAPS=none deny-all — no always-grant path"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

@@ -250,6 +250,20 @@ reported to the kernel side; only the Kryptos copy was changed here.
   58.70s. ELF futex-channel throughput is measured when a runner exists
   (asserts already in `test-threads.sh`).
 
+### Syscall-seam integration (this phase)
+
+Every file/process-touching path in `kash.k` now consults real capability
+checks — no always-grant bypass remains: `sysRead`/`sysWrite`/`sysExec`,
+dot-chain steps, pipe entry, `bgLaunch`, and the direct branches
+(`mkdir`/`touch`/`cp`/`mv`/`rm`/`export`, `chan`/`send`/`recv`, `aincr`)
+all gate on `CAP_READ`/`CAP_WRITE`/`CAP_EXEC` and write audit records on
+denial. Caps resolve launcher-style (matching the kernel-side `ctx`
+model): `$KASH_CAPS` if set (`none` denies everything), else policy file
+`~/.config/kash/caps` if present, else the ambient terminal grant.
+`tests/test_kash_syscall.k` exercises the seam end-to-end (shadow
+read/write/cp/mkdir-outside-zone/bg denials); `tests/test-kash.sh` §11
+asserts fail-closed behavior plus the exact audit records.
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as
