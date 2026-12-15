@@ -245,6 +245,29 @@ echo "$OUT" | grep -qx '3' || fail "cache: alpha count: $OUT"
 echo "$OUT" | grep -qx '2' || fail "cache: beta count: $OUT"
 pass "waitall (ordered drain) + elems cache correctness across datasets"
 
+# ── 10. MPMC channel (KASH cross-process): exactly-once + correct total ────
+for pr in 0 1 2 3; do
+  base=$((pr * 1000))
+  : > "$WORK/prod$pr.ks"
+  for i in $(seq 0 24); do echo "send mpmc$$ $((base + i))" >> "$WORK/prod$pr.ks"; done
+done
+{
+  echo "cd $WORK"
+  echo "chan mpmc$$"
+  for pr in 0 1 2 3; do echo "bg $KR $DIR/kash.k $WORK/prod$pr.ks"; done
+  echo "wait 1"; echo "wait 2"; echo "wait 3"; echo "wait 4"
+  for i in $(seq 1 100); do echo "recv mpmc$$"; done
+} > "$WORK/t10.ks"
+OUT="$(run_kash "$WORK/t10.ks")"
+VALS="$(echo "$OUT" | grep -E '^[0-9]+$' | tail -n 100)"
+VC="$(echo "$VALS" | grep -c .)"
+VU="$(echo "$VALS" | sort -u | grep -c .)"
+VS="$(echo "$VALS" | awk '{s+=$1} END {print s}')"
+[ "$VC" = "100" ] || fail "MPMC: expected 100 received, got $VC: $OUT"
+[ "$VU" = "100" ] || fail "MPMC: duplicates or loss (unique=$VU): $OUT"
+[ "$VS" = "151200" ] || fail "MPMC: wrong total (sum=$VS, expected 151200): $OUT"
+pass "MPMC channel: 4 producers x25 cross-process, 100/100 exactly-once, total 151200 correct"
+
 # ── 8. Thompson seam fails closed (not implemented, never claimed) ─────────
 OUT="$(KRYPTON_ROOT="$REPO" KASH_KERNEL=thompson timeout 600 "$KR" "$DIR/kash.k" -c 'cat notes.txt' 2>&1 | grep -v 'objk:\|macho_arm64_self:\|across' || true)"
 echo "$OUT" | grep -q 'Thompson kernel seam not implemented' || fail "thompson seam should fail closed: $OUT"

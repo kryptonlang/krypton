@@ -78,6 +78,25 @@ print(f"{label}: {dt:.2f}s rc={r.returncode} out_lines={len(out)} head={out[:1]}
 PY
 }
 
+# Channel benches: (6) in-session cooperative chan, 1000 send + 1000 recv;
+# (7) cross-process MPMC: 4 bg producers x 250 sends, main recvs 1000.
+{
+  echo "chan benchchan"
+  for i in $(seq 1 1000); do echo "send benchchan $i"; done
+  for i in $(seq 1 1000); do echo "recv benchchan"; done
+} > "$WORK/bench6.ks"
+for pr in 0 1 2 3; do
+  : > "$WORK/cprod$pr.ks"
+  for i in $(seq 1 250); do echo "send benchchan $((pr * 250 + i))" >> "$WORK/cprod$pr.ks"; done
+done
+{
+  echo "cd $WORK"
+  echo "chan benchchan"
+  for pr in 0 1 2 3; do echo "bg $KR $DIR/kash.k $WORK/cprod$pr.ks"; done
+  echo "wait 1"; echo "wait 2"; echo "wait 3"; echo "wait 4"
+  for i in $(seq 1 1000); do echo "recv benchchan"; done
+} > "$WORK/bench7.ks"
+
 echo "== KASH benchmarks (macOS dev host, via kr) =="
 timeit "warmup: echo bench-ok (untimed compile-cache fill)" "$WORK/bench3.ks"
 timeit "dot-chain filter/map/join x200 records" "$WORK/bench1_200.ks"
@@ -86,3 +105,5 @@ timeit "cat & grep:needle & count x10000 lines" "$WORK/bench2.ks"
 timeit "startup: echo bench-ok" "$WORK/bench3.ks"
 timeit "parallel: 4x bg sleep 1 + waits" "$WORK/bench4.ks"
 timeit "sequential: 4x (bg sleep 1 + wait)" "$WORK/bench5.ks"
+timeit "chan in-session: 1000 send + 1000 recv (cooperative baseline)" "$WORK/bench6.ks"
+timeit "chan cross-process MPMC: 4x250 send + 1000 recv" "$WORK/bench7.ks"

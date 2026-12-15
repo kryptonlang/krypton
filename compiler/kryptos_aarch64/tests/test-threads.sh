@@ -85,6 +85,23 @@ if python3 -c 'import capstone' 2>/dev/null; then
   echo "[threads] PASS: Slice 3 instructions present in emitted ELF"
 fi
 
+echo "[threads] emitting Slice 4 (MPMC channel) test ELF"
+compiler/macos_arm64/kcc-arm64 --ir "$DIR/tests/test_threads_slice4.k" > "$TMP/slice4.kir"
+"$HOST" "$TMP/slice4.kir" "$TMP/slice4.elf"
+chmod +x "$TMP/slice4.elf"
+file "$TMP/slice4.elf"
+file "$TMP/slice4.elf" | grep -q 'ELF 64-bit.*ARM aarch64' || { echo "FAIL: slice4 not aarch64 ELF"; exit 1; }
+dd if="$TMP/slice4.elf" of="$TMP/payload4.bin" bs=1 skip=120 2>/dev/null
+if python3 -c 'import capstone' 2>/dev/null; then
+  python3 "$DIR/tests/disasm_check.py" "$TMP/payload4.bin" > "$TMP/slice4.dis"
+  c="$(grep -c ' svc ' "$TMP/slice4.dis" || true)"
+  echo "  slice4 svc sites: $c"
+  grep -q 'x8, #0x62' "$TMP/slice4.dis" || { echo "FAIL: slice4 futex (98) not found"; exit 1; }
+  grep -q 'mov sp, x9' "$TMP/slice4.dis" || { echo "FAIL: slice4 mov sp,x9 not found"; exit 1; }
+  echo "  slice4 futex blocking primitives: present"
+  echo "[threads] PASS: Slice 4 channel instructions present in emitted ELF"
+fi
+
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "[threads] qemu-aarch64 found — executing Slice 1 test"
   OUT="$(timeout 120 qemu-aarch64 "$TMP/slice1.elf")"
@@ -106,6 +123,14 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
   echo "$OUT3" | grep -qx 'gc-ok-250' || { echo "FAIL: slice3 main GC after joins"; exit 1; }
   echo "$OUT3" | grep -qx 'slice3-done' || { echo "FAIL: slice3 GC-pressure loop"; exit 1; }
   echo "[threads] PASS: Slice 3 exec (per-thread GC allocation) ok"
+  OUT4="$(timeout 120 qemu-aarch64 "$TMP/slice4.elf")"
+  echo "$OUT4"
+  [ "$(echo "$OUT4" | grep -c '^250$')" = "4" ] || { echo "FAIL: slice4 producers"; exit 1; }
+  echo "$OUT4" | grep -qx '1000' || { echo "FAIL: slice4 consumer total count"; exit 1; }
+  echo "$OUT4" | grep -qx '1624500' || { echo "FAIL: slice4 MPMC exactly-once total"; exit 1; }
+  echo "$OUT4" | grep -qx '\-1' || { echo "FAIL: slice4 close-wake recv must return -1"; exit 1; }
+  echo "$OUT4" | grep -qx 'slice4-done' || { echo "FAIL: slice4 completion"; exit 1; }
+  echo "[threads] PASS: Slice 4 exec (MPMC channel + close semantics) ok"
 else
   echo "[threads] SKIP-EXEC: no qemu-aarch64 user-mode runner on this host;"
   echo "[threads] emitted ELF not executed here. Install qemu-user aarch64"

@@ -223,6 +223,33 @@ reported to the kernel side; only the Kryptos copy was changed here.
   aarch64/qemu-aarch64 remains unproven (no runner on this host; the
   script asserts 7250×4 / 1000 / gc-ok-250 / slice3-done when one exists).
 
+### Slice 4 (this phase): bounded MPMC channel on real threads
+
+- `chanNew(cap)` / `chanSend(chan, val)` / `chanRecv(chan)` /
+  `chanClose(chan)` in the emitted runtime (slots 98–101). One mmap’d
+  control block: lock, closed flag, count, head, tail, capacity, ring
+  slots. Send/recv are **blocking with futex sleep (no busy-wait)**:
+  waiters release the lock and `futex(WAIT)` on the count word;
+  producers/consumers broadcast-wake on every state change and on close.
+- **Close semantic:** `chanClose` sets the closed flag under lock and
+  wakes everyone. Blocked receivers drain remaining items, then return
+  `-1` (forever, also for later recvs); blocked/later senders return `0`.
+  Null channel: send/close return 0, recv returns -1. Close is
+  idempotent. Capacity validated 1..1024 at `chanNew`.
+- Acceptance (scripted, SKIP-EXEC without a runner):
+  `tests/test_threads_slice4.k` — 4 producers × 250 messages into a
+  capacity-16 channel, 2 consumers drain after close; asserts every
+  message exactly once (atomic total 1624500, counts 250×4 + 1000) and
+  close-wake (`chanRecv` on a closed empty channel returns -1).
+  Disassembly-verified here (futex sites, lock loops).
+- KASH-level MPMC (executable on this host): `tests/test-kash.sh` §10 —
+  4 cross-process producers × 25 sends, main receives 100/100 exactly
+  once, total 151200 correct. Benchmarks (`bench/bench-kash.sh`):
+  in-session cooperative file-channel 1000 send + 1000 recv = 65.14s
+  (~32 ms/op, shell-process-bound); cross-process 4×250 + 1000 recv =
+  58.70s. ELF futex-channel throughput is measured when a runner exists
+  (asserts already in `test-threads.sh`).
+
 ## Kernel handoff
 
 `KERNEL-HANDOFF.md` (this directory; copy submitted to Thompson-Kernel as
