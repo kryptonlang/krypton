@@ -64,29 +64,10 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     // Sheen: white specular sweep, stronger in dark so the icy accent
     // reads clearly; subtle in light.
     let sheenA = 44
-    // Veil rim: inner hairline on the veil, white in dark, silver in light.
-    let veilRimR = 255
-    let veilRimG = 255
-    let veilRimB = 255
-    let veilRimA = 70
-    // Content rim: 1px edge tint on the window content layer, icy cyan in
-    // dark, silver in light.
-    let rimR = 103
-    let rimG = 232
-    let rimB = 249
-    let rimA = 140
     if isDark != 1 {
         // Light mode: darker silver (chromic metallic), never bright white.
         veilA = 70
         sheenA = 70
-        veilRimR = 165
-        veilRimG = 175
-        veilRimB = 220
-        veilRimA = 170
-        rimR = 165
-        rimG = 175
-        rimB = 220
-        rimA = 200
     }
     // Continuous sheet: extend the content view under the titlebar
     // (NSWindowStyleMaskFullSizeContentView = 32768) and make the titlebar
@@ -128,11 +109,6 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 168, 174, 184, veilA)
     }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
-    // Inner rim: hairline just inside the veil edge.
-    let veilRim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", veilRimR, veilRimG, veilRimB, veilRimA)
-    let veilLay = msg(veil, "layer")
-    msg_d1(veilLay, "setBorderWidth:", 1)
-    msg_1(veilLay, "setBorderColor:", msg(veilRim, "CGColor"))
     msg_1(veil, "setAutoresizingMask:", 18)
     msg_1(cv, "addSubview:", veil)
     // Diagonal sheen: white gradient from the top-left corner fading out,
@@ -181,14 +157,6 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_1(fade, "setAutoresizingMask:", 6)
         msg_1(cv, "addSubview:", fade)
     }
-    // Rim matched to the glass in both modes: icy cyan edge in dark,
-    // silver edge in light. 1px, translucent — an edge tint, never a hard
-    // outline.
-    msg_1(cv, "setWantsLayer:", 1)
-    let rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", rimR, rimG, rimB, rimA)
-    let cvl = msg(cv, "layer")
-    msg_d1(cvl, "setBorderWidth:", 1)
-    msg_1(cvl, "setBorderColor:", msg(rim, "CGColor"))
     emit "1"
 }
 
