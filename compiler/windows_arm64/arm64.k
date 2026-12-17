@@ -669,7 +669,12 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
         if cn == "callDll1" { emit "28" }
-        if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
+        if cn == "CreateDirectoryA" {
+            // sMkDirA override: argc=1 (path only, "0" folded) or 2
+            // (path, sa): pop args, bl sMkDirA, push = argc*8 + 12.
+            let argc = toInt(callArgc(ln))
+            emit ((argc * 8 + 12) + "")
+        } else if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
             // Win32 import call: pop args into x0.., bl thunk, tag 0/1, push
             let argc = toInt(callArgc(ln))
             if cn == "GetFileAttributesA" {
@@ -1348,6 +1353,22 @@ func emitRepeat(allocOff, thisOff) {
     c = c + e_strb(31, 1) + e_movr(0, 14) + e_movr(30, 26) + e_ret()  // [104] .term: *x1=0; return buf
     emit c
 }
+// emitMkDirA: x0 = tagged path string -> CreateDirectoryA(path, NULL),
+// result tagged as BOOL. CreateDirectoryA thunk = import idx 19.
+func emitMkDirA(thisOff, thunkOff) {
+    // NB: x0 arrives as a RAW string pointer (Scheme A strings are untagged
+    // even pointers) — do NOT asr#1 it; that would halve the pointer.
+    // LR (x30) MUST be saved/restored around the kernel32 call: the bl thunk
+    // clobbers x30, and without the save the helper's ret jumps into the void
+    // (the mkdir hang: CreateDirectoryA succeeded, the process never returned).
+    let c = e_movr(24, 30)                       // [0] save lr in x24
+    c = c + e_movz(1, 0)                         // [4] lpSecurityAttributes = NULL
+    c = c + e_bl(thunkOff - (thisOff + 8))       // [8] bl CreateDirectoryA
+    c = c + e_lsl1(0, 0) + e_orrImm1(0, 0)       // [12] tag BOOL 0/1
+    c = c + e_movr(30, 24)                       // [16] restore lr
+    c = c + e_ret()                              // [20]
+    emit c
+}
 // emitPow: x0=exp (raw), x1=base (raw) -> x0 = base^exp. 32 bytes.
 func emitPow() {
     let c = e_movz(2, 1)                                          // [0] result=1
@@ -1903,7 +1924,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 25600   // 49 x 512B helper slots; sPow fills the slot sReadLine left at +25088
+    let gcRva = helperBaseRVA + 26112   // 49 x 512B helper slots; sPow fills the slot sReadLine left at +25088
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -1953,8 +1974,9 @@ func runIR(inFile, outFile) {
     let sWinArgvInit = helperBaseRVA + 23040
     let sWriteBytes = helperBaseRVA + 24064
     let sPow = helperBaseRVA + 25088
+    let sMkDirA = helperBaseRVA + 25600
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 25600 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 26112 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
@@ -2139,6 +2161,23 @@ func runIR(inFile, outFile) {
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "callDll1" { code = sbAppend(code, e_ldr0(0, 20) + e_addi(20, 20, 16) + e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 28 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
+            else if cn == "CreateDirectoryA" {
+                // Route through sMkDirA: lpSecurityAttributes must be a real
+                // NULL, not the literal "0" string the stdlib passes. Stack:
+                // [path] at argc==1 or [path, sa(top)] at argc==2 — pop the
+                // top as the path, discard the rest. NB: declare argc HERE —
+                // the branch previously read the outer (stale) variable.
+                let argc = toInt(callArgc(ln))
+                let kc = sbNew()
+                if argc == 2 {
+                    kc = sbAppend(kc, e_ldrIdx(1, 20, 0) + e_addi(20, 20, 16))
+                }
+                kc = sbAppend(kc, e_ldrIdx(0, 20, 0) + e_addi(20, 20, 16))
+                kc = sbAppend(kc, e_bl(sMkDirA - (off + argc * 8)))
+                kc = sbAppend(kc, e_subi(20, 20, 16) + e_str0(0, 20))
+                code = sbAppend(code, sbToString(kc))
+                off = off + argc * 8 + 12
+            }
             else if indexOf("\n" + impNameList + "\n", "\n" + cn + "\n") >= 0 {
                 // Win32 call: the last pushed arg is the last parameter.
                 let argc = toInt(callArgc(ln))
@@ -2563,8 +2602,9 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitExec(sAlloc, sConcat, sExec, RVA_TEXT + 200, RVA_TEXT + 212, RVA_TEXT + 224, RVA_TEXT + 140, RVA_TEXT + 152), 512)
     helpersHx = helpersHx + padTo(emitWinArgvInit(sWinArgvInit, sAlloc, RVA_DATA), 1024)
     helpersHx = helpersHx + padTo(emitWriteBytesWin(sWriteBytes, sAlloc, sStrlen, RVA_TEXT + 116, RVA_TEXT + 104, RVA_TEXT + 152), 512)
-    helpersHx = helpersHx + padTo(emitPow(), 512)
     helpersHx = helpersHx + padTo(emitReadline(sAlloc, RVA_TEXT + 92, RVA_TEXT + 140, sReadLine), 512)
+    helpersHx = helpersHx + padTo(emitPow(), 512)
+    helpersHx = helpersHx + padTo(emitMkDirA(sMkDirA, RVA_TEXT + 80 + 19 * 12), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
     // Full-layout invariant: the GC blob must land exactly at gcRva, or every
     // helper address baked into the code is wrong.
