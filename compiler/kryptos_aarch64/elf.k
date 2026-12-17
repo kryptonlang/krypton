@@ -861,6 +861,20 @@ func emitThreadJoinTimeout(regOff, opOff, gcSlotOff) {
     c = sbAppend(c, e_b(0 - 16))             // [264] -> restore [248]
     emit sbToString(c)
 }
+// setenv: x0=name, x1=value -> x0=0 on success, -1 on failure.
+// libc setenv(name, value, 1) — overwrite existing.
+func emitSetenv(opOff, allocOff, thisOff) {
+    let c = sbNew()
+    c = sbAppend(c, e_stp(27, 28, 31, -2))   // [0]
+    c = sbAppend(c, e_stp(29, 30, 31, -2))   // [4]
+    c = sbAppend(c, e_movz(9, opOff % 65536) + e_movk16(9, 32512 + opOff / 65536))  // [8] x9=GB
+    c = sbAppend(c, e_ldr8(9, 9, 26))        // [12] x9 = envp (GB+80)
+    c = sbAppend(c, e_movz(8, 205) + e_svc())  // [20] setenv(name, value, 1)
+    c = sbAppend(c, e_ldp(29, 30, 31, 2))    // [28] restore
+    c = sbAppend(c, e_ldp(27, 28, 31, 2))    // [32]
+    c = sbAppend(c, e_ret())                 // [36]
+    emit sbToString(c)
+}
 // aWaitReadable: x0=fd, x1=timeoutMs -> 1 readable, 2 hangup/EOF,
 // 0 timeout, -1 fail-closed (fd<0 or ms<0). Readiness via recvfrom
 // MSG_PEEK|MSG_DONTWAIT (66) peeks; 1ms nanosleep between peeks.
@@ -2106,6 +2120,7 @@ func opBytes(ir, i) {
         if cn == "atomicStore"  { emit "40" }
         if cn == "threadJoinTimeout" { emit "40" }
         if cn == "aWaitReadable" { emit "40" }
+        if cn == "setenv" { emit "40" }
         if cn == "ioctl" || cn == "fdReadN" { emit "36" }
         emit "4"
     }
@@ -3023,6 +3038,7 @@ just run {
             if cn == "atomicStore" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 110*512) - (off + 28)) + c_push())  off = off + 40 }  // ptr,val -> val (release)
             if cn == "threadJoinTimeout" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 111*512) - (off + 28)) + c_push())  off = off + 40 }  // handle,ms -> result / -2 timeout / -1 invalid
             if cn == "aWaitReadable" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 112*512) - (off + 28)) + c_push())  off = off + 40 }  // fd,ms -> 1 ready / 2 hangup / 0 timeout / -1 invalid
+            if cn == "setenv" { code = sbAppend(code, c_pop0() + e_movr(11, 0) + c_pop1() + e_movr(0, 1) + e_movr(1, 11) + e_bl((allocOff + 113*512) - (off + 28)) + c_push())  off = off + 40 }  // name,value -> 0 / -1
             // fdReadN and ioctl are CALL aliases in the frontend, not BUILTINs.
             let callSlot = 0
             if cn == "ioctl" || cn == "fdReadN" { callSlot = toInt(syscallBuiltinSlot(cn)) }
@@ -3512,6 +3528,8 @@ just run {
     bb = sbAppend(bb, padTo(emitSockListen(), 512))
     bb = sbAppend(bb, padTo(emitSockAccept(), 512))
     bb = sbAppend(bb, padTo(emitSockRecv(), 512))
+    bb = sbAppend(bb, padTo(emitThreadSpawn(gcOff), 512))
+    bb = sbAppend(bb, padTo(emitThreadJoin(regOff, opOff, gcOff + 0x360), 512))
     bb = sbAppend(bb, padTo(emitSockSend(), 512))
     bb = sbAppend(bb, padTo(emitSockClose(), 512))
     bb = sbAppend(bb, padTo(emitSockRecvStr(allocOff, (allocOff + 80*512)), 512))
@@ -3523,8 +3541,6 @@ just run {
     bb = sbAppend(bb, padTo(emitRandom(), 512))
     bb = sbAppend(bb, padTo(emitTimestamp((allocOff + 1*512), (allocOff + 87*512)), 512))
     bb = sbAppend(bb, padTo(emitSockRecvFd(), 512))
-    bb = sbAppend(bb, padTo(emitThreadSpawn(regOff), 512))
-    bb = sbAppend(bb, padTo(emitThreadJoin(regOff, opOff, gcOff + 0x360), 512))
     bb = sbAppend(bb, padTo(emitAtomicInc(), 512))
     bb = sbAppend(bb, padTo(emitAtomicAdd(), 512))
     bb = sbAppend(bb, padTo(emitAtomicCas(), 512))
@@ -3546,6 +3562,7 @@ just run {
     bb = sbAppend(bb, padTo(emitAtomicLoad(), 512))
     bb = sbAppend(bb, padTo(emitAtomicStore(), 512))
     bb = sbAppend(bb, padTo(emitThreadJoinTimeout(regOff, opOff, gcOff + 0x360), 512))
+    bb = sbAppend(bb, padTo(emitSetenv(opOff, allocOff, thisOff), 512))
     bb = sbAppend(bb, padTo(emitAWaitReadable(), 512))
     bb = sbAppend(bb, emitGcRuntimeCode(opOff))
     bb = sbAppend(bb, "")     // guards: x86 backend drops trailing sbAppends (scales w/ chain len)

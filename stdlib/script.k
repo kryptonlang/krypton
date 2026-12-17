@@ -457,6 +457,15 @@ func scEnvRun(name, value, cmd) {
     emit _scChomp(exec(name + "=" + _scQ(value) + " " + cmd))
 }
 
+// scSetEnv(name, value) — set an environment variable for this process
+// and its children. Returns "1" on success, "" on invalid name.
+func scSetEnv(name, value) {
+    if _scValidEnvName(name) == "0" { emit "" }
+    let rc = setenv(name, value)
+    if rc == "0" { emit "1" }
+    emit ""
+}
+
 // ── dates ─────────────────────────────────────────────────────────────
 // scDateOfEpoch(epochSeconds) -> "YYYY-MM-DDTHH:MM:SSZ" (UTC, macOS date).
 
@@ -783,8 +792,9 @@ func scRegexFindAll(text, pattern) {
 // job directory (the job id). scAsyncDone(jobDir) -> "1"/"0".
 // scAsyncResult(jobDir) -> struct {done, rc, out, err} (rc is -1 until
 // done). scAsyncWait(jobDir) polls until done and returns the result.
-// True threads need a runtime thread primitive, which does not exist yet;
-// this process model is the supported async style for scripts.
+// True threads are implemented in the backend (threadSpawn/threadJoin);
+this process model is the async style for scripts that don't need shared
+memory, while threads are for allocation-free concurrent work.
 
 func scAsyncStart(cmd) {
     let dir = _scChomp(exec("mktemp -d " + _scQ(scTmpDir() + "/ksasync-XXXXXX")))
