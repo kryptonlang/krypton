@@ -154,6 +154,33 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_1(sheen, "setAutoresizingMask:", 18)
         msg_1(cv, "addSubview:", sheen)
     }
+    // Top-to-bottom fade: mode color at the top just below the titlebar,
+    // fading to clear toward the body, so the ice reads as a sheet of glass
+    // over the window behind it. Kept in both modes.
+    let fadeH = 140
+    let fade = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, hh - fadeH, toInt(w), fadeH)
+    if fade != 0 {
+        msg_1(fade, "setWantsLayer:", 1)
+        let fgrad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
+        msg_frame(fgrad, "setFrame:", 0, 0, toInt(w), fadeH)
+        let fSmoke = 0
+        if isDark == 1 {
+            fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 72)
+        }
+        if isDark != 1 {
+            fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 168, 174, 184, 70)
+        }
+        let fClear = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 0)
+        let fcols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
+        msg_1(fcols, "addObject:", msg(fSmoke, "CGColor"))
+        msg_1(fcols, "addObject:", msg(fClear, "CGColor"))
+        msg_1(fgrad, "setColors:", fcols)
+        msg_d2(fgrad, "setStartPoint:", 0, 0)
+        msg_d2(fgrad, "setEndPoint:", 0, 1)
+        msg_1(msg(fade, "layer"), "addSublayer:", fgrad)
+        msg_1(fade, "setAutoresizingMask:", 6)
+        msg_1(cv, "addSubview:", fade)
+    }
     // Rim matched to the glass in both modes: icy cyan edge in dark,
     // silver edge in light. 1px, translucent — an edge tint, never a hard
     // outline.
