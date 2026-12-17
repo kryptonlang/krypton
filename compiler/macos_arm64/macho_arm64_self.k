@@ -4889,9 +4889,9 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             // 28 instrs (getenv is force-registered in detectForeign).
             s = sbAppend(s, arm64_pop(0))                                                          // 0: x0 = name
             s = sbAppend(s, arm64_bl((textSz / 4 + foreignIdx("getenv") * 3) - (instrIdx + 1)))    // 1: bl getenv
-            s = sbAppend(s, arm64_cbz(0, 3))                                                       // 2: NULL → EMPTY@5
+            s = sbAppend(s, arm64_cbz(0, 2))                                                       // 2: NULL → EMPTY@4 (size setup)
             s = sbAppend(s, arm64_b(24))                                                           // 3: → PUSH@27
-            s = sbAppend(s, arm64_nop())                                                           // 4: pad
+            s = sbAppend(s, arm64_movz_x_imm(4, 1))                                                // 4: x4 = 1 ("" alloc size; was nop pad — leftover x4 from a preceding writeFile strlen walk crashed __rt_alloc)
             s = sbAppend(s, emitAllocVar(instrIdx + 5, textVaddr, textOff))                        // 5..25: x0 = alloc
             s = sbAppend(s, arm64_str_imm(31, 0, 0))                                               // 26: *x0 = 0 → ""
             s = sbAppend(s, arm64_push_x0())                                                       // 27: PUSH
