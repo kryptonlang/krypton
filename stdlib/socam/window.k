@@ -53,22 +53,41 @@ func socamWindowGlass(win, w, h, dark) { emit socamWindowGlassV(win, w, h, dark,
 // Variant 0 = A (control), 1 = B (vibrant sidebar), 2 = C (frosted header).
 // Variants differ only in light mode; dark composition is identical.
 func socamWindowGlassV(win, w, h, dark, variant) {
-    let v = toInt(variant)
-    let matLight = 21
-    if v == 1 { matLight = 7 }
-    if v == 2 { matLight = 10 }
-    let veilLightA = 18
-    if v == 1 { veilLightA = 8 }
-    if v == 2 { veilLightA = 0 }
-    let maskTopA = 135
-    if v == 1 { maskTopA = 110 }
-    if v == 2 { maskTopA = 175 }
-    let sheenLightA = 120
-    if v == 1 { sheenLightA = 170 }
-    if v == 2 { sheenLightA = 90 }
-    let rimLightA = 140
-    if v == 1 { rimLightA = 185 }
-    if v == 2 { rimLightA = 200 }
+    // variant is retained for API callers; the ice recipe is chosen by
+    // appearance: dark = true black ice, light = darker silver (chromic
+    // metallic), never bright white. Both use the same blurred material
+    // so the ice reads as glass over the window behind it.
+    let isDark = toInt(dark) == 1
+    // Smoke veil alpha: translucent black in dark so the underlying blur
+    // shows through (visible glass, never a flat fill); silver in light.
+    let veilA = 64
+    // Sheen: white specular sweep, stronger in dark so the icy accent
+    // reads clearly; subtle in light.
+    let sheenA = 44
+    // Veil rim: inner hairline on the veil, white in dark, silver in light.
+    let veilRimR = 255
+    let veilRimG = 255
+    let veilRimB = 255
+    let veilRimA = 70
+    // Content rim: 1px edge tint on the window content layer, icy cyan in
+    // dark, silver in light.
+    let rimR = 103
+    let rimG = 232
+    let rimB = 249
+    let rimA = 140
+    if isDark != 1 {
+        // Light mode: darker silver (chromic metallic), never bright white.
+        veilA = 70
+        sheenA = 70
+        veilRimR = 165
+        veilRimG = 175
+        veilRimB = 220
+        veilRimA = 170
+        rimR = 165
+        rimG = 175
+        rimB = 220
+        rimA = 200
+    }
     // Continuous sheet: extend the content view under the titlebar
     // (NSWindowStyleMaskFullSizeContentView = 32768) and make the titlebar
     // transparent, so the glass covers traffic lights/title area too with
@@ -86,74 +105,36 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     let hh = toInt(h) + 52
     let vib = msg_frame(msg(cls("NSVisualEffectView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
     if vib == 0 { emit "0" }
-    let mat = 21
-    if toInt(dark) != 1 { mat = matLight }
-    msg_1(vib, "setMaterial:", mat)
-    msg_1(vib, "setBlendingMode:", 0)
-    msg_1(vib, "setState:", 1)
-    msg_1(vib, "setEmphasized:", 1)
+    // Kryptic Ice glass: one blurred material in both appearances so the
+    // ice reads as glass over the window behind it, never flat shading.
+    msg_1(vib, "setMaterial:", 21)
+    msg_1(vib, "setBlendingMode:", 0)   // behind-window blur
+    msg_1(vib, "setState:", 1)          // follows active/inactive window
+    msg_1(vib, "setEmphasized:", 1)     // stronger blur when key
     msg_1(vib, "setAutoresizingMask:", 18)
     msg_1(cv, "addSubview:", vib)
-    // Light mode only: fade the backdrop itself clearer toward the top
-    // (gradient mask: ~53% visible at the top edge → full at the bottom),
-    // so busy backgrounds show through the upper sheet instead of the
-    // pale material washing flat. Dark mode keeps the full backdrop.
-    if toInt(dark) != 1 {
-        msg_1(vib, "setWantsLayer:", 1)
-        let mask = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
-        msg_frame(mask, "setFrame:", 0, 0, toInt(w), hh)
-        let mTop = msg(msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, maskTopA), "CGColor")
-        let mBot = msg(msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 255), "CGColor")
-        let mcols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
-        msg_1(mcols, "addObject:", mBot)
-        msg_1(mcols, "addObject:", mTop)
-        msg_1(mask, "setColors:", mcols)
-        msg_d2(mask, "setStartPoint:", 0, 0)
-        msg_d2(mask, "setEndPoint:", 0, 1)
-        msg_1(msg(vib, "layer"), "setMask:", mask)
-    }
+    // Smoke veil over the blurred backdrop.
     let veil = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
     if veil == 0 { emit "1" }
     msg_1(veil, "setWantsLayer:", 1)
     let smoke = 0
-    // True black ice: pure black in dark mode with subtle translucency
-    // Light mode preserves exact gray: #E8EEF8 (232, 238, 248) at veilLightA alpha
-    if toInt(dark) == 1 { smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 96) }
-    if toInt(dark) != 1 { smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, veilLightA) }
+    if isDark == 1 {
+        // True black ice: pure black, translucent enough that the blur
+        // behind the window remains visible (glass, not a flat fill).
+        smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, veilA)
+    }
+    if isDark != 1 {
+        // Light mode: darker silver (chromic metallic), never bright white.
+        smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 168, 174, 184, veilA)
+    }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
-    // Inner rim: hairline just inside the veil edge. Light mode needs a
-    // darker hairline or it vanishes on the pale glass.
-    let veilRim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 70)
-    if toInt(dark) != 1 { veilRim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 120, 140, 175, 170) }
+    // Inner rim: hairline just inside the veil edge.
+    let veilRim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", veilRimR, veilRimG, veilRimB, veilRimA)
     let veilLay = msg(veil, "layer")
     msg_d1(veilLay, "setBorderWidth:", 1)
     msg_1(veilLay, "setBorderColor:", msg(veilRim, "CGColor"))
     msg_1(veil, "setAutoresizingMask:", 18)
     msg_1(cv, "addSubview:", veil)
-    // Titlebar fade: the smoke fades in below the titlebar, so the top of
-    // the sheet stays clear and transitions into the smoked body with no
-    // seam. Pinned to the top (flexible bottom margin + sizable width).
-    let fadeH = 140
-    let fade = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, toInt(h) + 52 - fadeH, toInt(w), fadeH)
-    if fade != 0 {
-        msg_1(fade, "setWantsLayer:", 1)
-        let fgrad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
-        msg_frame(fgrad, "setFrame:", 0, 0, toInt(w), fadeH)
-        let fSmoke = 0
-        // True black ice: pure black fade in dark mode
-        if toInt(dark) == 1 { fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 72) }
-        if toInt(dark) != 1 { fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 232, 238, 248, veilLightA) }
-        let fClear = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 0)
-        let fcols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
-        msg_1(fcols, "addObject:", msg(fSmoke, "CGColor"))
-        msg_1(fcols, "addObject:", msg(fClear, "CGColor"))
-        msg_1(fgrad, "setColors:", fcols)
-        msg_d2(fgrad, "setStartPoint:", 0, 0)
-        msg_d2(fgrad, "setEndPoint:", 0, 1)
-        msg_1(msg(fade, "layer"), "addSublayer:", fgrad)
-        msg_1(fade, "setAutoresizingMask:", 6)
-        msg_1(cv, "addSubview:", fade)
-    }
     // Diagonal sheen: white gradient from the top-left corner fading out,
     // the specular sweep that reads as glass over the blur.
     let sheen = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
@@ -161,9 +142,6 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_1(sheen, "setWantsLayer:", 1)
         let grad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
         msg_frame(grad, "setFrame:", 0, 0, toInt(w), hh)
-        // True black ice: minimal sheen in dark mode for stark contrast
-        let sheenA = 44
-        if toInt(dark) != 1 { sheenA = sheenLightA }
         let cTop = msg(msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, sheenA), "CGColor")
         let cBot = msg(msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 0), "CGColor")
         let cols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
@@ -176,40 +154,49 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_1(sheen, "setAutoresizingMask:", 18)
         msg_1(cv, "addSubview:", sheen)
     }
-    // Rim matched to the glass in both modes: smoked violet-cyan edge in
-    // dark, pale frost blue-violet in light. 1px, translucent — an edge
-    // tint, never a hard outline. Focus deepening comes from the system
-    // window shadow, which renders stronger on the key window.
+    // Rim matched to the glass in both modes: icy cyan edge in dark,
+    // silver edge in light. 1px, translucent — an edge tint, never a hard
+    // outline.
     msg_1(cv, "setWantsLayer:", 1)
-    let rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 103, 232, 249, 140)
-    if toInt(dark) != 1 { rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 165, 175, 220, rimLightA) }
+    let rim = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", rimR, rimG, rimB, rimA)
     let cvl = msg(cv, "layer")
     msg_d1(cvl, "setBorderWidth:", 1)
     msg_1(cvl, "setBorderColor:", msg(rim, "CGColor"))
     emit "1"
 }
 
-// Canonical Kryptic Ice window setup. Applies the glass backdrop before
-// callers add controls, with no opaque titlebar strip: full-size content,
-// transparent titlebar, blurred material extending through it. dark is the
-// default application appearance (1). reduced=1 is the opaque accessibility
-// fallback (no blur or fade), while light mode keeps the locked gray shading.
 func socamWindowIce(win, w, h, dark, reduced) {
-    // Pin appearance to the requested mode: materials follow the window
-    // appearance, so without this light mode renders through Dark Aqua
-    // whenever the system is dark (dark glass in light mode).
-    let appName = "NSAppearanceNameDarkAqua"
-    if toInt(dark) != 1 { appName = "NSAppearanceNameAqua" }
-    msg_1(win, "setAppearance:", msg_1(cls("NSAppearance"), "appearanceNamed:", nsString(appName)))
+    let pinned = toInt(dark)
+    // Pin the appearance unless the caller wants system-follow.
+    if pinned == 0 {
+        msg_1(win, "setAppearance:", msg_1(cls("NSAppearance"), "appearanceNamed:", nsString("NSAppearanceNameAqua")))
+    }
+    if pinned == 1 {
+        msg_1(win, "setAppearance:", msg_1(cls("NSAppearance"), "appearanceNamed:", nsString("NSAppearanceNameDarkAqua")))
+    }
     msg_1(win, "setTitlebarAppearsTransparent:", 1)
+    // NSWindowTitlebarSeparatorStyleNone (macOS 11+): kills the hairline
+    // between titlebar and content even in the standard chrome.
+    msg_1(win, "setTitlebarSeparatorStyle:", 0)
+    // Resolve effective appearance for the veil/sheen/fade recipe when
+    // following the system; otherwise the pinned value decides.
+    let effDark = pinned
+    if pinned == 2 {
+        let names = okArray()
+        okArrayAdd(names, nsString("NSAppearanceNameDarkAqua"))
+        okArrayAdd(names, nsString("NSAppearanceNameAqua"))
+        let eff = msg_1(msg(win, "effectiveAppearance"), "bestMatchFromAppearancesWithNames:", names)
+        effDark = 1
+        if msg_1(eff, "isEqualToString:", nsString("NSAppearanceNameAqua")) == 1 { effDark = 0 }
+    }
     if toInt(reduced) == 1 {
         msg_1(win, "setOpaque:", 1)
-        msg_1(win, "setBackgroundColor:", okGlassColor(glassRaised(dark)))
+        msg_1(win, "setBackgroundColor:", okGlassColor(glassRaised(effDark)))
         emit "1"
     }
     msg_1(win, "setOpaque:", 0)
-    msg_1(win, "setBackgroundColor:", okGlassColor(glassWindowBg(dark)))
+    msg_1(win, "setBackgroundColor:", okGlassColor(glassWindowBg(effDark)))
     let variant = 2
-    if toInt(dark) == 1 { variant = 0 }
-    emit socamWindowGlassV(win, w, h, dark, variant)
+    if effDark == 1 { variant = 0 }
+    emit socamWindowGlassV(win, w, h, effDark, variant)
 }
