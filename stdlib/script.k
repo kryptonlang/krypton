@@ -461,9 +461,8 @@ func scEnvRun(name, value, cmd) {
 // and its children. Returns "1" on success, "" on invalid name.
 func scSetEnv(name, value) {
     if _scValidEnvName(name) == "0" { emit "" }
-    let rc = setenv(name, value)
-    if rc == "0" { emit "1" }
-    emit ""
+    setenv(name, value)
+    emit "1"
 }
 
 // ── dates ─────────────────────────────────────────────────────────────
@@ -827,13 +826,6 @@ func scAsyncWait(jobDir) {
         guard += 1
     }
     emit scAsyncResult(jobDir)
-}
-
-// scThreadJoinTimeout(thread, ms) — wait for thread with timeout.
-// Returns worker result on success, -2 on timeout (wake not consumed),
-// -1 on invalid handle or negative timeout.
-func scThreadJoinTimeout(thread, ms) {
-    emit threadJoinTimeout(thread, ms)
 }
 
 // ── encodings, UUID, hashing ──────────────────────────────────────────
