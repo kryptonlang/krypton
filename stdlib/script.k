@@ -828,6 +828,13 @@ func scAsyncWait(jobDir) {
     emit scAsyncResult(jobDir)
 }
 
+// scThreadJoinTimeout(thread, ms) — wait for thread with timeout.
+// Returns worker result on success, -2 on timeout (wake not consumed),
+// -1 on invalid handle or negative timeout.
+func scThreadJoinTimeout(thread, ms) {
+    emit threadJoinTimeout(thread, ms)
+}
+
 // ── encodings, UUID, hashing ──────────────────────────────────────────
 
 func _scHexDigit(v) {
