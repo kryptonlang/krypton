@@ -1675,3 +1675,323 @@ func searchView(s, src, x, y, w, dark) {
     box = addSubview(box, field)
     emit box
 }
+
+
+// ── Swipe actions on thread rows ───────────────────────────────
+//  A swipe list owns a grouped thread list plus the open row and its
+//  horizontal offset. Performing an action is wired through the same
+//  message source interface: the row's message indexes are updated in the
+//  source (unread / folder), then the thread list is rebuilt from it.
+//  Fake data only; no account, network, or IMAP code lives here.
+
+func swipeAction(key, label, tone) {
+    let a = structNew()
+    a = setField(a, "key", key)
+    a = setField(a, "label", label)
+    a = setField(a, "tone", tone)
+    a = setField(a, "width", 64)
+    a = setField(a, "next", "")
+    emit a
+}
+
+func swipeActionKey(a)   { if a == "" { emit "" }  emit getField(a, "key") }
+func swipeActionLabel(a) { if a == "" { emit "" }  emit getField(a, "label") }
+func swipeActionTone(a)  { if a == "" { emit "" }  emit getField(a, "tone") }
+func swipeActionWidth(a) { if a == "" { emit 0 }   emit toInt(getField(a, "width")) }
+
+func swipeActionCount(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func swipeActionAt(head, i) {
+    let cur = head
+    let k = 0
+    while cur != "" {
+        if k == toInt(i) { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+func swipeActionFind(head, key) {
+    let cur = head
+    while cur != "" {
+        if getField(cur, "key") == key { emit cur }
+        cur = getField(cur, "next")
+    }
+    emit ""
+}
+
+func swipeActionTotal(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += toInt(getField(cur, "width"))
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+// Read / Archive / Trash - the mail actions this slice proves.
+func defaultSwipeActions() {
+    let head = ""
+    head = _sourceChainAppend(head, swipeAction("read", "Read", "accent"))
+    head = _sourceChainAppend(head, swipeAction("archive", "Archive", "neutral"))
+    head = _sourceChainAppend(head, swipeAction("trash", "Trash", "danger"))
+    emit head
+}
+
+// ── source record updates (the interface hook the actions use) ──
+
+// Rebuild the chain from `node`, replacing one field at index `target`.
+// Result: { node, hit }.
+func _sourceUpdateField(node, target, fieldName, value, pos) {
+    let r = structNew()
+    if node == "" {
+        r = setField(r, "node", "")
+        r = setField(r, "hit", 0)
+        emit r
+    }
+    let hit = 0
+    if toInt(pos) == toInt(target) {
+        node = setField(node, fieldName, value)
+        hit = 1
+    }
+    let tail = _sourceUpdateField(getField(node, "next"), target, fieldName, value, toInt(pos) + 1)
+    node = setField(node, "next", getField(tail, "node"))
+    if getField(tail, "hit") == 1 { hit = 1 }
+    r = setField(r, "node", node)
+    r = setField(r, "hit", hit)
+    emit r
+}
+
+// Update a field on every message at the given CSV of indexes. The source
+// is owned by the caller; returns it for reassignment.
+func messageSourceUpdateField(src, indexesCsv, fieldName, value) {
+    let out = src
+    if indexesCsv == "" { emit out }
+    let n = count(indexesCsv)
+    let i = 0
+    while i < n {
+        let res = _sourceUpdateField(getField(out, "head"), toInt(split(indexesCsv, i)), fieldName, value, 0)
+        out = setField(out, "head", getField(res, "node"))
+        i += 1
+    }
+    emit out
+}
+
+// ── swipe list state ──────────────────────────────────────────
+
+func swipeList(src, mode, rowHeight, width) {
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let w = toInt(width)
+    if w < 1 { w = 1 }
+    let s = structNew()
+    s = setField(s, "source", src)
+    s = setField(s, "mode", mode)
+    s = setField(s, "rowHeight", rh)
+    s = setField(s, "width", w)
+    s = setField(s, "groups", groupMessages(src, mode))
+    s = setField(s, "actions", defaultSwipeActions())
+    s = setField(s, "openIndex", 0 - 1)
+    s = setField(s, "offset", 0)
+    s = setField(s, "log", "")
+    s = setField(s, "lastAction", "")
+    emit s
+}
+
+func swipeSource(s)     { if s == "" { emit "" }  emit getField(s, "source") }
+func swipeMode(s)       { if s == "" { emit "" }  emit getField(s, "mode") }
+func swipeGroups(s)     { if s == "" { emit "" }  emit getField(s, "groups") }
+func swipeActions(s)    { if s == "" { emit "" }  emit getField(s, "actions") }
+func swipeRowHeight(s)  { if s == "" { emit 0 }   emit toInt(getField(s, "rowHeight")) }
+func swipeListWidth(s)  { if s == "" { emit 0 }   emit toInt(getField(s, "width")) }
+func swipeOpenIndex(s)  { if s == "" { emit 0 - 1 }  emit toInt(getField(s, "openIndex")) }
+func swipeOffset(s)     { if s == "" { emit 0 }   emit toInt(getField(s, "offset")) }
+func swipeLog(s)        { if s == "" { emit "" }  emit getField(s, "log") }
+func swipeLastAction(s) { if s == "" { emit "" }  emit getField(s, "lastAction") }
+
+func swipeRowCount(s) {
+    emit groupListCount(swipeGroups(s))
+}
+
+func swipeTotalActionWidth(s) {
+    emit swipeActionTotal(swipeActions(s))
+}
+
+// ── gestures ─────────────────────────────────────────────────
+
+func swipeBegin(s, index) {
+    let n = swipeRowCount(s)
+    if n <= 0 { emit s }
+    s = setField(s, "openIndex", _mailClamp(index, 0, n - 1))
+    s = setField(s, "offset", 0)
+    emit s
+}
+
+func swipeSetOffset(s, off) {
+    if swipeOpenIndex(s) < 0 { emit s }
+    emit setField(s, "offset", _mailClamp(off, 0, swipeTotalActionWidth(s)))
+}
+
+func swipeMove(s, dx) {
+    emit swipeSetOffset(s, swipeOffset(s) + toInt(dx))
+}
+
+// Snap: past half the strip stays open, otherwise closes.
+func swipeEnd(s) {
+    if swipeOpenIndex(s) < 0 { emit s }
+    if swipeOffset(s) >= swipeTotalActionWidth(s) / 2 {
+        emit setField(s, "offset", swipeTotalActionWidth(s))
+    } else {
+        emit swipeClose(s)
+    }
+}
+
+func swipeOpen(s, index) {
+    s = swipeBegin(s, index)
+    emit setField(s, "offset", swipeTotalActionWidth(s))
+}
+
+func swipeClose(s) {
+    s = setField(s, "openIndex", 0 - 1)
+    emit setField(s, "offset", 0)
+}
+
+// ── action geometry + hit testing ─────────────────────────────
+
+func _swipeActionOffset(head, ai) {
+    let x = 0
+    let cur = head
+    let i = 0
+    while cur != "" && i < toInt(ai) {
+        x += toInt(getField(cur, "width"))
+        cur = getField(cur, "next")
+        i += 1
+    }
+    emit x
+}
+
+// Action strip is anchored to the right edge; the row content slides over it.
+func swipeActionRect(s, ai) {
+    let a = swipeActionAt(swipeActions(s), ai)
+    let x = swipeListWidth(s) - swipeTotalActionWidth(s) + _swipeActionOffset(swipeActions(s), ai)
+    emit rect(x, 0, swipeActionWidth(a), swipeRowHeight(s))
+}
+
+// Action index under px on a row, or -1 when the content still covers it.
+func swipeHitAction(s, rowIndex, px) {
+    if swipeOpenIndex(s) != toInt(rowIndex) { emit 0 - 1 }
+    if toInt(px) < swipeListWidth(s) - swipeOffset(s) { emit 0 - 1 }
+    let x = toInt(px) - (swipeListWidth(s) - swipeTotalActionWidth(s))
+    if x < 0 { emit 0 - 1 }
+    let cur = swipeActions(s)
+    let i = 0
+    let acc = 0
+    while cur != "" {
+        let w = toInt(getField(cur, "width"))
+        if x >= acc && x < acc + w { emit i }
+        acc += w
+        cur = getField(cur, "next")
+        i += 1
+    }
+    emit 0 - 1
+}
+
+// ── perform (source-interface wired) ─────────────────────────
+
+func swipePerform(s, actionKey) {
+    let oi = swipeOpenIndex(s)
+    if oi < 0 { emit s }
+    let g = groupAt(swipeGroups(s), oi)
+    if g == "" { emit s }
+    let idx = groupIndexes(g)
+    let src = swipeSource(s)
+    if actionKey == "read" {
+        src = messageSourceUpdateField(src, idx, "unread", 0)
+    } else if actionKey == "unread" {
+        src = messageSourceUpdateField(src, idx, "unread", 1)
+    } else if actionKey == "archive" {
+        src = messageSourceUpdateField(src, idx, "folder", "Archive")
+    } else if actionKey == "trash" {
+        src = messageSourceUpdateField(src, idx, "folder", "Trash")
+    } else {
+        emit s
+    }
+    s = setField(s, "source", src)
+    s = setField(s, "groups", groupMessages(src, swipeMode(s)))
+    let log = swipeLog(s)
+    if log == "" {
+        s = setField(s, "log", "" + oi + ":" + actionKey)
+    } else {
+        s = setField(s, "log", log + "," + oi + ":" + actionKey)
+    }
+    s = setField(s, "lastAction", actionKey)
+    s = setField(s, "openIndex", 0 - 1)
+    s = setField(s, "offset", 0)
+    emit s
+}
+
+// ── swipe row views ──────────────────────────────────────────
+
+func _swipeToneColor(tone, dark) {
+    if tone == "accent" { emit iceAccent(dark) }
+    if tone == "neutral" { emit iceBorder(dark) }
+    if tone == "danger" { emit colorRGB(190, 70, 70) }
+    emit iceRaised(dark)
+}
+
+func swipeContentWidth(s, i) {
+    if swipeOpenIndex(s) == toInt(i) { emit swipeListWidth(s) - swipeOffset(s) }
+    emit swipeListWidth(s)
+}
+
+func swipeRowBg(s, i, dark) {
+    if swipeOpenIndex(s) == toInt(i) { emit iceRaised(dark) }
+    emit iceSurface(dark)
+}
+
+// Row tag = index + 1, content tag = 100 + index, action tags = 200 + ai.
+func swipeRowView(s, i, dark) {
+    let h = swipeRowHeight(s)
+    let row = view(0, toInt(i) * h, swipeListWidth(s), h, iceSurface(dark))
+    row = setViewTag(row, toInt(i) + 1)
+    if swipeOpenIndex(s) == toInt(i) {
+        let ai = swipeActionCount(swipeActions(s)) - 1
+        while ai >= 0 {
+            let ar = swipeActionRect(s, ai)
+            let btn = view(rectOriginX(ar), rectOriginY(ar), rectWidth(ar), rectHeight(ar), _swipeToneColor(swipeActionTone(swipeActionAt(swipeActions(s), ai)), dark))
+            btn = setViewTag(btn, 200 + ai)
+            row = addSubview(row, btn)
+            ai -= 1
+        }
+    }
+    let cw = swipeContentWidth(s, i)
+    let content = view(0, 0, cw, h, swipeRowBg(s, i, dark))
+    content = setViewTag(content, 100 + toInt(i))
+    let g = groupAt(swipeGroups(s), i)
+    if groupUnread(g) > 0 {
+        let bw = badgeWidth(groupUnread(g))
+        content = addSubview(content, badgeView(cw - bw - 8, (h - 16) / 2, groupUnread(g), dark))
+    }
+    row = addSubview(row, content)
+    emit row
+}
+
+func swipeListBuild(s, x, y, dark) {
+    let box = view(x, y, swipeListWidth(s), swipeRowCount(s) * swipeRowHeight(s), iceWindowBg(dark))
+    let i = swipeRowCount(s) - 1
+    while i >= 0 {
+        box = addSubview(box, swipeRowView(s, i, dark))
+        i -= 1
+    }
+    emit box
+}

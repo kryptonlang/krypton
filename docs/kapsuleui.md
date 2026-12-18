@@ -161,14 +161,21 @@ as-is and stays untouched.
   `searchAddChip` / `searchToggleChip`, case-insensitive matching across
   sender, subject, preview and body, chip filters ANDed together,
   `searchResults` / `searchResultCount`, and `searchView`.
+- **Swipe actions:** `swipeList(src, mode, rowHeight, width)` on thread rows,
+  with `swipeActions` (Read / Archive / Trash), gesture state
+  (`swipeBegin` / `swipeMove` / `swipeEnd` / `swipeOpen` / `swipeClose`),
+  action geometry and hit testing, `swipeRowView` / `swipeListBuild`, and
+  `swipePerform` wired through `messageSourceUpdateField` (unread or folder)
+  before rebuilding the thread list from the source.
 - **Fake data:** `fakeMailbox()` (24 messages, five folders) and
   `fakeContacts()` for the demo and tests only.
 
 Tests: `tests/test_kapsuleui_mail.k` covers the source interface,
 virtualization window math, pane constraints, and badge counts;
 `tests/test_kapsuleui_mail_slice2.k` covers threads/groups, compose/edit,
-the token field, and search. `examples/kapsuleui_mail_demo.k` exercises all
-of them with fake data.
+the token field, and search; `tests/test_kapsuleui_mail_swipe.k` covers the
+swipe actions and their source-interface wiring.
+`examples/kapsuleui_mail_demo.k` exercises all of them with fake data.
 
 ## Examples and tests
 
@@ -179,6 +186,7 @@ KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 "$KCC" tests/test_kapsuleui_smoke.k -o /tmp/kapsuleui_smoke && /tmp/kapsuleui_smoke # [PASS] kapsuleui smoke
 "$KCC" tests/test_kapsuleui_mail.k -o /tmp/kapsuleui_mail_test && /tmp/kapsuleui_mail_test # [PASS] kapsuleui mail
 "$KCC" tests/test_kapsuleui_mail_slice2.k -o /tmp/kapsuleui_mail2_test && /tmp/kapsuleui_mail2_test # [PASS] kapsuleui mail slice 2
+"$KCC" tests/test_kapsuleui_mail_swipe.k -o /tmp/kapsuleui_swipe_test && /tmp/kapsuleui_swipe_test # [PASS] kapsuleui mail swipe
 "$KCC" examples/kapsuleui_mail_demo.k -o /tmp/kapsuleui_mail_demo && /tmp/kapsuleui_mail_demo # demo-ok
 "$KCC" examples/kapsuleui_present.k -o /tmp/kapsuleui_present                      # see Known limits
 ```
