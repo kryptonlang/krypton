@@ -119,6 +119,57 @@ Brian approval before baking into Socam defaults**.
 header with mask-top 175, thin veil (alpha 0), sheen 90, rim 200. Dark mode
 preserves the original smoked blur (veil 52 alpha, rim 175).
 
+## Mail controls (`k:kapsuleui/mail`)
+
+Built on the existing view hierarchy; the Kryptic Ice material is consumed
+as-is and stays untouched.
+
+- **Data interface:** `messageSource()` / `messageSourceAppend(src, m)` /
+  `messageSourceCount` / `messageSourceAt`, with records from
+  `message(id, sender, subject, preview, body, timestamp, folder, unread)`.
+  This is the seam the Socam IMAP client feeds later; controls never touch a
+  mailbox, socket, or credentials.
+- **Virtualized message list:** `messageList(x, y, w, h, rowHeight, src)`
+  materializes only the half-open window `[first, end)` (plus optional
+  overscan) via `messageListBuild`; `messageListSetScroll` /
+  `messageListScrollBy`, row rects and hit testing, selection, and unread
+  helpers.
+- **Three-pane layout:** `threePane(totalWidth)` (folders | list | reading),
+  `threePaneResizeFolder` / `threePaneResizeList` / `threePaneDrag`, pane
+  rects, and splitter hit testing. Minimum widths are 140/240/320; widths
+  always tile the total, and the layout degrades proportionally below the
+  minimum sum.
+- **Unread and badges:** `badgeText` (caps at `99+`), `badgeWidth`,
+  `badgeView`, `folderListForSource`, `folderRowView`, `folderListBuild`;
+  folder and row counts come from the same message source as the list.
+- **Thread and grouped views:** `threadKey` (Re:/Fwd: collapsed),
+  `groupMessages(src, mode)` for threads or any record field
+  (`"sender"`, `"folder"`), `threadList`, group accessors
+  (`groupCount`/`groupUnread`/`groupIndexes`/...), expand/collapse, and
+  `messageSourceFilter` to open a thread in a message list; `groupRowView` /
+  `groupListBuild` render the grouped rows.
+- **Rich compose and edit:** `compose()` with to/cc/bcc/subject/body,
+  caret motion, insert/backspace/delete, styled spans
+  (`composeSetStyle`, `composeSpanAt`), undo/redo, attachments, validation
+  (`composeError` / `composeValid`), `composeToMessage` for the Drafts
+  source, and `composeView`.
+- **Address token field:** `contact(...)` chains, `tokenField()` with
+  `tokenFieldSetInput` autocomplete (case-insensitive name or address
+  prefix, capped at five), `tokenFieldAccept` / `tokenFieldCommit` /
+  `tokenFieldRemove`, and `tokenFieldView`.
+- **Search with filter chips:** `searchControl()`, `searchSetQuery`,
+  `searchAddChip` / `searchToggleChip`, case-insensitive matching across
+  sender, subject, preview and body, chip filters ANDed together,
+  `searchResults` / `searchResultCount`, and `searchView`.
+- **Fake data:** `fakeMailbox()` (24 messages, five folders) and
+  `fakeContacts()` for the demo and tests only.
+
+Tests: `tests/test_kapsuleui_mail.k` covers the source interface,
+virtualization window math, pane constraints, and badge counts;
+`tests/test_kapsuleui_mail_slice2.k` covers threads/groups, compose/edit,
+the token field, and search. `examples/kapsuleui_mail_demo.k` exercises all
+of them with fake data.
+
 ## Examples and tests
 
 ```sh
@@ -126,6 +177,9 @@ export KRYPTON_ROOT="$PWD"
 KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 "$KCC" examples/kapsuleui_hello.k -o /tmp/kapsuleui_hello && /tmp/kapsuleui_hello   # kapsuleui-iso-ok
 "$KCC" tests/test_kapsuleui_smoke.k -o /tmp/kapsuleui_smoke && /tmp/kapsuleui_smoke # [PASS] kapsuleui smoke
+"$KCC" tests/test_kapsuleui_mail.k -o /tmp/kapsuleui_mail_test && /tmp/kapsuleui_mail_test # [PASS] kapsuleui mail
+"$KCC" tests/test_kapsuleui_mail_slice2.k -o /tmp/kapsuleui_mail2_test && /tmp/kapsuleui_mail2_test # [PASS] kapsuleui mail slice 2
+"$KCC" examples/kapsuleui_mail_demo.k -o /tmp/kapsuleui_mail_demo && /tmp/kapsuleui_mail_demo # demo-ok
 "$KCC" examples/kapsuleui_present.k -o /tmp/kapsuleui_present                      # see Known limits
 ```
 

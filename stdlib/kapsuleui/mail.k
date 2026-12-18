@@ -1,0 +1,1677 @@
+// Copyright 2026 The Krypton Authors.
+// Licensed under the Apache License, Version 2.0 (see LICENSE or
+// http://www.apache.org/licenses/LICENSE-2.0).
+// stdlib/kapsuleui/mail.k - KapsuleUI mail controls, first slice (pure Krypton).
+//
+//  Three controls on top of the existing view hierarchy:
+//
+//    1. messageList(...)   virtualized message list: only the rows inside the
+//                          viewport (plus optional overscan) are materialized
+//                          as views; scrolling moves a window over the source.
+//    2. threePane(...)     folders | message list | reading pane layout with
+//                          resizable boundaries and minimum widths.
+//    3. unread/badges      folder badges, row unread dots, and counts, all
+//                          derived from the same message source.
+//
+//  Data interface (the seam the Socam IMAP client feeds later)
+//  ------------------------------------------------------------
+//  A message source is an opaque value created by messageSource(). Records
+//  are appended as they arrive with messageSourceAppend(src, message(...)).
+//  Controls only ever read a source through messageSourceCount(src) and
+//  messageSourceAt(src, i), so an IMAP-backed source (FETCH pages, offline
+//  cache) can replace the in-memory chain without touching the controls.
+//  The message record contract is the field set documented at message():
+//  id, sender, subject, preview, body, timestamp, folder, unread, next.
+//  No mailbox, credential, socket, or network code lives in this module.
+//
+//  Like view.k, controls are Krypton structs updated through setField, so
+//  updates return the control and callers must reassign:
+//      list = messageListSetScroll(list, 96)
+//  Treat a control as owned: do not keep two aliases of one value and expect
+//  them to update independently.
+
+module kapsuleui_mail
+
+import "k:kapsuleui/geometry"
+import "k:kapsuleui/view"
+
+// ── internal numeric helpers ────────────────────────────────────
+//  min/max are x86_64-Linux-only runtime builtins; inline them like
+//  geometry.k does so this module runs on every backend.
+
+func _mailMin(a, b) {
+    if toInt(a) < toInt(b) { emit a }
+    emit b
+}
+func _mailMax(a, b) {
+    if toInt(a) > toInt(b) { emit a }
+    emit b
+}
+func _mailClamp(v, lo, hi) {
+    let x = toInt(v)
+    if x < toInt(lo) { emit toInt(lo) }
+    if x > toInt(hi) { emit toInt(hi) }
+    emit x
+}
+
+
+// ── Message records ─────────────────────────────────────────────
+//  Contract fields: id, sender, subject, preview, body, timestamp,
+//  folder, unread (0/1), next (internal chain link).
+
+func message(id, sender, subject, preview, body, timestamp, folderName, unread) {
+    let m = structNew()
+    m = setField(m, "id", id)
+    m = setField(m, "sender", sender)
+    m = setField(m, "subject", subject)
+    m = setField(m, "preview", preview)
+    m = setField(m, "body", body)
+    m = setField(m, "timestamp", timestamp)
+    m = setField(m, "folder", folderName)
+    let u = 0
+    if toInt(unread) != 0 { u = 1 }
+    m = setField(m, "unread", u)
+    m = setField(m, "next", "")
+    emit m
+}
+
+func messageId(m)        { if m == "" { emit "" }  emit getField(m, "id") }
+func messageSender(m)    { if m == "" { emit "" }  emit getField(m, "sender") }
+func messageSubject(m)   { if m == "" { emit "" }  emit getField(m, "subject") }
+func messagePreview(m)   { if m == "" { emit "" }  emit getField(m, "preview") }
+func messageBody(m)      { if m == "" { emit "" }  emit getField(m, "body") }
+func messageTimestamp(m) { if m == "" { emit "" }  emit getField(m, "timestamp") }
+func messageFolder(m)    { if m == "" { emit "" }  emit getField(m, "folder") }
+
+// 1 when unread, 0 when read (also 0 for an empty record).
+func messageUnread(m) {
+    if m == "" { emit 0 }
+    if toInt(getField(m, "unread")) != 0 { emit 1 }
+    emit 0
+}
+
+
+// ── Message source (the data interface) ─────────────────────────
+
+func messageSource() {
+    let s = structNew()
+    s = setField(s, "count", 0)
+    s = setField(s, "head", "")
+    emit s
+}
+
+func messageSourceCount(src) {
+    if src == "" { emit 0 }
+    emit toInt(getField(src, "count"))
+}
+
+func messageSourceHead(src) {
+    if src == "" { emit "" }
+    emit getField(src, "head")
+}
+
+// i-th record in insertion order. "" when out of range.
+func messageSourceAt(src, i) {
+    let idx = toInt(i)
+    if idx < 0 { emit "" }
+    let cur = messageSourceHead(src)
+    let k = 0
+    while cur != "" {
+        if k == idx { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+// Rebuild a chain with item linked at its tail (value semantics: the whole
+// spine from the first changed node is rebuilt).
+func _sourceChainAppend(node, item) {
+    if node == "" { emit item }
+    let next = getField(node, "next")
+    if next == "" { emit setField(node, "next", item) }
+    emit setField(node, "next", _sourceChainAppend(next, item))
+}
+
+// Append one record; returns the new source. The record is copied first:
+// env structs alias, and linking a record that already lives in another
+// source would otherwise rewrite its "next" and truncate that chain.
+func messageSourceAppend(src, m) {
+    if src == "" { src = messageSource() }
+    let item = message(messageId(m), messageSender(m), messageSubject(m), messagePreview(m), messageBody(m), messageTimestamp(m), messageFolder(m), messageUnread(m))
+    let head = _sourceChainAppend(getField(src, "head"), item)
+    let s = setField(src, "head", head)
+    s = setField(s, "count", toInt(getField(src, "count")) + 1)
+    emit s
+}
+
+// Total unread records in a source.
+func messageSourceUnread(src) {
+    let n = 0
+    let total = messageSourceCount(src)
+    let i = 0
+    while i < total {
+        if messageUnread(messageSourceAt(src, i)) == 1 { n += 1 }
+        i += 1
+    }
+    emit n
+}
+
+// Unread records in one folder.
+func messageSourceUnreadInFolder(src, folderName) {
+    let n = 0
+    let total = messageSourceCount(src)
+    let i = 0
+    while i < total {
+        let m = messageSourceAt(src, i)
+        if messageFolder(m) == folderName && messageUnread(m) == 1 { n += 1 }
+        i += 1
+    }
+    emit n
+}
+
+
+// ── Folders ─────────────────────────────────────────────────────
+//  A folder list is a prepend-free chain (head = first row, like a view's
+//  sibling chain) carrying the unread count for the badge.
+
+func folder(name, unread) {
+    let f = structNew()
+    f = setField(f, "name", name)
+    f = setField(f, "unread", toInt(unread))
+    f = setField(f, "next", "")
+    emit f
+}
+
+func folderName(f)   { if f == "" { emit "" }  emit getField(f, "name") }
+func folderUnread(f) { if f == "" { emit 0 }   emit toInt(getField(f, "unread")) }
+
+func folderListCount(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func folderAt(head, i) {
+    let cur = head
+    let k = 0
+    while cur != "" {
+        if k == toInt(i) { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+func folderFind(head, name) {
+    let cur = head
+    while cur != "" {
+        if getField(cur, "name") == name { emit cur }
+        cur = getField(cur, "next")
+    }
+    emit ""
+}
+
+func folderListUnread(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += toInt(getField(cur, "unread"))
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+// Build the folder chain for a CSV of names, counting unread per folder
+// from the same source the message list renders.
+func folderListForSource(src, namesCsv) {
+    let head = ""
+    if namesCsv == "" { emit head }
+    let n = count(namesCsv)
+    let i = 0
+    while i < n {
+        let name = split(namesCsv, i)
+        head = _sourceChainAppend(head, folder(name, messageSourceUnreadInFolder(src, name)))
+        i += 1
+    }
+    emit head
+}
+
+
+// ── Unread indicators and badges ────────────────────────────────
+//  Badge labels are plain text; a badge view is a filled rect whose width
+//  encodes the label (this toolkit has no text renderer yet). The count is
+//  also carried on the view tag so a renderer can draw the number later.
+
+func badgeText(n) {
+    let v = toInt(n)
+    if v <= 0 { emit "" }
+    if v > 99 { emit "99+" }
+    emit "" + v
+}
+
+// 7 px per character + 8 px horizontal padding; 0 when there is no badge.
+func badgeWidth(n) {
+    let t = badgeText(n)
+    if t == "" { emit 0 }
+    emit len(t) * 7 + 8
+}
+
+func unreadDot(x, y, dark) {
+    emit view(x, y, 6, 6, iceAccent(dark))
+}
+
+// "" when count is 0, else a 16 px tall accent badge.
+func badgeView(x, y, n, dark) {
+    let t = badgeText(n)
+    if t == "" { emit "" }
+    let b = view(x, y, badgeWidth(n), 16, iceAccent(dark))
+    b = setViewTag(b, toInt(_mailMin(toInt(n), 99)))
+    emit b
+}
+
+// One folder row with its badge (tag = folder index + 1, badge tag = count).
+func folderRowView(f, i, x, y, width, height, dark) {
+    let row = view(x, y, width, height, iceSurface(dark))
+    row = setViewTag(row, toInt(i) + 1)
+    if folderUnread(f) > 0 {
+        let bw = badgeWidth(folderUnread(f))
+        row = addSubview(row, badgeView(toInt(width) - bw - 8, (toInt(height) - 16) / 2, folderUnread(f), dark))
+    }
+    emit row
+}
+
+func folderListBuild(head, x, y, width, rowHeight, dark) {
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let n = folderListCount(head)
+    let box = view(x, y, width, n * rh, iceSurface(dark))
+    let i = n - 1
+    while i >= 0 {
+        box = addSubview(box, folderRowView(folderAt(head, i), i, 0, i * rh, width, rh, dark))
+        i -= 1
+    }
+    emit box
+}
+
+
+// ── Virtualized message list ───────────────────────────────────
+//  Window math (half-open [first, end)):
+//    first = floor(scroll / rowHeight) - overscan
+//    end   = ceil((scroll + height) / rowHeight) + overscan
+//  clamped to [0, count] and to an empty window when the viewport has no
+//  height or the source is empty. Only [first, end) is materialized.
+
+func messageList(x, y, width, height, rowHeight, src) {
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let l = structNew()
+    l = setField(l, "x", toInt(x))
+    l = setField(l, "y", toInt(y))
+    l = setField(l, "width", toInt(width))
+    l = setField(l, "height", toInt(height))
+    l = setField(l, "rowHeight", rh)
+    l = setField(l, "scroll", 0)
+    l = setField(l, "overscan", 0)
+    l = setField(l, "selected", 0 - 1)
+    l = setField(l, "source", src)
+    emit l
+}
+
+func messageListX(l)         { if l == "" { emit 0 }  emit getField(l, "x") }
+func messageListY(l)         { if l == "" { emit 0 }  emit getField(l, "y") }
+func messageListWidth(l)     { if l == "" { emit 0 }  emit getField(l, "width") }
+func messageListHeight(l)    { if l == "" { emit 0 }  emit getField(l, "height") }
+func messageListRowHeight(l) { if l == "" { emit 0 }  emit getField(l, "rowHeight") }
+func messageListScroll(l)    { if l == "" { emit 0 }  emit getField(l, "scroll") }
+func messageListOverscan(l)  { if l == "" { emit 0 }  emit getField(l, "overscan") }
+func messageListSelected(l)  { if l == "" { emit 0 - 1 }  emit getField(l, "selected") }
+func messageListSource(l)    { if l == "" { emit "" }  emit getField(l, "source") }
+func messageListCount(l)     { emit messageSourceCount(messageListSource(l)) }
+
+func messageListContentHeight(l) {
+    emit messageSourceCount(messageListSource(l)) * toInt(messageListRowHeight(l))
+}
+
+func messageListMaxScroll(l) {
+    emit _mailMax(0, messageListContentHeight(l) - messageListHeight(l))
+}
+
+// Scroll offset clamped to the content.
+func messageListSetScroll(l, offset) {
+    l = setField(l, "scroll", _mailClamp(offset, 0, messageListMaxScroll(l)))
+    emit l
+}
+
+func messageListScrollBy(l, delta) {
+    emit messageListSetScroll(l, messageListScroll(l) + toInt(delta))
+}
+
+func messageListSetOverscan(l, rows) {
+    let r = toInt(rows)
+    if r < 0 { r = 0 }
+    emit setField(l, "overscan", r)
+}
+
+func messageListFirstRow(l) {
+    let n = messageListCount(l)
+    if n <= 0 { emit 0 }
+    let rh = toInt(messageListRowHeight(l))
+    if rh < 1 { rh = 1 }
+    let f = messageListScroll(l) / rh
+    f -= messageListOverscan(l)
+    if f < 0 { f = 0 }
+    emit f
+}
+
+func messageListEndRow(l) {
+    let n = messageListCount(l)
+    if n <= 0 { emit 0 }
+    let rh = toInt(messageListRowHeight(l))
+    if rh < 1 { rh = 1 }
+    if messageListHeight(l) <= 0 { emit messageListFirstRow(l) }
+    let bottom = messageListScroll(l) + messageListHeight(l)
+    let e = (bottom + rh - 1) / rh
+    e += messageListOverscan(l)
+    if e > n { e = n }
+    let f = messageListFirstRow(l)
+    if e < f { e = f }
+    emit e
+}
+
+func messageListVisibleRows(l) {
+    emit messageListEndRow(l) - messageListFirstRow(l)
+}
+
+// Row frame in the list's own coordinate space (0,0 = list origin).
+func messageListRowRect(l, i) {
+    let rh = toInt(messageListRowHeight(l))
+    emit rect(0, toInt(i) * rh - messageListScroll(l), messageListWidth(l), rh)
+}
+
+// Row under a y coordinate in list space; -1 outside the viewport/content.
+func messageListRowAt(l, py) {
+    let y = toInt(py)
+    if y < 0 || y >= messageListHeight(l) { emit 0 - 1 }
+    let idx = (messageListScroll(l) + y) / toInt(messageListRowHeight(l))
+    if idx >= messageListCount(l) { emit 0 - 1 }
+    emit idx
+}
+
+func messageListSelect(l, i) {
+    let n = messageListCount(l)
+    if n <= 0 { emit setField(l, "selected", 0 - 1) }
+    emit setField(l, "selected", _mailClamp(i, 0, n - 1))
+}
+
+func messageListSelectedMessage(l) {
+    let i = messageListSelected(l)
+    if i < 0 { emit "" }
+    emit messageSourceAt(messageListSource(l), i)
+}
+
+func messageListUnread(l) {
+    emit messageSourceUnread(messageListSource(l))
+}
+
+func messageListVisibleUnread(l) {
+    let n = 0
+    let i = messageListFirstRow(l)
+    let e = messageListEndRow(l)
+    let src = messageListSource(l)
+    while i < e {
+        if messageUnread(messageSourceAt(src, i)) == 1 { n += 1 }
+        i += 1
+    }
+    emit n
+}
+
+func messageListRowBg(l, i, dark) {
+    if messageListSelected(l) == toInt(i) { emit iceSelection(dark) }
+    if messageUnread(messageSourceAt(messageListSource(l), i)) == 1 { emit iceRaised(dark) }
+    emit iceSurface(dark)
+}
+
+// One row view: background by state, unread dot, tag = row index + 1.
+func messageListRowView(l, i, dark) {
+    let rh = toInt(messageListRowHeight(l))
+    let y = toInt(i) * rh - messageListScroll(l)
+    let row = view(0, y, messageListWidth(l), rh, messageListRowBg(l, i, dark))
+    row = setViewTag(row, toInt(i) + 1)
+    if messageUnread(messageSourceAt(messageListSource(l), i)) == 1 {
+        row = addSubview(row, unreadDot(8, _mailMax(2, rh / 2 - 3), dark))
+    }
+    emit row
+}
+
+// Materialize only the visible window. Head subview = first visible row.
+func messageListBuild(l, dark) {
+    let first = messageListFirstRow(l)
+    let end = messageListEndRow(l)
+    let box = view(messageListX(l), messageListY(l), messageListWidth(l), messageListHeight(l), iceWindowBg(dark))
+    let i = end - 1
+    while i >= first {
+        box = addSubview(box, messageListRowView(l, i, dark))
+        i -= 1
+    }
+    emit box
+}
+
+
+// ── Three-pane layout ──────────────────────────────────────────
+//  folders | message list | reading pane. Widths always tile the total
+//  width. Minimums are honored whenever the container is at least as wide
+//  as their sum; below that the panes split proportionally (degenerate)
+//  and drags have no lasting effect.
+
+func threePane(totalWidth) {
+    let p = structNew()
+    p = setField(p, "total", toInt(totalWidth))
+    p = setField(p, "folder", 220)
+    p = setField(p, "list", 340)
+    p = setField(p, "reading", 0)
+    p = setField(p, "minFolder", 140)
+    p = setField(p, "minList", 240)
+    p = setField(p, "minReading", 320)
+    emit _threePaneNormalize(p)
+}
+
+func threePaneTotal(p)       { if p == "" { emit 0 }  emit getField(p, "total") }
+func threePaneFolderWidth(p) { if p == "" { emit 0 }  emit getField(p, "folder") }
+func threePaneListWidth(p)   { if p == "" { emit 0 }  emit getField(p, "list") }
+func threePaneReadingWidth(p){ if p == "" { emit 0 }  emit getField(p, "reading") }
+func threePaneMinFolder(p)   { if p == "" { emit 0 }  emit getField(p, "minFolder") }
+func threePaneMinList(p)     { if p == "" { emit 0 }  emit getField(p, "minList") }
+func threePaneMinReading(p)  { if p == "" { emit 0 }  emit getField(p, "minReading") }
+
+func _threePaneNormalize(p) {
+    let total = toInt(getField(p, "total"))
+    if total < 1 { total = 1 }
+    let mf = toInt(getField(p, "minFolder"))
+    let ml = toInt(getField(p, "minList"))
+    let mr = toInt(getField(p, "minReading"))
+    let f = toInt(getField(p, "folder"))
+    let l = toInt(getField(p, "list"))
+    let r = toInt(getField(p, "reading"))
+    f = _mailMax(f, mf)
+    l = _mailMax(l, ml)
+    r = _mailMax(r, mr)
+    let sumMins = mf + ml + mr
+    if total < sumMins {
+        // Not enough room for the minimums: split proportionally.
+        f = total * mf / sumMins
+        l = total * ml / sumMins
+        r = total - f - l
+        if r < 0 { r = 0 }
+    } else {
+        let sum = f + l + r
+        if sum > total {
+            // Shrink reading first, then list, then folders - never below a min.
+            let excess = sum - total
+            let take = _mailMin(excess, r - mr)
+            r -= take
+            excess -= take
+            take = _mailMin(excess, l - ml)
+            l -= take
+            excess -= take
+            take = _mailMin(excess, f - mf)
+            f -= take
+            excess -= take
+        } else if sum < total {
+            r += total - sum
+        }
+    }
+    let out = setField(p, "total", total)
+    out = setField(out, "folder", f)
+    out = setField(out, "list", l)
+    out = setField(out, "reading", r)
+    emit out
+}
+
+func threePaneSetTotal(p, totalWidth) {
+    p = setField(p, "total", toInt(totalWidth))
+    emit _threePaneNormalize(p)
+}
+
+// Drag the folders|list boundary: folders and list trade width, reading
+// stays fixed. No-op in a degenerate (sub-minimum) container.
+func threePaneResizeFolder(p, delta) {
+    p = _threePaneNormalize(p)
+    let f = toInt(getField(p, "folder"))
+    let l = toInt(getField(p, "list"))
+    let mf = toInt(getField(p, "minFolder"))
+    let ml = toInt(getField(p, "minList"))
+    let pair = f + l
+    let maxF = pair - ml
+    if maxF < mf { maxF = mf }
+    let nf = _mailClamp(f + toInt(delta), mf, maxF)
+    let nl = pair - nf
+    if nl < 0 { nl = 0 }
+    let out = setField(p, "folder", nf)
+    out = setField(out, "list", nl)
+    emit _threePaneNormalize(out)
+}
+
+// Drag the list|reading boundary: list and reading trade width, folders
+// stay fixed. No-op in a degenerate container.
+func threePaneResizeList(p, delta) {
+    p = _threePaneNormalize(p)
+    let l = toInt(getField(p, "list"))
+    let r = toInt(getField(p, "reading"))
+    let ml = toInt(getField(p, "minList"))
+    let mr = toInt(getField(p, "minReading"))
+    let pair = l + r
+    let maxL = pair - mr
+    if maxL < ml { maxL = ml }
+    let nl = _mailClamp(l + toInt(delta), ml, maxL)
+    let nr = pair - nl
+    if nr < 0 { nr = 0 }
+    let out = setField(p, "list", nl)
+    out = setField(out, "reading", nr)
+    emit _threePaneNormalize(out)
+}
+
+// splitter 0 = folders|list, 1 = list|reading.
+func threePaneDrag(p, splitter, delta) {
+    if toInt(splitter) == 0 { emit threePaneResizeFolder(p, delta) }
+    if toInt(splitter) == 1 { emit threePaneResizeList(p, delta) }
+    emit p
+}
+
+func threePaneFolderRect(p, height) {
+    emit rect(0, 0, threePaneFolderWidth(p), height)
+}
+func threePaneListRect(p, height) {
+    emit rect(threePaneFolderWidth(p), 0, threePaneListWidth(p), height)
+}
+func threePaneReadingRect(p, height) {
+    emit rect(threePaneFolderWidth(p) + threePaneListWidth(p), 0, threePaneReadingWidth(p), height)
+}
+
+// 6 px hit target centred on the boundary.
+func threePaneFolderSplitterRect(p, height) {
+    emit rect(_mailMax(0, threePaneFolderWidth(p) - 3), 0, 6, height)
+}
+func threePaneListSplitterRect(p, height) {
+    let bx = threePaneFolderWidth(p) + threePaneListWidth(p)
+    emit rect(_mailMax(0, bx - 3), 0, 6, height)
+}
+
+// Which splitter is at x within tolerance: 0 folders|list, 1 list|reading,
+// -1 none. The nearest boundary wins when both are in range.
+func threePaneSplitterAt(p, px, tolerance) {
+    let x = toInt(px)
+    let tol = toInt(tolerance)
+    if tol < 0 { tol = 0 }
+    let b1 = threePaneFolderWidth(p)
+    let b2 = b1 + threePaneListWidth(p)
+    let d1 = x - b1
+    if d1 < 0 { d1 = 0 - d1 }
+    let d2 = x - b2
+    if d2 < 0 { d2 = 0 - d2 }
+    if d1 <= tol && d1 <= d2 { emit 0 }
+    if d2 <= tol { emit 1 }
+    emit 0 - 1
+}
+
+
+// ── Fake mailbox data (demo/tests only, no credentials) ────────
+
+func fakeMailbox() {
+    let src = messageSource()
+    src = messageSourceAppend(src, message("m01", "Ava Chen", "Design review notes", "Latest KapsuleUI mockups attached", "The three-pane mock is in. Folder badges should cap at 99+. Feedback by Friday please.", "09:12", "Inbox", 1))
+    src = messageSourceAppend(src, message("m02", "Marcus Webb", "Re: patch set v3", "Two nits on the compositor diff", "Patch set v3 looks good. Two nits: guard the stride math and add a test for the clipped fill path.", "09:04", "Inbox", 1))
+    src = messageSourceAppend(src, message("m03", "Priya Raman", "Lunch Friday?", "Somewhere near the office", "Are you free Friday? There is a new place two blocks from the office.", "08:40", "Inbox", 0))
+    src = messageSourceAppend(src, message("m04", "Build Bot", "Nightly build failed", "kcc exited 1 on aarch64", "The nightly aarch64 job failed in test_kapsuleui_mail. Log tail is in the shared drive.", "07:55", "Inbox", 1))
+    src = messageSourceAppend(src, message("m05", "Nora Okafor", "Kryptic Ice tokens", "Light-mode table approved", "The light-mode token table is approved. Dark mode stays true black.", "Yesterday", "Inbox", 0))
+    src = messageSourceAppend(src, message("m06", "Sam Lee", "Trip photos", "Album link inside", "Finally sorted the photos from the coast trip. Link is in the shared album.", "Yesterday", "Inbox", 0))
+    src = messageSourceAppend(src, message("m07", "Dev mailing list", "[krypton] struct value semantics", "Long thread summary", "Summary of the thread on setField and value semantics, plus the benchmarks.", "Yesterday", "Inbox", 1))
+    src = messageSourceAppend(src, message("m08", "Imani Brooks", "Quarterly numbers", "Draft attached for review", "Draft deck is attached. Please check the storage section before Thursday.", "Tue", "Inbox", 0))
+    src = messageSourceAppend(src, message("m09", "Kai Tanaka", "Wayland damage tracking", "Proposal for the next slice", "Short proposal for damage tracking on the Linux backend. Feedback welcome.", "Tue", "Inbox", 1))
+    src = messageSourceAppend(src, message("m10", "Rosa Martinez", "Garden update", "Tomatoes are in", "The tomatoes finally ripened. Bringing some over on the weekend.", "Mon", "Inbox", 0))
+    src = messageSourceAppend(src, message("m11", "Leo Fischer", "Book recommendation", "The one you asked about", "Here is the title you asked about at the meetup. It is a slow read but worth it.", "Mon", "Inbox", 0))
+    src = messageSourceAppend(src, message("m12", "Ops", "Disk alert cleared", "Usage back under 95%", "The data volume is back under the alert threshold after cleanup.", "Sun", "Inbox", 0))
+    src = messageSourceAppend(src, message("m13", "Ava Chen", "KapsuleUI docs", "Mail controls section", "I added a docs section skeleton for the mail controls. Fill in the API list when the slice lands.", "Sun", "Archive", 1))
+    src = messageSourceAppend(src, message("m14", "Marcus Webb", "Old patch set v2", "Superseded", "Superseded by v3, keeping for the record.", "Sat", "Archive", 0))
+    src = messageSourceAppend(src, message("m15", "Priya Raman", "Receipt", "Expensed already", "Receipt for the team lunch. Already expensed.", "Sat", "Archive", 0))
+    src = messageSourceAppend(src, message("m16", "Build Bot", "Nightly build passed", "All backends green", "All backends green after the cache fix.", "Fri", "Archive", 0))
+    src = messageSourceAppend(src, message("m17", "Nora Okafor", "Material alpha table", "For the archive", "Old alpha table, archived after the Kryptic Ice rename.", "Fri", "Archive", 1))
+    src = messageSourceAppend(src, message("m18", "Me", "Re: Design review notes", "Sent reply", "Replied with the list of open questions.", "Thu", "Sent", 0))
+    src = messageSourceAppend(src, message("m19", "Me", "Re: patch set v3", "Sent reply", "Landed both nits in the follow-up.", "Thu", "Sent", 0))
+    src = messageSourceAppend(src, message("m20", "Me", "Lunch Friday?", "Sent reply", "Friday works. See you at noon.", "Wed", "Sent", 0))
+    src = messageSourceAppend(src, message("m21", "Me", "Release notes draft", "Sent to the list", "Draft release notes sent to the mailing list.", "Wed", "Sent", 0))
+    src = messageSourceAppend(src, message("m22", "Me", "Draft: mail controls slice", "Half written", "First slice notes: list, panes, badges. Still to write: tests section.", "Tue", "Drafts", 0))
+    src = messageSourceAppend(src, message("m23", "Me", "Draft: demo harness", "Idea parking lot", "Idea: ASCII render of the painted surface so the demo is visible headless.", "Mon", "Drafts", 0))
+    src = messageSourceAppend(src, message("m24", "Spam", "You won a prize", "Do not open", "Unsolicited junk, kept only so Trash has a row.", "Mon", "Trash", 0))
+    let mb = structNew()
+    mb = setField(mb, "source", src)
+    mb = setField(mb, "folderNames", "Inbox,Archive,Sent,Drafts,Trash")
+    mb = setField(mb, "folders", folderListForSource(src, "Inbox,Archive,Sent,Drafts,Trash"))
+    emit mb
+}
+
+func mailboxSource(mb)  { if mb == "" { emit "" }  emit getField(mb, "source") }
+func mailboxFolders(mb) { if mb == "" { emit "" }  emit getField(mb, "folders") }
+
+
+// ── Thread and grouped views ───────────────────────────────────
+//  A grouped view folds a message source into rows by a key: "thread"
+//  (normalized subject, so Re:/Fwd: collapse), or any record field name
+//  ("sender", "folder", ...). Each group keeps its message indexes so the
+//  caller can open it in a message list later.
+
+// Strip leading Re:/Fwd:/Fw: prefixes (case-insensitive) and whitespace.
+func _stripThreadPrefix(s) {
+    let t = trim(s)
+    let changed = 1
+    while changed == 1 {
+        changed = 0
+        let low = toLower(t)
+        if startsWith(low, "re:") {
+            t = trim(substring(t, 3, len(t)))
+            changed = 1
+        } else if startsWith(low, "fwd:") {
+            t = trim(substring(t, 4, len(t)))
+            changed = 1
+        } else if startsWith(low, "fw:") {
+            t = trim(substring(t, 3, len(t)))
+            changed = 1
+        }
+    }
+    emit t
+}
+
+// Stable thread identity: lowercased subject without reply/forward prefixes.
+func threadKey(m) {
+    let s = _stripThreadPrefix(messageSubject(m))
+    if s == "" { emit "(no subject)" }
+    emit toLower(s)
+}
+
+func messageGroupKey(m, mode) {
+    if mode == "thread" { emit threadKey(m) }
+    if mode == "sender" { emit messageSender(m) }
+    if mode == "folder" { emit messageFolder(m) }
+    emit "" + getField(m, mode)
+}
+
+func messageGroupLabel(m, mode) {
+    if mode == "thread" { emit messageSubject(m) }
+    if mode == "sender" { emit messageSender(m) }
+    if mode == "folder" { emit messageFolder(m) }
+    emit "" + getField(m, mode)
+}
+
+func group(key, label) {
+    let g = structNew()
+    g = setField(g, "key", key)
+    g = setField(g, "label", label)
+    g = setField(g, "count", 0)
+    g = setField(g, "unread", 0)
+    g = setField(g, "first", 0 - 1)
+    g = setField(g, "last", 0 - 1)
+    g = setField(g, "indexes", "")
+    g = setField(g, "expanded", 0)
+    g = setField(g, "next", "")
+    emit g
+}
+
+func groupKey(g)      { if g == "" { emit "" }  emit getField(g, "key") }
+func groupLabel(g)    { if g == "" { emit "" }  emit getField(g, "label") }
+func groupCount(g)    { if g == "" { emit 0 }   emit toInt(getField(g, "count")) }
+func groupUnread(g)   { if g == "" { emit 0 }   emit toInt(getField(g, "unread")) }
+func groupFirst(g)    { if g == "" { emit 0 - 1 }  emit toInt(getField(g, "first")) }
+func groupLast(g)     { if g == "" { emit 0 - 1 }  emit toInt(getField(g, "last")) }
+func groupIndexes(g)  { if g == "" { emit "" }  emit getField(g, "indexes") }
+func groupExpanded(g) { if g == "" { emit 0 }   emit toInt(getField(g, "expanded")) }
+
+func groupListCount(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func groupAt(head, i) {
+    let cur = head
+    let k = 0
+    while cur != "" {
+        if k == toInt(i) { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+func groupFind(head, key) {
+    let cur = head
+    while cur != "" {
+        if getField(cur, "key") == key { emit cur }
+        cur = getField(cur, "next")
+    }
+    emit ""
+}
+
+func groupUnreadTotal(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += toInt(getField(cur, "unread"))
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func _groupAccumulate(head, key, index, unread) {
+    if head == "" { emit head }
+    if getField(head, "key") == key {
+        head = setField(head, "count", toInt(getField(head, "count")) + 1)
+        head = setField(head, "unread", toInt(getField(head, "unread")) + toInt(unread))
+        head = setField(head, "last", toInt(index))
+        head = setField(head, "indexes", getField(head, "indexes") + "," + toInt(index))
+        emit head
+    }
+    emit setField(head, "next", _groupAccumulate(getField(head, "next"), key, index, unread))
+}
+
+// Fold a source into groups. Order = first appearance in the source.
+func groupMessages(src, mode) {
+    let groups = ""
+    let i = 0
+    let n = messageSourceCount(src)
+    while i < n {
+        let m = messageSourceAt(src, i)
+        let key = messageGroupKey(m, mode)
+        if groupFind(groups, key) == "" {
+            let g = group(key, messageGroupLabel(m, mode))
+            g = setField(g, "count", 1)
+            g = setField(g, "unread", messageUnread(m))
+            g = setField(g, "first", i)
+            g = setField(g, "last", i)
+            g = setField(g, "indexes", "" + i)
+            groups = _sourceChainAppend(groups, g)
+        } else {
+            groups = _groupAccumulate(groups, key, i, messageUnread(m))
+        }
+        i += 1
+    }
+    emit groups
+}
+
+func threadList(src) {
+    emit groupMessages(src, "thread")
+}
+
+// A source holding only the messages at the given CSV of indexes, in order.
+func messageSourceFilter(src, indexesCsv) {
+    let out = messageSource()
+    if indexesCsv == "" { emit out }
+    let n = count(indexesCsv)
+    let i = 0
+    while i < n {
+        let m = messageSourceAt(src, toInt(split(indexesCsv, i)))
+        if m != "" { out = messageSourceAppend(out, m) }
+        i += 1
+    }
+    emit out
+}
+
+func _groupSetExpanded(head, key, value) {
+    if head == "" { emit head }
+    if getField(head, "key") == key {
+        emit setField(head, "expanded", toInt(value))
+    }
+    emit setField(head, "next", _groupSetExpanded(getField(head, "next"), key, value))
+}
+
+func groupSetExpanded(head, key, value) {
+    emit _groupSetExpanded(head, key, value)
+}
+
+func groupToggle(head, key) {
+    let g = groupFind(head, key)
+    if g == "" { emit head }
+    if groupExpanded(g) == 1 { emit _groupSetExpanded(head, key, 0) }
+    emit _groupSetExpanded(head, key, 1)
+}
+
+// One grouped row: unread badge (tag = unread) and a count chip when the
+// group holds more than one message (tag = 100 + count).
+func groupRowView(g, i, x, y, width, height, dark) {
+    let bg = iceSurface(dark)
+    if groupExpanded(g) == 1 { bg = iceRaised(dark) }
+    let row = view(x, y, width, height, bg)
+    row = setViewTag(row, toInt(i) + 1)
+    if groupUnread(g) > 0 {
+        let bw = badgeWidth(groupUnread(g))
+        row = addSubview(row, badgeView(toInt(width) - bw - 8, (toInt(height) - 16) / 2, groupUnread(g), dark))
+    }
+    if groupCount(g) > 1 {
+        let cw = groupCount(g) * 6
+        if cw > 48 { cw = 48 }
+        let chip = view(8, toInt(height) / 2 - 2, cw, 4, iceBorder(dark))
+        chip = setViewTag(chip, 100 + groupCount(g))
+        row = addSubview(row, chip)
+    }
+    emit row
+}
+
+func groupListBuild(head, x, y, width, rowHeight, dark) {
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let n = groupListCount(head)
+    let box = view(x, y, width, n * rh, iceSurface(dark))
+    let i = n - 1
+    while i >= 0 {
+        box = addSubview(box, groupRowView(groupAt(head, i), i, 0, i * rh, width, rh, dark))
+        i -= 1
+    }
+    emit box
+}
+
+
+// ── Small CSV helpers (compose attachments, token field) ───────
+
+func _csvContains(csv, value) {
+    if csv == "" { emit 0 }
+    let n = count(csv)
+    let i = 0
+    while i < n {
+        if split(csv, i) == value { emit 1 }
+        i += 1
+    }
+    emit 0
+}
+
+func _csvRemove(csv, value) {
+    let out = ""
+    let n = 0
+    if csv != "" { n = count(csv) }
+    let i = 0
+    while i < n {
+        let item = split(csv, i)
+        if item != value {
+            if out == "" {
+                out = item
+            } else {
+                out = out + "," + item
+            }
+        }
+        i += 1
+    }
+    emit out
+}
+
+func _csvDropLast(csv) {
+    if csv == "" { emit "" }
+    let n = count(csv)
+    if n <= 1 { emit "" }
+    let out = split(csv, 0)
+    let i = 1
+    while i < n - 1 {
+        out = out + "," + split(csv, i)
+        i += 1
+    }
+    emit out
+}
+
+
+// ── Rich compose and edit control ──────────────────────────────
+//  Header fields (to/cc/bcc/subject), an editable body with a caret,
+//  style spans (bold/italic/code/quote), attachments, undo/redo, and
+//  validation. Spans are a flat CSV of start,end,styleCode triples so
+//  snapshots stay scalar and safe to restore.
+
+func _styleCode(style) {
+    if style == "bold" { emit 1 }
+    if style == "italic" { emit 2 }
+    if style == "code" { emit 3 }
+    if style == "quote" { emit 4 }
+    emit 0
+}
+
+func _styleName(code) {
+    if toInt(code) == 1 { emit "bold" }
+    if toInt(code) == 2 { emit "italic" }
+    if toInt(code) == 3 { emit "code" }
+    if toInt(code) == 4 { emit "quote" }
+    emit "plain"
+}
+
+func _spanCount(spans) {
+    if spans == "" { emit 0 }
+    emit count(spans) / 3
+}
+
+func _spanAppend(out, s, e, code) {
+    if toInt(e) <= toInt(s) { emit out }
+    if out == "" { emit toInt(s) + "," + toInt(e) + "," + toInt(code) }
+    emit out + "," + toInt(s) + "," + toInt(e) + "," + toInt(code)
+}
+
+func _spanAdd(spans, start, end, code) {
+    if toInt(code) == 0 { emit spans }
+    emit _spanAppend(spans, start, end, code)
+}
+
+func _spanShift(spans, at, delta) {
+    let out = ""
+    let n = _spanCount(spans)
+    let i = 0
+    while i < n {
+        let s = toInt(split(spans, i * 3))
+        let e = toInt(split(spans, i * 3 + 1))
+        let code = split(spans, i * 3 + 2)
+        if s >= toInt(at) { s += toInt(delta) }
+        if e >= toInt(at) { e += toInt(delta) }
+        out = _spanAppend(out, s, e, code)
+        i += 1
+    }
+    emit out
+}
+
+// Remove [ds, de) from every span, clamping overlaps.
+func _spanDelete(spans, ds, de) {
+    let out = ""
+    let n = _spanCount(spans)
+    let i = 0
+    while i < n {
+        let s = toInt(split(spans, i * 3))
+        let e = toInt(split(spans, i * 3 + 1))
+        let code = split(spans, i * 3 + 2)
+        let ns = s
+        let ne = e
+        if e <= toInt(ds) {
+            ns = s
+            ne = e
+        } else if s >= toInt(de) {
+            ns = s - (toInt(de) - toInt(ds))
+            ne = e - (toInt(de) - toInt(ds))
+        } else {
+            ns = s
+            if ns > toInt(ds) { ns = toInt(ds) }
+            ne = e
+            if ne > toInt(de) { ne = e - (toInt(de) - toInt(ds)) }
+        }
+        out = _spanAppend(out, ns, ne, code)
+        i += 1
+    }
+    emit out
+}
+
+func compose() {
+    let c = structNew()
+    c = setField(c, "to", "")
+    c = setField(c, "cc", "")
+    c = setField(c, "bcc", "")
+    c = setField(c, "subject", "")
+    c = setField(c, "body", "")
+    c = setField(c, "cursor", 0)
+    c = setField(c, "style", "plain")
+    c = setField(c, "spans", "")
+    c = setField(c, "attachments", "")
+    c = setField(c, "undo", "")
+    c = setField(c, "redo", "")
+    c = setField(c, "dirty", 0)
+    emit c
+}
+
+func composeTo(c)            { if c == "" { emit "" }  emit getField(c, "to") }
+func composeCc(c)            { if c == "" { emit "" }  emit getField(c, "cc") }
+func composeBcc(c)           { if c == "" { emit "" }  emit getField(c, "bcc") }
+func composeSubject(c)       { if c == "" { emit "" }  emit getField(c, "subject") }
+func composeBody(c)          { if c == "" { emit "" }  emit getField(c, "body") }
+func composeCursor(c)        { if c == "" { emit 0 }   emit toInt(getField(c, "cursor")) }
+func composeStyle(c)         { if c == "" { emit "plain" }  emit getField(c, "style") }
+func composeSpans(c)         { if c == "" { emit "" }  emit getField(c, "spans") }
+func composeAttachments(c)   { if c == "" { emit "" }  emit getField(c, "attachments") }
+func composeDirty(c)         { if c == "" { emit 0 }   emit toInt(getField(c, "dirty")) }
+
+func composeAttachmentCount(c) {
+    let a = composeAttachments(c)
+    if a == "" { emit 0 }
+    emit count(a)
+}
+
+func composeUndoDepth(c) {
+    let n = 0
+    let cur = getField(c, "undo")
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func composeRedoDepth(c) {
+    let n = 0
+    let cur = getField(c, "redo")
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func composeSetTo(c, addr)      { emit setField(c, "to", addr) }
+func composeSetCc(c, addr)      { emit setField(c, "cc", addr) }
+func composeSetBcc(c, addr)     { emit setField(c, "bcc", addr) }
+func composeSetSubject(c, subj) { emit setField(c, "subject", subj) }
+
+// Replacing the body resets the caret and the style spans.
+func composeSetBody(c, text) {
+    c = setField(c, "body", text)
+    c = setField(c, "cursor", len(text))
+    c = setField(c, "spans", "")
+    emit c
+}
+
+func composeSetCursor(c, pos) {
+    emit setField(c, "cursor", _mailClamp(pos, 0, len(composeBody(c))))
+}
+
+func composeMoveCursor(c, delta) {
+    emit composeSetCursor(c, composeCursor(c) + toInt(delta))
+}
+
+func composeSetStyle(c, style) {
+    emit setField(c, "style", style)
+}
+
+func composeToggleStyle(c, style) {
+    if composeStyle(c) == style { emit composeSetStyle(c, "plain") }
+    emit composeSetStyle(c, style)
+}
+
+func _composeSnapshot(c) {
+    let s = structNew()
+    s = setField(s, "body", composeBody(c))
+    s = setField(s, "cursor", composeCursor(c))
+    s = setField(s, "style", composeStyle(c))
+    s = setField(s, "spans", composeSpans(c))
+    s = setField(s, "next", "")
+    emit s
+}
+
+func _composeRestore(c, snap) {
+    c = setField(c, "body", getField(snap, "body"))
+    c = setField(c, "cursor", getField(snap, "cursor"))
+    c = setField(c, "style", getField(snap, "style"))
+    c = setField(c, "spans", getField(snap, "spans"))
+    emit c
+}
+
+func _composePushUndo(c) {
+    let snap = _composeSnapshot(c)
+    snap = setField(snap, "next", getField(c, "undo"))
+    c = setField(c, "undo", snap)
+    c = setField(c, "redo", "")
+    emit c
+}
+
+func composeUndo(c) {
+    let head = getField(c, "undo")
+    if head == "" { emit c }
+    let redo = _composeSnapshot(c)
+    redo = setField(redo, "next", getField(c, "redo"))
+    c = _composeRestore(c, head)
+    c = setField(c, "undo", getField(head, "next"))
+    c = setField(c, "redo", redo)
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+func composeRedo(c) {
+    let head = getField(c, "redo")
+    if head == "" { emit c }
+    let undo = _composeSnapshot(c)
+    undo = setField(undo, "next", getField(c, "undo"))
+    c = _composeRestore(c, head)
+    c = setField(c, "redo", getField(head, "next"))
+    c = setField(c, "undo", undo)
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+func composeInsert(c, text) {
+    let ins = "" + text
+    if ins == "" { emit c }
+    let pos = composeCursor(c)
+    let body = composeBody(c)
+    c = _composePushUndo(c)
+    let spans = _spanShift(composeSpans(c), pos, len(ins))
+    spans = _spanAdd(spans, pos, pos + len(ins), _styleCode(composeStyle(c)))
+    c = setField(c, "body", substring(body, 0, pos) + ins + substring(body, pos, len(body)))
+    c = setField(c, "cursor", pos + len(ins))
+    c = setField(c, "spans", spans)
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+func composeBackspace(c) {
+    let pos = composeCursor(c)
+    if pos <= 0 { emit c }
+    let body = composeBody(c)
+    c = _composePushUndo(c)
+    let spans = _spanDelete(composeSpans(c), pos - 1, pos)
+    c = setField(c, "body", substring(body, 0, pos - 1) + substring(body, pos, len(body)))
+    c = setField(c, "cursor", pos - 1)
+    c = setField(c, "spans", spans)
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+func composeDelete(c) {
+    let pos = composeCursor(c)
+    let body = composeBody(c)
+    if pos >= len(body) { emit c }
+    c = _composePushUndo(c)
+    let spans = _spanDelete(composeSpans(c), pos, pos + 1)
+    c = setField(c, "body", substring(body, 0, pos) + substring(body, pos + 1, len(body)))
+    c = setField(c, "spans", spans)
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+// Style covering a body offset (last span wins); "plain" when none.
+func composeSpanAt(c, pos) {
+    let spans = composeSpans(c)
+    let n = _spanCount(spans)
+    let i = 0
+    let code = 0
+    while i < n {
+        let s = toInt(split(spans, i * 3))
+        let e = toInt(split(spans, i * 3 + 1))
+        if toInt(pos) >= s && toInt(pos) < e { code = toInt(split(spans, i * 3 + 2)) }
+        i += 1
+    }
+    emit _styleName(code)
+}
+
+func composeAddAttachment(c, name) {
+    if name == "" { emit c }
+    let a = composeAttachments(c)
+    if a == "" {
+        c = setField(c, "attachments", name)
+    } else {
+        if _csvContains(a, name) == 1 { emit c }
+        c = setField(c, "attachments", a + "," + name)
+    }
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+func composeRemoveAttachment(c, name) {
+    c = setField(c, "attachments", _csvRemove(composeAttachments(c), name))
+    c = setField(c, "dirty", 1)
+    emit c
+}
+
+// "" when sendable, otherwise the first problem.
+func composeError(c) {
+    if trim(composeTo(c)) == "" { emit "Add at least one recipient" }
+    if trim(composeSubject(c)) == "" { emit "Add a subject" }
+    if trim(composeBody(c)) == "" { emit "Write a message" }
+    emit ""
+}
+
+func composeValid(c) {
+    if composeError(c) == "" { emit 1 }
+    emit 0
+}
+
+// Draft record for the outbox / Drafts folder, using the Slice 1 contract.
+func composeToMessage(c) {
+    let body = composeBody(c)
+    let preview = body
+    if len(body) > 40 { preview = substring(body, 0, 40) }
+    emit message("draft", "Me", composeSubject(c), preview, body, "now", "Drafts", 0)
+}
+
+func composeViewHeight(c) {
+    emit 236 + composeAttachmentCount(c) * 24
+}
+
+// Compose view: header rows (tags 1-4), body (5) with caret (50),
+// toolbar (6) with style swatch (60), attachment chips (10+i).
+func composeView(c, x, y, w, dark) {
+    let box = view(x, y, w, composeViewHeight(c), iceSurface(dark))
+    let i = composeAttachmentCount(c) - 1
+    while i >= 0 {
+        let chip = view(8, 240 + i * 24, 80, 16, iceRaised(dark))
+        chip = setViewTag(chip, 10 + i)
+        box = addSubview(box, chip)
+        i -= 1
+    }
+    let swatch = view(8, 214, 16, 16, iceBorder(dark))
+    if composeStyle(c) != "plain" { swatch = setViewBg(swatch, iceAccent(dark)) }
+    swatch = setViewTag(swatch, 60)
+    let toolbar = view(0, 208, w, 28, iceRaised(dark))
+    toolbar = setViewTag(toolbar, 6)
+    toolbar = addSubview(toolbar, swatch)
+    box = addSubview(box, toolbar)
+
+    let body = view(0, 112, w, 96, iceWindowBg(dark))
+    body = setViewTag(body, 5)
+    let caretX = composeCursor(c) * 7
+    if caretX > toInt(w) - 2 { caretX = toInt(w) - 2 }
+    let caret = view(caretX, 8, 1, 16, iceAccent(dark))
+    caret = setViewTag(caret, 50)
+    body = addSubview(body, caret)
+    box = addSubview(box, body)
+
+    let subject = view(0, 84, w, 28, iceRaised(dark))
+    subject = setViewTag(subject, 4)
+    if composeSubject(c) != "" { subject = addSubview(subject, view(8, 8, 40, 12, iceSelection(dark))) }
+    box = addSubview(box, subject)
+
+    let bcc = view(0, 56, w, 28, iceRaised(dark))
+    bcc = setViewTag(bcc, 3)
+    if composeBcc(c) != "" { bcc = addSubview(bcc, view(8, 8, 40, 12, iceSelection(dark))) }
+    box = addSubview(box, bcc)
+
+    let cc = view(0, 28, w, 28, iceRaised(dark))
+    cc = setViewTag(cc, 2)
+    if composeCc(c) != "" { cc = addSubview(cc, view(8, 8, 40, 12, iceSelection(dark))) }
+    box = addSubview(box, cc)
+
+    let to = view(0, 0, w, 28, iceRaised(dark))
+    to = setViewTag(to, 1)
+    if composeTo(c) != "" { to = addSubview(to, view(8, 8, 40, 12, iceSelection(dark))) }
+    box = addSubview(box, to)
+
+    emit box
+}
+
+
+// ── Address token field with autocomplete ──────────────────────
+//  Contacts are a chain of { name, address, next }. The field holds the
+//  committed tokens (CSV), the text being typed, and the current
+//  suggestion list (CSV of addresses), rebuilt on every input change.
+
+func contact(name, address) {
+    let c = structNew()
+    c = setField(c, "name", name)
+    c = setField(c, "address", address)
+    c = setField(c, "next", "")
+    emit c
+}
+
+func contactName(c)    { if c == "" { emit "" }  emit getField(c, "name") }
+func contactAddress(c) { if c == "" { emit "" }  emit getField(c, "address") }
+
+func contactListAppend(head, c) {
+    emit _sourceChainAppend(head, c)
+}
+
+func contactListCount(head) {
+    let n = 0
+    let cur = head
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func contactAt(head, i) {
+    let cur = head
+    let k = 0
+    while cur != "" {
+        if k == toInt(i) { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+func contactFindByAddress(head, address) {
+    let cur = head
+    while cur != "" {
+        if getField(cur, "address") == address { emit cur }
+        cur = getField(cur, "next")
+    }
+    emit ""
+}
+
+func fakeContacts() {
+    let head = ""
+    head = contactListAppend(head, contact("Ava Chen", "ava@example.com"))
+    head = contactListAppend(head, contact("Marcus Webb", "marcus@example.com"))
+    head = contactListAppend(head, contact("Priya Raman", "priya@example.com"))
+    head = contactListAppend(head, contact("Nora Okafor", "nora@example.com"))
+    head = contactListAppend(head, contact("Sam Lee", "sam@example.com"))
+    head = contactListAppend(head, contact("Imani Brooks", "imani@example.com"))
+    emit head
+}
+
+func tokenField() {
+    let tf = structNew()
+    tf = setField(tf, "tokens", "")
+    tf = setField(tf, "input", "")
+    tf = setField(tf, "suggestions", "")
+    emit tf
+}
+
+func tokenFieldTokens(tf)      { if tf == "" { emit "" }  emit getField(tf, "tokens") }
+func tokenFieldInput(tf)       { if tf == "" { emit "" }  emit getField(tf, "input") }
+func tokenFieldSuggestions(tf) { if tf == "" { emit "" }  emit getField(tf, "suggestions") }
+
+func tokenFieldCount(tf) {
+    let t = tokenFieldTokens(tf)
+    if t == "" { emit 0 }
+    emit count(t)
+}
+
+func tokenFieldSuggestionCount(tf) {
+    let s = tokenFieldSuggestions(tf)
+    if s == "" { emit 0 }
+    emit count(s)
+}
+
+func tokenFieldSuggestionAt(tf, i) {
+    let s = tokenFieldSuggestions(tf)
+    if s == "" { emit "" }
+    emit split(s, i)
+}
+
+func tokenFieldClearInput(tf) {
+    tf = setField(tf, "input", "")
+    tf = setField(tf, "suggestions", "")
+    emit tf
+}
+
+// Type text: rebuild suggestions by case-insensitive prefix on address or
+// display name, capped at five.
+func tokenFieldSetInput(tf, text, contacts) {
+    tf = setField(tf, "input", text)
+    let q = toLower(trim(text))
+    let out = ""
+    let n = 0
+    if q != "" {
+        let cur = contacts
+        while cur != "" {
+            if n < 5 {
+                let name = toLower(contactName(cur))
+                let addr = toLower(contactAddress(cur))
+                if startsWith(addr, q) || startsWith(name, q) {
+                    if out == "" {
+                        out = contactAddress(cur)
+                    } else {
+                        out = out + "," + contactAddress(cur)
+                    }
+                    n += 1
+                }
+            }
+            cur = getField(cur, "next")
+        }
+    }
+    tf = setField(tf, "suggestions", out)
+    emit tf
+}
+
+func tokenFieldAdd(tf, address) {
+    let a = trim(address)
+    if a == "" { emit tf }
+    let tokens = tokenFieldTokens(tf)
+    if _csvContains(tokens, a) == 1 { emit tf }
+    if tokens == "" {
+        tf = setField(tf, "tokens", a)
+    } else {
+        tf = setField(tf, "tokens", tokens + "," + a)
+    }
+    emit tf
+}
+
+// Commit the first suggestion, else the raw input; clear the editor.
+func tokenFieldAccept(tf) {
+    if tokenFieldSuggestionCount(tf) > 0 {
+        tf = tokenFieldAdd(tf, tokenFieldSuggestionAt(tf, 0))
+    } else {
+        tf = tokenFieldAdd(tf, tokenFieldInput(tf))
+    }
+    emit tokenFieldClearInput(tf)
+}
+
+func tokenFieldCommit(tf) {
+    tf = tokenFieldAdd(tf, tokenFieldInput(tf))
+    emit tokenFieldClearInput(tf)
+}
+
+func tokenFieldRemoveLast(tf) {
+    tf = setField(tf, "tokens", _csvDropLast(tokenFieldTokens(tf)))
+    emit tf
+}
+
+func tokenFieldRemove(tf, address) {
+    tf = setField(tf, "tokens", _csvRemove(tokenFieldTokens(tf), address))
+    emit tf
+}
+
+func tokenFieldViewHeight(tf) {
+    emit 36 + tokenFieldSuggestionCount(tf) * 24
+}
+
+// Chips (tags 1..n), caret (90), suggestion popup rows (100+j).
+func tokenFieldView(tf, x, y, w, dark) {
+    let box = view(x, y, w, tokenFieldViewHeight(tf), iceSurface(dark))
+    let n = tokenFieldSuggestionCount(tf)
+    let j = n - 1
+    while j >= 0 {
+        let bg = iceRaised(dark)
+        if j == 0 { bg = iceSelection(dark) }
+        let row = view(0, 36 + j * 24, w, 24, bg)
+        row = setViewTag(row, 100 + j)
+        box = addSubview(box, row)
+        j -= 1
+    }
+    let inputX = 8 + tokenFieldCount(tf) * 94 + len(tokenFieldInput(tf)) * 7
+    let caret = view(inputX, 12, 1, 12, iceAccent(dark))
+    caret = setViewTag(caret, 90)
+    box = addSubview(box, caret)
+    let i = tokenFieldCount(tf) - 1
+    while i >= 0 {
+        let chip = view(8 + i * 94, 10, 90, 16, iceRaised(dark))
+        chip = setViewTag(chip, i + 1)
+        box = addSubview(box, chip)
+        i -= 1
+    }
+    emit box
+}
+
+
+// ── Search control with filter chips ──────────────────────────
+//  Query matches case-insensitively across sender, subject, preview and
+//  body. Every active chip must also match: a chip is a field name plus
+//  the required value ("unread" = "1", "folder" = "Inbox", ...).
+
+func searchChip(key, label, fieldName, value) {
+    let ch = structNew()
+    ch = setField(ch, "key", key)
+    ch = setField(ch, "label", label)
+    ch = setField(ch, "field", fieldName)
+    ch = setField(ch, "value", value)
+    ch = setField(ch, "active", 0)
+    ch = setField(ch, "next", "")
+    emit ch
+}
+
+func searchChipKey(ch)    { if ch == "" { emit "" }  emit getField(ch, "key") }
+func searchChipLabel(ch)  { if ch == "" { emit "" }  emit getField(ch, "label") }
+func searchChipField(ch)  { if ch == "" { emit "" }  emit getField(ch, "field") }
+func searchChipValue(ch)  { if ch == "" { emit "" }  emit getField(ch, "value") }
+func searchChipActive(ch){ if ch == "" { emit 0 }   emit toInt(getField(ch, "active")) }
+
+func searchControl() {
+    let s = structNew()
+    s = setField(s, "query", "")
+    s = setField(s, "chips", "")
+    emit s
+}
+
+func searchQuery(s)  { if s == "" { emit "" }  emit getField(s, "query") }
+func searchChips(s)  { if s == "" { emit "" }  emit getField(s, "chips") }
+
+func searchChipCount(s) {
+    let n = 0
+    let cur = searchChips(s)
+    while cur != "" {
+        n += 1
+        cur = getField(cur, "next")
+    }
+    emit n
+}
+
+func searchChipAt(s, i) {
+    let cur = searchChips(s)
+    let k = 0
+    while cur != "" {
+        if k == toInt(i) { emit cur }
+        cur = getField(cur, "next")
+        k += 1
+    }
+    emit ""
+}
+
+func searchChipFind(s, key) {
+    let cur = searchChips(s)
+    while cur != "" {
+        if getField(cur, "key") == key { emit cur }
+        cur = getField(cur, "next")
+    }
+    emit ""
+}
+
+func searchChipIsActive(s, key) {
+    emit searchChipActive(searchChipFind(s, key))
+}
+
+func searchAddChip(s, key, label, fieldName, value) {
+    let chips = _sourceChainAppend(searchChips(s), searchChip(key, label, fieldName, value))
+    emit setField(s, "chips", chips)
+}
+
+func _searchSetActive(head, key, value) {
+    if head == "" { emit head }
+    if getField(head, "key") == key {
+        emit setField(head, "active", toInt(value))
+    }
+    emit setField(head, "next", _searchSetActive(getField(head, "next"), key, value))
+}
+
+func searchToggleChip(s, key) {
+    let ch = searchChipFind(s, key)
+    if ch == "" { emit s }
+    let next = 1
+    if searchChipActive(ch) == 1 { next = 0 }
+    emit setField(s, "chips", _searchSetActive(searchChips(s), key, next))
+}
+
+func searchSetQuery(s, q) {
+    emit setField(s, "query", q)
+}
+
+// 1 when the message matches the query and every active chip.
+func searchMatch(m, q, chips) {
+    let query = toLower(trim(q))
+    if query != "" {
+        let hay = toLower(messageSender(m) + " " + messageSubject(m) + " " + messagePreview(m) + " " + messageBody(m))
+        if contains(hay, query) {
+            // matched the query
+        } else {
+            emit 0
+        }
+    }
+    let cur = chips
+    while cur != "" {
+        if toInt(getField(cur, "active")) == 1 {
+            let have = "" + getField(m, getField(cur, "field"))
+            if have != getField(cur, "value") { emit 0 }
+        }
+        cur = getField(cur, "next")
+    }
+    emit 1
+}
+
+// CSV of matching message indexes, in source order.
+func searchResults(s, src) {
+    let out = ""
+    let i = 0
+    let n = messageSourceCount(src)
+    while i < n {
+        if searchMatch(messageSourceAt(src, i), searchQuery(s), searchChips(s)) == 1 {
+            if out == "" {
+                out = "" + i
+            } else {
+                out = out + "," + i
+            }
+        }
+        i += 1
+    }
+    emit out
+}
+
+func searchResultCount(s, src) {
+    let r = searchResults(s, src)
+    if r == "" { emit 0 }
+    emit count(r)
+}
+
+func searchResultAt(s, src, i) {
+    let r = searchResults(s, src)
+    if r == "" { emit 0 - 1 }
+    emit toInt(split(r, i))
+}
+
+// x offset of chip j (chips keep their list order left to right).
+func _searchChipOffset(s, j) {
+    let x = 8
+    let i = 0
+    while i < toInt(j) {
+        x += len(searchChipLabel(searchChipAt(s, i))) * 7 + 16 + 6
+        i += 1
+    }
+    emit x
+}
+
+// Search bar: query row (tag 1, caret 2), chip row (tags 10+i), result
+// badge (tag 200, width encodes the count).
+func searchViewHeight(s, src) {
+    emit 64
+}
+
+func searchView(s, src, x, y, w, dark) {
+    let box = view(x, y, w, 64, iceSurface(dark))
+    let n = searchResultCount(s, src)
+    let bw = badgeWidth(n)
+    let badge = view(toInt(w) - bw - 8, 6, bw, 16, iceRaised(dark))
+    if n > 0 { badge = setViewBg(badge, iceAccent(dark)) }
+    badge = setViewTag(badge, 200)
+
+    let j = searchChipCount(s) - 1
+    while j >= 0 {
+        let ch = searchChipAt(s, j)
+        let cw = len(searchChipLabel(ch)) * 7 + 16
+        let chip = view(_searchChipOffset(s, j), 32, cw, 16, iceRaised(dark))
+        if searchChipActive(ch) == 1 { chip = setViewBg(chip, iceAccent(dark)) }
+        chip = setViewTag(chip, 10 + j)
+        box = addSubview(box, chip)
+        j -= 1
+    }
+
+    let caret = view(8 + len(searchQuery(s)) * 7, 8, 1, 14, iceAccent(dark))
+    caret = setViewTag(caret, 2)
+    let field = view(0, 0, w, 28, iceRaised(dark))
+    field = setViewTag(field, 1)
+    field = addSubview(field, caret)
+    field = addSubview(field, badge)
+    box = addSubview(box, field)
+    emit box
+}
