@@ -265,6 +265,7 @@ func e_msub(rd, rn, rm, ra) { let p = 32768 + ra * 1024 + rn * 32 + rd  emit wor
 func e_cmp(rn, rm)   { let p = rn * 32 + 31  emit wordHL(60160 + rm + p / 65536, p % 65536) }
 func e_cmpi0(rn) { let p = rn * 32 + 31  emit wordHL(61696 + p / 65536, p % 65536) }
 func e_cset(rd, cc) { let p = 2016 + cc * 4096 + rd  emit wordHL(39583 + p / 65536, p % 65536) }
+func e_csel(rd, rn, rm, cc) { let p = 344064 + cc * 4096 + rm * 65536 + rn * 32 + rd  emit wordHL(35456 + p / 65536, p % 65536) }
 func e_and(rd, rn, rm) { emit wordHL(35328 + rm, rn * 32 + rd) }
 func e_ands(rd, rn, rm) { emit wordHL(59904 + rm, rn * 32 + rd) } // ands (sets flags): tag test
 func e_bic(rd, rn, rm) { emit wordHL(35360 + rm, rn * 32 + rd) }  // bic: untag ptr (rd = rn & ~rm)
@@ -786,6 +787,9 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "isSpace") { emit "64" }
         if startsWith(bop, "bufGetQword ") { emit "24" }
         if startsWith(bop, "parseInt") { emit "20" }
+        if startsWith(bop, "min ") { emit "48" }
+        if startsWith(bop, "max ") { emit "48" }
+        if startsWith(bop, "range ") { emit "36" }
         if startsWith(bop, "fround") { emit "72" }
         if startsWith(bop, "pow") { emit "44" }  // pops+untag+bl sPow+retag+push
         if startsWith(bop, "bufGetDword ") { emit "32" }
@@ -1351,6 +1355,26 @@ func emitRepeat(allocOff, thisOff) {
     c = c + e_ldrbO(4, 10, 3) + e_strb(4, 1) + e_addi(1, 1, 1) + e_addi(3, 3, 1) + e_b(0 - 24)  // [76] copy s[j]
     c = c + e_addi(12, 12, 1) + e_b(0 - 44)                         // [96] .nextk: k++; -> .outer (56)
     c = c + e_strb(31, 1) + e_movr(0, 14) + e_movr(30, 26) + e_ret()  // [104] .term: *x1=0; return buf
+    emit c
+}
+// emitRange: x1=start, x0=end (raw ints) -> fresh comma-string
+// "start,...,end-1" (empty string when end <= start). Ported from the
+// Linux aarch64 backend; uses sAlloc + sStrInt. 156 bytes.
+func emitRange(allocOff, strIntOff, thisOff) {
+    let c = e_movr(26, 30) + e_movr(25, 1) + e_movr(11, 0)        // [0] lr; v=start; end
+    c = c + e_subr(2, 0, 1) + e_cmpi0(2) + e_ble(116)             // [12] count=end-start; <=0 -> .empty (136)
+    c = c + e_movz(3, 12) + e_mul(0, 2, 3) + e_addi(0, 0, 2)      // [24] x0 = count*12 + 2
+    c = c + e_bl(allocOff - (thisOff + 36))                       // [36] x0=buf
+    c = c + e_movr(12, 0) + e_movr(13, 0)                         // [40] buf base; cursor
+    c = c + e_cmp(25, 11) + e_bge(68)                             // [48] .loop: v>=end -> .done (120)
+    c = c + e_movr(0, 25) + e_bl(strIntOff - (thisOff + 60))      // [56] x0 = str(v)
+    c = c + e_ldrb0(4, 0) + e_cbz(4, 20)                          // [64] .cp: c=*istr; ==0 -> .cpdone (88)
+    c = c + e_strb(4, 13) + e_addi(0, 0, 1) + e_addi(13, 13, 1) + e_b(0 - 20)  // [72] *cursor=c; istr++; cursor++; -> .cp (64)
+    c = c + e_addi(5, 25, 1) + e_cmp(5, 11) + e_bge(16)           // [88] .cpdone: v+1>=end -> .skipcomma (112)
+    c = c + e_movz(4, 44) + e_strb(4, 13) + e_addi(13, 13, 1)     // [100] *cursor=','; cursor++
+    c = c + e_addi(25, 25, 1) + e_b(0 - 68)                       // [112] .skipcomma: v++; -> .loop (48)
+    c = c + e_strb(31, 13) + e_movr(0, 12) + e_movr(30, 26) + e_ret()  // [120] .done: *cursor=0; return buf
+    c = c + e_movz(0, 1) + e_bl(allocOff - (thisOff + 140)) + e_strb(31, 0) + e_movr(30, 26) + e_ret()  // [136] .empty: ""
     emit c
 }
 // emitMkDirA: x0 = tagged path string -> CreateDirectoryA(path, NULL),
@@ -1924,7 +1948,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 26112   // 49 x 512B helper slots; sPow fills the slot sReadLine left at +25088
+    let gcRva = helperBaseRVA + 26624   // 52 x 512B slots: 51 padTo entries + the winArgvInit extra; sRange fills slot 51 (26112)
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -1975,8 +1999,9 @@ func runIR(inFile, outFile) {
     let sWriteBytes = helperBaseRVA + 24064
     let sPow = helperBaseRVA + 25088
     let sMkDirA = helperBaseRVA + 25600
+    let sRange = helperBaseRVA + 26112
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 26112 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 26624 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
@@ -2427,6 +2452,19 @@ func runIR(inFile, outFile) {
             if startsWith(b, "structFields") { code = sbAppend(code, c_pop0() + e_bl(sStructFields - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "isSpace") { code = sbAppend(code, c_pop0() + e_ldrb0(1, 0) + e_subi(2, 1, 9) + e_movz(3, 4) + e_cmp(2, 3) + e_cset(2, 8) + e_movz(4, 32) + e_cmp(1, 4) + e_cset(0, 1) + e_orr(0, 0, 2) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 64 }
             if startsWith(b, "bufGetQword ") { code = sbAppend(code, c_pop1() + e_movz(0, 0) + e_ldr0(0, 1) + c_push())  off = off + 24 }
+            if startsWith(b, "min ") || startsWith(b, "max ") {
+                // stack [a, b(top)]; untag both; min = a<b?a:b, max = a>b?a:b
+                code = sbAppend(code, c_pop1() + c_pop0() + e_asrImm1(0, 0) + e_asrImm1(1, 1) + e_cmp(0, 1))
+                if startsWith(b, "min ") { code = sbAppend(code, e_csel(0, 0, 1, 11)) }
+                else { code = sbAppend(code, e_csel(0, 0, 1, 12)) }
+                code = sbAppend(code, e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
+                off = off + 48
+            }
+            if startsWith(b, "range ") {
+                // stack [start, end(top)]; kr_range builds the comma-string
+                code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + c_pop1() + e_asrImm1(1, 1) + e_bl(sRange - (off + 24)) + c_push())
+                off = off + 36
+            }
             if startsWith(b, "parseInt") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "fround") {
                 code = sbAppend(code, c_pop0() + e_bl(sFLoad1 - (off + 8)))
@@ -2605,6 +2643,7 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitReadline(sAlloc, RVA_TEXT + 92, RVA_TEXT + 140, sReadLine), 512)
     helpersHx = helpersHx + padTo(emitPow(), 512)
     helpersHx = helpersHx + padTo(emitMkDirA(sMkDirA, RVA_TEXT + 80 + 19 * 12), 512)
+    helpersHx = helpersHx + padTo(emitRange(sAlloc, sStrInt, sRange), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
     // Full-layout invariant: the GC blob must land exactly at gcRva, or every
     // helper address baked into the code is wrong.
