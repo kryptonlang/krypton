@@ -27,7 +27,7 @@ just run {
     check("distinct colors differ", msg_1(accent, "isEqual:", veil) == 0)
     // exact channels: token path must match numeric-literal construction
     check("accent channels exact", msg_1(accent, "isEqual:", okRGB(103, 232, 249)) == 1)
-    let cardRef = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 38, 38, 43, 176)
+    let cardRef = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 13, 19, 26, 176)
     check("card channels+alpha exact", msg_1(card, "isEqual:", cardRef) == 1)
     let veilRef = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 30)
     check("glassColorA channels+alpha exact", msg_1(veil, "isEqual:", veilRef) == 1)

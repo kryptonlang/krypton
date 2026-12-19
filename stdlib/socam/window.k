@@ -43,10 +43,12 @@ func socamWindowTransparentTitlebar(win) { emit chocTransparentTitlebar(win) }
 // a thin smoked veil and a diagonal sheen, added before any controls so
 // they draw above it. Material is semantic UnderWindowBackground (21),
 // emphasized — the strongest blur, so the backdrop reads as glass over
-// busy backgrounds instead of flat. The veil stays thin (dark 52/255,
-// light 30/255): material tint plus veil plus card fills stack, so each
-// layer stays translucent; cards carry the readability. A violet-cyan rim
-// on the content layer closes the surface. dark: 1 = dark, 0 = light.
+// busy backgrounds instead of flat. The veil stays translucent (dark 64/255,
+// light 112/255): material tint plus veil plus card fills stack, so each
+// layer stays translucent; cards carry the readability. Compact chrome and
+// list fills are tuned to a darker silver (chromic) in light mode. A
+// violet-cyan rim on the content layer closes the surface. dark: 1 = dark,
+// 0 = light.
 // w/h are the window content size. Returns "1" on success, "0" otherwise.
 func socamWindowGlass(win, w, h, dark) { emit socamWindowGlassV(win, w, h, dark, 0) }
 
@@ -65,8 +67,10 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     // reads clearly; subtle in light.
     let sheenA = 44
     if isDark != 1 {
-        // Light mode: darker silver (chromic metallic), never bright white.
-        veilA = 70
+        // Light mode: darker silver (chromic metallic), never bright white
+        // or light gray. The stronger smoke veil is what pulls the light
+        // material down onto the silver metal range.
+        veilA = 112
         sheenA = 70
     }
     // Continuous sheet: extend the content view under the titlebar
@@ -105,8 +109,9 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, veilA)
     }
     if isDark != 1 {
-        // Light mode: darker silver (chromic metallic), never bright white.
-        smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 168, 174, 184, veilA)
+        // Light mode: darker silver (chromic metallic), never bright white
+        // or light gray; cool blue-silver cast over the warm light material.
+        smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 84, 96, 124, veilA)
     }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
     msg_1(veil, "setAutoresizingMask:", 18)
@@ -144,7 +149,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
             fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 0, 0, 0, 72)
         }
         if isDark != 1 {
-            fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 168, 174, 184, 70)
+            fSmoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 84, 96, 124, 70)
         }
         let fClear = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 255, 255, 255, 0)
         let fcols = msg(msg(cls("NSMutableArray"), "alloc"), "init")
