@@ -201,7 +201,7 @@ func messageSourceUnreadInFolder(src, folderName) {
 //    sourceFolders(src)              -> CSV of folder names
 //    sourceMessages(src, folder)     -> message chain for a folder ("" = all)
 //    sourceMessageById(src, id)      -> one record, or ""
-//    sourceMarkRead(src, id, read)    -> updated source (read = 1 or 0)
+//    sourceMarkRead(src, id, unread)  -> updated source (0 = read, 1 = unread)
 //    sourceMove(src, id, folderName)  -> updated source
 //
 //  Ordered access the list/thread/search controls build on:
@@ -1035,6 +1035,33 @@ func groupMessages(src, mode) {
             groups = _sourceChainAppend(groups, g)
         } else {
             groups = _groupAccumulate(groups, key, i, messageUnread(m))
+        }
+        i += 1
+    }
+    emit groups
+}
+
+// Fold a source into groups, keeping only one folder. Indexes stay in the
+// full source's coordinate space so actions can address the original source.
+func groupMessagesInFolder(src, folderName, mode) {
+    let groups = ""
+    let i = 0
+    let n = sourceCount(src)
+    while i < n {
+        let m = sourceAt(src, i)
+        if messageFolder(m) == folderName {
+            let key = messageGroupKey(m, mode)
+            if groupFind(groups, key) == "" {
+                let g = group(key, messageGroupLabel(m, mode))
+                g = setField(g, "count", 1)
+                g = setField(g, "unread", messageUnread(m))
+                g = setField(g, "first", i)
+                g = setField(g, "last", i)
+                g = setField(g, "indexes", "" + i)
+                groups = _sourceChainAppend(groups, g)
+            } else {
+                groups = _groupAccumulate(groups, key, i, messageUnread(m))
+            }
         }
         i += 1
     }
@@ -2036,6 +2063,28 @@ func swipeList(src, mode, rowHeight, width) {
     emit s
 }
 
+// Folder-scoped swipe list: groups only one folder but keeps indexes in the
+// full source, so actions update the app's real source.
+func swipeListInFolder(src, folderName, mode, rowHeight, width) {
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let w = toInt(width)
+    if w < 1 { w = 1 }
+    let s = structNew()
+    s = setField(s, "source", src)
+    s = setField(s, "mode", mode)
+    s = setField(s, "folder", folderName)
+    s = setField(s, "rowHeight", rh)
+    s = setField(s, "width", w)
+    s = setField(s, "groups", groupMessagesInFolder(src, folderName, mode))
+    s = setField(s, "actions", defaultSwipeActions())
+    s = setField(s, "openIndex", 0 - 1)
+    s = setField(s, "offset", 0)
+    s = setField(s, "log", "")
+    s = setField(s, "lastAction", "")
+    emit s
+}
+
 func swipeSource(s)     { if s == "" { emit "" }  emit getField(s, "source") }
 func swipeMode(s)       { if s == "" { emit "" }  emit getField(s, "mode") }
 func swipeGroups(s)     { if s == "" { emit "" }  emit getField(s, "groups") }
@@ -2229,4 +2278,163 @@ func swipeListBuild(s, x, y, dark) {
         i -= 1
     }
     emit box
+}
+
+
+// ── Mail app shell ─────────────────────────────────────────────
+//  One assembled three-pane app over the source interface: folder list
+//  with unread badges, virtualized message list, reading pane, and swipe
+//  actions on the thread rows. Every mutation goes through the interface
+//  (sourceMarkRead / sourceMove), then the derived state is rebuilt from
+//  the source, so a different adapter (the Socam IMAP client later) drops
+//  in without changing the app.
+
+func mailApp(src, width, height) {
+    let w = toInt(width)
+    if w < 1 { w = 1 }
+    let h = toInt(height)
+    if h < 1 { h = 1 }
+    let app = structNew()
+    app = setField(app, "source", src)
+    app = setField(app, "folder", "Inbox")
+    app = setField(app, "folders", "")
+    app = setField(app, "list", "")
+    app = setField(app, "swipe", "")
+    app = setField(app, "reading", "")
+    app = setField(app, "status", "")
+    app = setField(app, "width", w)
+    app = setField(app, "height", h)
+    app = setField(app, "rowHeight", 28)
+    app = setField(app, "pane", threePane(w))
+    app = _mailAppSync(app)
+    app = _mailAppClearSelection(app)
+    emit app
+}
+
+func mailAppSource(app)   { if app == "" { emit "" }  emit getField(app, "source") }
+func mailAppFolder(app)   { if app == "" { emit "" }  emit getField(app, "folder") }
+func mailAppFolders(app)  { if app == "" { emit "" }  emit getField(app, "folders") }
+func mailAppList(app)     { if app == "" { emit "" }  emit getField(app, "list") }
+func mailAppSwipe(app)    { if app == "" { emit "" }  emit getField(app, "swipe") }
+func mailAppReading(app)  { if app == "" { emit "" }  emit getField(app, "reading") }
+func mailAppStatus(app)   { if app == "" { emit "" }  emit getField(app, "status") }
+func mailAppWidth(app)    { if app == "" { emit 0 }   emit toInt(getField(app, "width")) }
+func mailAppHeight(app)   { if app == "" { emit 0 }   emit toInt(getField(app, "height")) }
+func mailAppPane(app)     { if app == "" { emit "" }  emit getField(app, "pane") }
+
+func mailAppListCount(app)        { emit messageListCount(mailAppList(app)) }
+func mailAppListVisibleRows(app)  { emit messageListVisibleRows(mailAppList(app)) }
+func mailAppReadingUnread(app)    { emit messageUnread(mailAppReading(app)) }
+func mailAppUnreadTotal(app)      { emit folderListUnread(mailAppFolders(app)) }
+func mailAppFolderUnread(app, name) {
+    emit folderUnread(folderFind(mailAppFolders(app), name))
+}
+
+// Rebuild folders, list and swipe from the source; selection is reset.
+func _mailAppSync(app) {
+    let pane = getField(app, "pane")
+    let fw = threePaneFolderWidth(pane)
+    let lw = threePaneListWidth(pane)
+    let folderSrc = sourceMessages(getField(app, "source"), getField(app, "folder"))
+    let list = messageList(fw, 0, lw, getField(app, "height"), getField(app, "rowHeight"), folderSrc)
+    app = setField(app, "list", list)
+    app = setField(app, "swipe", swipeListInFolder(getField(app, "source"), getField(app, "folder"), "thread", getField(app, "rowHeight"), lw))
+    app = setField(app, "folders", folderListForSource(getField(app, "source"), sourceFolders(getField(app, "source"))))
+    emit app
+}
+
+func _mailAppClearSelection(app) {
+    let list = getField(app, "list")
+    list = setField(list, "selected", 0 - 1)
+    app = setField(app, "list", list)
+    app = setField(app, "reading", "")
+    emit app
+}
+
+func _mailAppOpenIndex(app, i) {
+    let list = getField(app, "list")
+    let n = messageListCount(list)
+    if n <= 0 { emit _mailAppClearSelection(app) }
+    let idx = _mailClamp(i, 0, n - 1)
+    list = messageListSelect(list, idx)
+    app = setField(app, "list", list)
+    app = setField(app, "reading", messageListSelectedMessage(list))
+    emit app
+}
+
+// Open a folder: rebuild the panes, clear the reading selection.
+func mailAppOpenFolder(app, name) {
+    app = setField(app, "folder", name)
+    app = setField(app, "status", "folder:" + name)
+    app = _mailAppSync(app)
+    emit _mailAppClearSelection(app)
+}
+
+// Open the i-th message of the current folder in the reading pane.
+func mailAppOpenMessage(app, i) {
+    app = setField(app, "status", "message")
+    emit _mailAppOpenIndex(app, i)
+}
+
+// Mark the open message read (1) or unread (0) through the interface.
+func mailAppMarkRead(app, read) {
+    let m = getField(app, "reading")
+    if m == "" { emit app }
+    let keep = messageListSelected(getField(app, "list"))
+    let unread = 1
+    if toInt(read) != 0 { unread = 0 }
+    let src = sourceMarkRead(getField(app, "source"), messageId(m), unread)
+    app = setField(app, "source", src)
+    if toInt(read) == 1 {
+        app = setField(app, "status", "read")
+    } else {
+        app = setField(app, "status", "unread")
+    }
+    app = _mailAppSync(app)
+    emit _mailAppOpenIndex(app, keep)
+}
+
+// Open a thread row for a swipe.
+func mailAppSwipeOpen(app, i) {
+    app = setField(app, "swipe", swipeOpen(getField(app, "swipe"), i))
+    emit app
+}
+
+// Perform a swipe action (read/archive/trash) on the open thread row.
+func mailAppSwipePerform(app, actionKey) {
+    let keep = messageListSelected(getField(app, "list"))
+    let swipe = swipePerform(getField(app, "swipe"), actionKey)
+    app = setField(app, "swipe", swipe)
+    app = setField(app, "source", swipeSource(swipe))
+    app = setField(app, "status", "swipe:" + actionKey)
+    app = _mailAppSync(app)
+    emit _mailAppOpenIndex(app, keep)
+}
+
+// Assembled view: reading pane (tags 300-303), message list, folder list.
+func mailAppView(app, dark) {
+    let pane = getField(app, "pane")
+    let fw = threePaneFolderWidth(pane)
+    let lw = threePaneListWidth(pane)
+    let rw = threePaneReadingWidth(pane)
+    let rx = fw + lw
+    let root = view(0, 0, getField(app, "width"), getField(app, "height"), iceWindowBg(dark))
+
+    let reading = view(rx, 0, rw, getField(app, "height"), iceRaised(dark))
+    reading = setViewTag(reading, 300)
+    let header = view(0, 0, rw, 44, iceBorder(dark))
+    header = setViewTag(header, 301)
+    reading = addSubview(reading, header)
+    let body = view(16, 60, rw - 32, 140, iceSurface(dark))
+    body = setViewTag(body, 302)
+    reading = addSubview(reading, body)
+    if messageUnread(getField(app, "reading")) == 1 {
+        let strip = view(16, 60, 4, 140, iceAccent(dark))
+        strip = setViewTag(strip, 303)
+        reading = addSubview(reading, strip)
+    }
+    root = addSubview(root, reading)
+    root = addSubview(root, messageListBuild(getField(app, "list"), dark))
+    root = addSubview(root, folderListBuild(getField(app, "folders"), 0, 0, fw, 32, dark))
+    emit root
 }

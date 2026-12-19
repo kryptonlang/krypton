@@ -175,6 +175,11 @@ as-is and stays untouched.
   action geometry and hit testing, `swipeRowView` / `swipeListBuild`, and
   `swipePerform` wired through `messageSourceUpdateField` (unread or folder)
   before rebuilding the thread list from the source.
+- **Mail app shell:** `mailApp(src, width, height)` assembles the folder list
+  with badges, virtualized message list, reading pane, and swipe actions over
+  any adapter; `mailAppOpenFolder`, `mailAppOpenMessage`, `mailAppMarkRead`,
+  `mailAppSwipeOpen` / `mailAppSwipePerform`, and `mailAppView`. The app only
+  calls the source interface, so an adapter swap needs no app changes.
 - **Fake data:** `fakeMailbox()` (24 messages, five folders) and
   `fakeContacts()` for the demo and tests only.
 
@@ -184,7 +189,9 @@ virtualization window math, pane constraints, and badge counts;
 the token field, and search; `tests/test_kapsuleui_mail_swipe.k` covers the
 swipe actions and their source-interface wiring;
 `tests/test_kapsuleui_mail_source_interface.k` covers the adapter protocol
-and swaps a second source shape behind the controls.
+and swaps a second source shape behind the controls;
+`tests/test_kapsuleui_mail_app.k` drives the assembled app end to end on both
+adapters.
 `examples/kapsuleui_mail_demo.k` exercises all of them with fake data.
 
 ## Examples and tests
@@ -198,6 +205,8 @@ KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 "$KCC" tests/test_kapsuleui_mail_slice2.k -o /tmp/kapsuleui_mail2_test && /tmp/kapsuleui_mail2_test # [PASS] kapsuleui mail slice 2
 "$KCC" tests/test_kapsuleui_mail_swipe.k -o /tmp/kapsuleui_swipe_test && /tmp/kapsuleui_swipe_test # [PASS] kapsuleui mail swipe
 "$KCC" tests/test_kapsuleui_mail_source_interface.k -o /tmp/kapsuleui_srcif_test && /tmp/kapsuleui_srcif_test # [PASS] kapsuleui mail source interface
+"$KCC" tests/test_kapsuleui_mail_app.k -o /tmp/kapsuleui_app_test && /tmp/kapsuleui_app_test # [PASS] kapsuleui mail app
+"$KCC" examples/kapsuleui_mail_app.k -o /tmp/kapsuleui_mail_app && /tmp/kapsuleui_mail_app # app-ok
 "$KCC" examples/kapsuleui_mail_demo.k -o /tmp/kapsuleui_mail_demo && /tmp/kapsuleui_mail_demo # demo-ok
 "$KCC" examples/kapsuleui_present.k -o /tmp/kapsuleui_present                      # see Known limits
 ```
