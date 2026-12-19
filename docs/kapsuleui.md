@@ -129,6 +129,14 @@ as-is and stays untouched.
   `message(id, sender, subject, preview, body, timestamp, folder, unread)`.
   This is the seam the Socam IMAP client feeds later; controls never touch a
   mailbox, socket, or credentials.
+- **Source interface (adapter protocol):** `sourceFolders`,
+  `sourceMessages`, `sourceMessageById`, `sourceMarkRead`, `sourceMove`,
+  plus ordered access (`sourceCount` / `sourceAt`) and
+  `sourceUnread` / `sourceUnreadInFolder` / `sourceFilter` /
+  `sourceUpdateField`. The original fake inbox is the `"memory"` adapter;
+  `tableMessageSource` is a second id-indexed `"table"` adapter and
+  `fakeMailboxTable()` exposes the same data through it. Controls read
+  sources only through this protocol.
 - **Virtualized message list:** `messageList(x, y, w, h, rowHeight, src)`
   materializes only the half-open window `[first, end)` (plus optional
   overscan) via `messageListBuild`; `messageListSetScroll` /
@@ -174,7 +182,9 @@ Tests: `tests/test_kapsuleui_mail.k` covers the source interface,
 virtualization window math, pane constraints, and badge counts;
 `tests/test_kapsuleui_mail_slice2.k` covers threads/groups, compose/edit,
 the token field, and search; `tests/test_kapsuleui_mail_swipe.k` covers the
-swipe actions and their source-interface wiring.
+swipe actions and their source-interface wiring;
+`tests/test_kapsuleui_mail_source_interface.k` covers the adapter protocol
+and swaps a second source shape behind the controls.
 `examples/kapsuleui_mail_demo.k` exercises all of them with fake data.
 
 ## Examples and tests
@@ -187,6 +197,7 @@ KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 "$KCC" tests/test_kapsuleui_mail.k -o /tmp/kapsuleui_mail_test && /tmp/kapsuleui_mail_test # [PASS] kapsuleui mail
 "$KCC" tests/test_kapsuleui_mail_slice2.k -o /tmp/kapsuleui_mail2_test && /tmp/kapsuleui_mail2_test # [PASS] kapsuleui mail slice 2
 "$KCC" tests/test_kapsuleui_mail_swipe.k -o /tmp/kapsuleui_swipe_test && /tmp/kapsuleui_swipe_test # [PASS] kapsuleui mail swipe
+"$KCC" tests/test_kapsuleui_mail_source_interface.k -o /tmp/kapsuleui_srcif_test && /tmp/kapsuleui_srcif_test # [PASS] kapsuleui mail source interface
 "$KCC" examples/kapsuleui_mail_demo.k -o /tmp/kapsuleui_mail_demo && /tmp/kapsuleui_mail_demo # demo-ok
 "$KCC" examples/kapsuleui_present.k -o /tmp/kapsuleui_present                      # see Known limits
 ```

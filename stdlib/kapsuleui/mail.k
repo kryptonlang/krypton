@@ -15,14 +15,21 @@
 //
 //  Data interface (the seam the Socam IMAP client feeds later)
 //  ------------------------------------------------------------
-//  A message source is an opaque value created by messageSource(). Records
-//  are appended as they arrive with messageSourceAppend(src, message(...)).
-//  Controls only ever read a source through messageSourceCount(src) and
-//  messageSourceAt(src, i), so an IMAP-backed source (FETCH pages, offline
-//  cache) can replace the in-memory chain without touching the controls.
-//  The message record contract is the field set documented at message():
-//  id, sender, subject, preview, body, timestamp, folder, unread, next.
-//  No mailbox, credential, socket, or network code lives in this module.
+//  A message source is an opaque adapter value. The protocol is:
+//    sourceFolders(src)              CSV of folder names
+//    sourceMessages(src, folder)     message chain for one folder
+//    sourceMessageById(src, id)      one message record
+//    sourceMarkRead(src, id, read)    updated source
+//    sourceMove(src, id, folder)      updated source
+//  plus ordered access (sourceCount/sourceAt) and the derived helpers
+//  sourceUnread/sourceUnreadInFolder/sourceFilter/sourceUpdateField.
+//  The original fake inbox is the "memory" adapter; the "table" adapter
+//  indexes records by id. Controls read a source only through the protocol,
+//  so an IMAP-backed source (FETCH pages, offline cache) can be swapped in
+//  without touching them. The message record contract is the field set
+//  documented at message(): id, sender, subject, preview, body, timestamp,
+//  folder, unread, next. No mailbox, credential, socket, or network code
+//  lives in this module.
 //
 //  Like view.k, controls are Krypton structs updated through setField, so
 //  updates return the control and callers must reassign:
@@ -95,9 +102,15 @@ func messageUnread(m) {
 
 func messageSource() {
     let s = structNew()
+    s = setField(s, "kind", "memory")
+    s = setField(s, "folders", "")
     s = setField(s, "count", 0)
     s = setField(s, "head", "")
     emit s
+}
+
+func messageSourceSetFolders(src, foldersCsv) {
+    emit setField(src, "folders", foldersCsv)
 }
 
 func messageSourceCount(src) {
@@ -133,12 +146,18 @@ func _sourceChainAppend(node, item) {
     emit setField(node, "next", _sourceChainAppend(next, item))
 }
 
+// Copy a record into a fresh struct (env structs alias, so linking a
+// record that already lives in another chain must never rewrite its next).
+func _messageCopy(m) {
+    emit message(messageId(m), messageSender(m), messageSubject(m), messagePreview(m), messageBody(m), messageTimestamp(m), messageFolder(m), messageUnread(m))
+}
+
 // Append one record; returns the new source. The record is copied first:
 // env structs alias, and linking a record that already lives in another
 // source would otherwise rewrite its "next" and truncate that chain.
 func messageSourceAppend(src, m) {
     if src == "" { src = messageSource() }
-    let item = message(messageId(m), messageSender(m), messageSubject(m), messagePreview(m), messageBody(m), messageTimestamp(m), messageFolder(m), messageUnread(m))
+    let item = _messageCopy(m)
     let head = _sourceChainAppend(getField(src, "head"), item)
     let s = setField(src, "head", head)
     s = setField(s, "count", toInt(getField(src, "count")) + 1)
@@ -168,6 +187,208 @@ func messageSourceUnreadInFolder(src, folderName) {
         i += 1
     }
     emit n
+}
+
+
+// ── Message source interface (adapter protocol) ────────────────
+//  Controls read mail data only through these functions. An adapter is an
+//  opaque source value with a kind tag:
+//
+//    "memory" - ordered record chain (the original fake-data adapter)
+//    "table"  - an id index over a record chain (second adapter shape)
+//
+//  Protocol (the five mail operations):
+//    sourceFolders(src)              -> CSV of folder names
+//    sourceMessages(src, folder)     -> message chain for a folder ("" = all)
+//    sourceMessageById(src, id)      -> one record, or ""
+//    sourceMarkRead(src, id, read)    -> updated source (read = 1 or 0)
+//    sourceMove(src, id, folderName)  -> updated source
+//
+//  Ordered access the list/thread/search controls build on:
+//    sourceCount(src), sourceAt(src, i)
+//    sourceUnread, sourceUnreadInFolder, sourceFilter, sourceUpdateField
+//
+//  The adapter only owns storage: ordered record access plus field updates.
+//  Everything else is written once against the protocol.
+
+func sourceKind(src) {
+    if src == "" { emit "memory" }
+    let k = getField(src, "kind")
+    if k == "" { emit "memory" }
+    emit k
+}
+
+func sourceCount(src) {
+    if sourceKind(src) == "table" { emit toInt(getField(src, "count")) }
+    emit messageSourceCount(src)
+}
+
+func sourceAt(src, i) {
+    if sourceKind(src) == "table" { emit _tableSourceAt(src, i) }
+    emit messageSourceAt(src, i)
+}
+
+// Folder names: the adapter's declared list, else folders seen in messages.
+func sourceFolders(src) {
+    if src != "" {
+        let declared = getField(src, "folders")
+        if declared != "" { emit declared }
+    }
+    let out = ""
+    let i = 0
+    while i < sourceCount(src) {
+        let name = messageFolder(sourceAt(src, i))
+        if name != "" && _csvContains(out, name) == 0 {
+            if out == "" {
+                out = name
+            } else {
+                out = out + "," + name
+            }
+        }
+        i += 1
+    }
+    emit out
+}
+
+func sourceMessages(src, folderName) {
+    let out = messageSource()
+    let i = 0
+    while i < sourceCount(src) {
+        let m = sourceAt(src, i)
+        if folderName == "" || messageFolder(m) == folderName {
+            out = messageSourceAppend(out, m)
+        }
+        i += 1
+    }
+    emit out
+}
+
+func _sourceIndexOfId(src, id) {
+    let i = 0
+    while i < sourceCount(src) {
+        if messageId(sourceAt(src, i)) == id { emit i }
+        i += 1
+    }
+    emit 0 - 1
+}
+
+func sourceMessageById(src, id) {
+    let i = _sourceIndexOfId(src, id)
+    if i < 0 { emit "" }
+    emit sourceAt(src, i)
+}
+
+func sourceUpdateField(src, indexesCsv, fieldName, value) {
+    if sourceKind(src) != "table" { emit messageSourceUpdateField(src, indexesCsv, fieldName, value) }
+    let out = src
+    if indexesCsv == "" { emit out }
+    let n = count(indexesCsv)
+    let i = 0
+    while i < n {
+        let res = _sourceUpdateField(getField(out, "records"), toInt(split(indexesCsv, i)), fieldName, value, 0)
+        out = setField(out, "records", getField(res, "node"))
+        i += 1
+    }
+    emit out
+}
+
+func sourceMarkRead(src, id, read) {
+    let idx = _sourceIndexOfId(src, id)
+    if idx < 0 { emit src }
+    let value = 0
+    if toInt(read) != 0 { value = 1 }
+    emit sourceUpdateField(src, "" + idx, "unread", value)
+}
+
+func sourceMove(src, id, folderName) {
+    let idx = _sourceIndexOfId(src, id)
+    if idx < 0 { emit src }
+    emit sourceUpdateField(src, "" + idx, "folder", folderName)
+}
+
+func sourceUnread(src) {
+    let n = 0
+    let i = 0
+    while i < sourceCount(src) {
+        if messageUnread(sourceAt(src, i)) == 1 { n += 1 }
+        i += 1
+    }
+    emit n
+}
+
+func sourceUnreadInFolder(src, folderName) {
+    let n = 0
+    let i = 0
+    while i < sourceCount(src) {
+        let m = sourceAt(src, i)
+        if messageFolder(m) == folderName && messageUnread(m) == 1 { n += 1 }
+        i += 1
+    }
+    emit n
+}
+
+func sourceFilter(src, indexesCsv) {
+    let out = messageSource()
+    if indexesCsv == "" { emit out }
+    let n = count(indexesCsv)
+    let i = 0
+    while i < n {
+        let m = sourceAt(src, toInt(split(indexesCsv, i)))
+        if m != "" { out = messageSourceAppend(out, m) }
+        i += 1
+    }
+    emit out
+}
+
+// ── second adapter: id-indexed table over a record chain ──────
+
+func tableMessageSource(foldersCsv) {
+    let s = structNew()
+    s = setField(s, "kind", "table")
+    s = setField(s, "folders", foldersCsv)
+    s = setField(s, "ids", "")
+    s = setField(s, "records", "")
+    s = setField(s, "count", 0)
+    emit s
+}
+
+func tableMessageSourceAdd(src, m) {
+    let id = messageId(m)
+    let ids = getField(src, "ids")
+    if ids == "" {
+        ids = id
+    } else {
+        ids = ids + "," + id
+    }
+    let recs = _sourceChainAppend(getField(src, "records"), _messageCopy(m))
+    let s = setField(src, "ids", ids)
+    s = setField(s, "records", recs)
+    s = setField(s, "count", toInt(getField(src, "count")) + 1)
+    emit s
+}
+
+func _chainFindById(node, id) {
+    if node == "" { emit "" }
+    if getField(node, "id") == id { emit node }
+    emit _chainFindById(getField(node, "next"), id)
+}
+
+func _tableSourceAt(src, i) {
+    if toInt(i) < 0 || toInt(i) >= toInt(getField(src, "count")) { emit "" }
+    let ids = getField(src, "ids")
+    if ids == "" { emit "" }
+    emit _chainFindById(getField(src, "records"), split(ids, i))
+}
+
+// Adapt any source into the table representation (same records, same order).
+func tableSourceFromSource(src) {
+    let t = tableMessageSource(sourceFolders(src))
+    let i = 0
+    while i < sourceCount(src) {
+        t = tableMessageSourceAdd(t, sourceAt(src, i))
+        i += 1
+    }
+    emit t
 }
 
 
@@ -235,7 +456,7 @@ func folderListForSource(src, namesCsv) {
     let i = 0
     while i < n {
         let name = split(namesCsv, i)
-        head = _sourceChainAppend(head, folder(name, messageSourceUnreadInFolder(src, name)))
+        head = _sourceChainAppend(head, folder(name, sourceUnreadInFolder(src, name)))
         i += 1
     }
     emit head
@@ -331,10 +552,10 @@ func messageListScroll(l)    { if l == "" { emit 0 }  emit getField(l, "scroll")
 func messageListOverscan(l)  { if l == "" { emit 0 }  emit getField(l, "overscan") }
 func messageListSelected(l)  { if l == "" { emit 0 - 1 }  emit getField(l, "selected") }
 func messageListSource(l)    { if l == "" { emit "" }  emit getField(l, "source") }
-func messageListCount(l)     { emit messageSourceCount(messageListSource(l)) }
+func messageListCount(l)     { emit sourceCount(messageListSource(l)) }
 
 func messageListContentHeight(l) {
-    emit messageSourceCount(messageListSource(l)) * toInt(messageListRowHeight(l))
+    emit sourceCount(messageListSource(l)) * toInt(messageListRowHeight(l))
 }
 
 func messageListMaxScroll(l) {
@@ -411,11 +632,11 @@ func messageListSelect(l, i) {
 func messageListSelectedMessage(l) {
     let i = messageListSelected(l)
     if i < 0 { emit "" }
-    emit messageSourceAt(messageListSource(l), i)
+    emit sourceAt(messageListSource(l), i)
 }
 
 func messageListUnread(l) {
-    emit messageSourceUnread(messageListSource(l))
+    emit sourceUnread(messageListSource(l))
 }
 
 func messageListVisibleUnread(l) {
@@ -424,7 +645,7 @@ func messageListVisibleUnread(l) {
     let e = messageListEndRow(l)
     let src = messageListSource(l)
     while i < e {
-        if messageUnread(messageSourceAt(src, i)) == 1 { n += 1 }
+        if messageUnread(sourceAt(src, i)) == 1 { n += 1 }
         i += 1
     }
     emit n
@@ -432,7 +653,7 @@ func messageListVisibleUnread(l) {
 
 func messageListRowBg(l, i, dark) {
     if messageListSelected(l) == toInt(i) { emit iceSelection(dark) }
-    if messageUnread(messageSourceAt(messageListSource(l), i)) == 1 { emit iceRaised(dark) }
+    if messageUnread(sourceAt(messageListSource(l), i)) == 1 { emit iceRaised(dark) }
     emit iceSurface(dark)
 }
 
@@ -442,7 +663,7 @@ func messageListRowView(l, i, dark) {
     let y = toInt(i) * rh - messageListScroll(l)
     let row = view(0, y, messageListWidth(l), rh, messageListRowBg(l, i, dark))
     row = setViewTag(row, toInt(i) + 1)
-    if messageUnread(messageSourceAt(messageListSource(l), i)) == 1 {
+    if messageUnread(sourceAt(messageListSource(l), i)) == 1 {
         row = addSubview(row, unreadDot(8, _mailMax(2, rh / 2 - 3), dark))
     }
     emit row
@@ -621,7 +842,7 @@ func threePaneSplitterAt(p, px, tolerance) {
 
 // ── Fake mailbox data (demo/tests only, no credentials) ────────
 
-func fakeMailbox() {
+func fakeMessageSource() {
     let src = messageSource()
     src = messageSourceAppend(src, message("m01", "Ava Chen", "Design review notes", "Latest KapsuleUI mockups attached", "The three-pane mock is in. Folder badges should cap at 99+. Feedback by Friday please.", "09:12", "Inbox", 1))
     src = messageSourceAppend(src, message("m02", "Marcus Webb", "Re: patch set v3", "Two nits on the compositor diff", "Patch set v3 looks good. Two nits: guard the stride math and add a test for the clipped fill path.", "09:04", "Inbox", 1))
@@ -647,10 +868,25 @@ func fakeMailbox() {
     src = messageSourceAppend(src, message("m22", "Me", "Draft: mail controls slice", "Half written", "First slice notes: list, panes, badges. Still to write: tests section.", "Tue", "Drafts", 0))
     src = messageSourceAppend(src, message("m23", "Me", "Draft: demo harness", "Idea parking lot", "Idea: ASCII render of the painted surface so the demo is visible headless.", "Mon", "Drafts", 0))
     src = messageSourceAppend(src, message("m24", "Spam", "You won a prize", "Do not open", "Unsolicited junk, kept only so Trash has a row.", "Mon", "Trash", 0))
+    src = messageSourceSetFolders(src, "Inbox,Archive,Sent,Drafts,Trash")
+    emit src
+}
+
+// The original adapter: the fake inbox as a memory-chain source.
+func fakeMailbox() {
+    let src = fakeMessageSource()
     let mb = structNew()
     mb = setField(mb, "source", src)
     mb = setField(mb, "folderNames", "Inbox,Archive,Sent,Drafts,Trash")
     mb = setField(mb, "folders", folderListForSource(src, "Inbox,Archive,Sent,Drafts,Trash"))
+    emit mb
+}
+
+// The same fake mailbox behind the table adapter: a second, different
+// source shape proving the controls use only the interface.
+func fakeMailboxTable() {
+    let mb = fakeMailbox()
+    mb = setField(mb, "source", tableSourceFromSource(mailboxSource(mb)))
     emit mb
 }
 
@@ -785,9 +1021,9 @@ func _groupAccumulate(head, key, index, unread) {
 func groupMessages(src, mode) {
     let groups = ""
     let i = 0
-    let n = messageSourceCount(src)
+    let n = sourceCount(src)
     while i < n {
-        let m = messageSourceAt(src, i)
+        let m = sourceAt(src, i)
         let key = messageGroupKey(m, mode)
         if groupFind(groups, key) == "" {
             let g = group(key, messageGroupLabel(m, mode))
@@ -810,17 +1046,9 @@ func threadList(src) {
 }
 
 // A source holding only the messages at the given CSV of indexes, in order.
+// Kept as the Slice 1 name; the work goes through the interface.
 func messageSourceFilter(src, indexesCsv) {
-    let out = messageSource()
-    if indexesCsv == "" { emit out }
-    let n = count(indexesCsv)
-    let i = 0
-    while i < n {
-        let m = messageSourceAt(src, toInt(split(indexesCsv, i)))
-        if m != "" { out = messageSourceAppend(out, m) }
-        i += 1
-    }
-    emit out
+    emit sourceFilter(src, indexesCsv)
 }
 
 func _groupSetExpanded(head, key, value) {
@@ -1604,9 +1832,9 @@ func searchMatch(m, q, chips) {
 func searchResults(s, src) {
     let out = ""
     let i = 0
-    let n = messageSourceCount(src)
+    let n = sourceCount(src)
     while i < n {
-        if searchMatch(messageSourceAt(src, i), searchQuery(s), searchChips(s)) == 1 {
+        if searchMatch(sourceAt(src, i), searchQuery(s), searchChips(s)) == 1 {
             if out == "" {
                 out = "" + i
             } else {
@@ -1913,18 +2141,25 @@ func swipePerform(s, actionKey) {
     if oi < 0 { emit s }
     let g = groupAt(swipeGroups(s), oi)
     if g == "" { emit s }
+    let known = 0
+    if actionKey == "read" || actionKey == "unread" || actionKey == "archive" || actionKey == "trash" { known = 1 }
+    if known == 0 { emit s }
     let idx = groupIndexes(g)
     let src = swipeSource(s)
-    if actionKey == "read" {
-        src = messageSourceUpdateField(src, idx, "unread", 0)
-    } else if actionKey == "unread" {
-        src = messageSourceUpdateField(src, idx, "unread", 1)
-    } else if actionKey == "archive" {
-        src = messageSourceUpdateField(src, idx, "folder", "Archive")
-    } else if actionKey == "trash" {
-        src = messageSourceUpdateField(src, idx, "folder", "Trash")
-    } else {
-        emit s
+    let n = count(idx)
+    let i = 0
+    while i < n {
+        let id = messageId(sourceAt(src, toInt(split(idx, i))))
+        if actionKey == "read" {
+            src = sourceMarkRead(src, id, 0)
+        } else if actionKey == "unread" {
+            src = sourceMarkRead(src, id, 1)
+        } else if actionKey == "archive" {
+            src = sourceMove(src, id, "Archive")
+        } else {
+            src = sourceMove(src, id, "Trash")
+        }
+        i += 1
     }
     s = setField(s, "source", src)
     s = setField(s, "groups", groupMessages(src, swipeMode(s)))
