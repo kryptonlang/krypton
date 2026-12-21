@@ -792,8 +792,13 @@ func scRegexFindAll(text, pattern) {
 // scAsyncResult(jobDir) -> struct {done, rc, out, err} (rc is -1 until
 // done). scAsyncWait(jobDir) polls until done and returns the result.
 // True threads are implemented in the backend (threadSpawn/threadJoin);
-this process model is the async style for scripts that don't need shared
-memory, while threads are for allocation-free concurrent work.
+// this process model is the async style for scripts that don't need shared
+// memory, while threads are for allocation-free concurrent work.
+// Stdlib pass-through bindings for the backend ops (threadSpawn/threadJoin,
+// chan*, atomic*, aWaitReadable) are intentionally absent: those ops exist
+// only in the Kryptos elf.k backend; the macOS backend (macho_arm64_self.k)
+// does not implement them, so such bindings break fresh kcc/kr compiles
+// of anything that imports k:script.
 
 func scAsyncStart(cmd) {
     let dir = _scChomp(exec("mktemp -d " + _scQ(scTmpDir() + "/ksasync-XXXXXX")))
