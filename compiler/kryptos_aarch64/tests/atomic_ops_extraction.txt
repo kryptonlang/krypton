@@ -1,0 +1,60 @@
+Kryptos elf.k -> aarch64 ELF extraction: atomicInc/atomicAdd/atomicCas/atomicSwap/atomicLoad/atomicStore
+Source ELF: /tmp/kext/slice1.elf (built from compiler/kryptos_aarch64/tests/test_threads_slice1.k via kcc --ir + elf_host_kryptos_macos)
+Payload: file offset 120 (payload.bin); addresses below are payload-relative offsets.
+All six are pure ldaxr/stlxr/ldr/str + dmb/ret sequences (no clone/futex/mmap/munmap/exit syscalls).
+
+=== atomicInc: payload offset 0xbed4 .. 0xbeec (24 bytes) ===
+0xbed4  01 fc 5f c8 21 04 00 91 01 fc 02 c8 a2 ff ff b5
+0xbee4  e0 03 01 aa c0 03 5f d6
+0xbed4	ldaxr	x1, [x0]
+0xbed8	add	x1, x1, #1
+0xbedc	stlxr	w2, x1, [x0]
+0xbee0	cbnz	x2, #0xbed4
+0xbee4	mov	x0, x1
+0xbee8	ret	
+
+=== atomicAdd: payload offset 0xc0d4 .. 0xc0ec (24 bytes) ===
+0xc0d4  02 fc 5f c8 42 00 01 8b 02 fc 03 c8 a3 ff ff b5
+0xc0e4  e0 03 02 aa c0 03 5f d6
+0xc0d4	ldaxr	x2, [x0]
+0xc0d8	add	x2, x2, x1
+0xc0dc	stlxr	w3, x2, [x0]
+0xc0e0	cbnz	x3, #0xc0d4
+0xc0e4	mov	x0, x2
+0xc0e8	ret	
+
+=== atomicCas: payload offset 0xc2d4 .. 0xc2f8 (36 bytes) ===
+0xc2d4  03 fc 5f c8 7f 00 01 eb a1 00 00 54 02 fc 04 c8
+0xc2e4  84 ff ff b5 20 00 80 d2 c0 03 5f d6 00 00 80 d2
+0xc2f4  c0 03 5f d6
+0xc2d4	ldaxr	x3, [x0]
+0xc2d8	cmp	x3, x1
+0xc2dc	b.ne	#0xc2f0
+0xc2e0	stlxr	w4, x2, [x0]
+0xc2e4	cbnz	x4, #0xc2d4
+0xc2e8	mov	x0, #1
+0xc2ec	ret	
+0xc2f0	mov	x0, #0
+0xc2f4	ret	
+
+=== atomicSwap: payload offset 0xe0d4 .. 0xe0e8 (20 bytes) ===
+0xe0d4  02 fc 5f c8 01 fc 03 c8 c3 ff ff b5 e0 03 02 aa
+0xe0e4  c0 03 5f d6
+0xe0d4	ldaxr	x2, [x0]
+0xe0d8	stlxr	w3, x1, [x0]
+0xe0dc	cbnz	x3, #0xe0d4
+0xe0e0	mov	x0, x2
+0xe0e4	ret	
+
+=== atomicLoad: payload offset 0xe2d4 .. 0xe2e0 (12 bytes) ===
+0xe2d4  00 00 40 f9 bf 3b 03 d5 c0 03 5f d6
+0xe2d4	ldr	x0, [x0]
+0xe2d8	dmb	ish
+0xe2dc	ret	
+
+=== atomicStore: payload offset 0xe4d4 .. 0xe4e4 (16 bytes) ===
+0xe4d4  01 00 00 f9 bf 3a 03 d5 e0 03 01 aa c0 03 5f d6
+0xe4d4	str	x1, [x0]
+0xe4d8	dmb	ishst
+0xe4dc	mov	x0, x1
+0xe4e0	ret	
