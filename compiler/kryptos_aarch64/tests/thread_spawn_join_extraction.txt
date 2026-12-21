@@ -1,0 +1,226 @@
+Kryptos elf.k -> aarch64 ELF extraction: emitThreadSpawn / emitThreadJoin
+Source ELF: /tmp/kext/slice1.elf (built from compiler/kryptos_aarch64/tests/test_threads_slice1.k via kcc --ir + elf_host_kryptos_macos)
+Payload: file offset 120 (payload.bin); addresses below are payload-relative offsets.
+
+=== emitThreadSpawn: payload offset 0xa4d4 .. 0xa6d4 (512 bytes) ===
+0xa4d4  f3 53 bf a9 f5 5b bf a9 f7 63 bf a9 f9 6b bf a9
+0xa4e4  fb 73 bf a9 fd 7b bf a9 fa 03 00 aa fb 03 01 aa
+0xa4f4  00 00 80 d2 01 00 80 d2 01 01 a0 f2 62 00 80 d2
+0xa504  43 04 80 d2 04 00 80 92 05 00 80 d2 c8 1b 80 d2
+0xa514  01 00 00 d4 1f 00 00 f1 cb 05 00 54 fc 03 00 aa
+0xa524  9a 0b 00 f9 9b 0f 00 f9 09 00 80 d2 49 00 a0 f2
+0xa534  89 03 09 8b 89 13 00 f9 09 00 80 d2 09 01 a0 f2
+0xa544  89 03 09 8b 89 17 00 f9 09 00 80 d2 09 01 a0 f2
+0xa554  89 2b 00 f9 00 e0 81 d2 a0 04 a0 f2 00 00 c0 f2
+0xa564  00 00 e0 f2 81 17 40 f9 02 00 80 d2 03 00 80 d2
+0xa574  e4 03 1c aa 88 1b 80 d2 01 00 00 d4 1f 00 00 f1
+0xa584  8b 02 00 54 60 03 00 b4 80 03 00 f9 89 69 9d d2
+0xa594  09 e0 af f2 0a 00 80 d2 0b 02 80 d2 5f 01 0b eb
+0xa5a4  4a 01 00 54 4b f1 7d d3 2b 01 0b 8b 6b 01 40 f9
+0xa5b4  6b 00 00 b4 4a 05 00 91 f8 ff ff 17 4b f1 7d d3
+0xa5c4  2b 01 0b 8b 7c 01 00 f9 e0 03 1c aa 02 00 00 14
+0xa5d4  00 00 80 d2 fd 7b c1 a8 fb 73 c1 a8 f9 6b c1 a8
+0xa5e4  f7 63 c1 a8 f5 5b c1 a8 f3 53 c1 a8 c0 03 5f d6
+0xa5f4  94 13 40 f9 89 17 40 f9 3f 01 00 91 94 42 00 d1
+0xa604  80 0f 40 f9 80 02 00 f9 80 0b 40 f9 00 00 3f d6
+0xa614  80 02 40 f9 80 07 00 f9 20 00 80 d2 80 27 00 f9
+0xa624  bf 3b 03 d5 e0 03 1c aa 21 00 80 d2 e2 ff 9f d2
+0xa634  e2 ff af f2 48 0c 80 d2 01 00 00 d4 00 00 80 d2
+0xa644  a8 0b 80 d2 01 00 00 d4 1f 20 03 d5 1f 20 03 d5
+0xa654  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa664  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa674  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa684  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa694  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa6a4  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa6b4  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+0xa6c4  1f 20 03 d5 1f 20 03 d5 1f 20 03 d5 1f 20 03 d5
+
+0xa4d4	stp	x19, x20, [sp, #-0x10]!
+0xa4d8	stp	x21, x22, [sp, #-0x10]!
+0xa4dc	stp	x23, x24, [sp, #-0x10]!
+0xa4e0	stp	x25, x26, [sp, #-0x10]!
+0xa4e4	stp	x27, x28, [sp, #-0x10]!
+0xa4e8	stp	x29, x30, [sp, #-0x10]!
+0xa4ec	mov	x26, x0
+0xa4f0	mov	x27, x1
+0xa4f4	mov	x0, #0
+0xa4f8	mov	x1, #0
+0xa4fc	movk	x1, #8, lsl #16
+0xa500	mov	x2, #3
+0xa504	mov	x3, #0x22
+0xa508	mov	x4, #-1
+0xa50c	mov	x5, #0
+0xa510	mov	x8, #0xde
+0xa514	svc	#0
+0xa518	cmp	x0, #0
+0xa51c	b.lt	#0xa5d4
+0xa520	mov	x28, x0
+0xa524	str	x26, [x28, #0x10]
+0xa528	str	x27, [x28, #0x18]
+0xa52c	mov	x9, #0
+0xa530	movk	x9, #2, lsl #16
+0xa534	add	x9, x28, x9
+0xa538	str	x9, [x28, #0x20]
+0xa53c	mov	x9, #0
+0xa540	movk	x9, #8, lsl #16
+0xa544	add	x9, x28, x9
+0xa548	str	x9, [x28, #0x28]
+0xa54c	mov	x9, #0
+0xa550	movk	x9, #8, lsl #16
+0xa554	str	x9, [x28, #0x50]
+0xa558	mov	x0, #0xf00
+0xa55c	movk	x0, #0x25, lsl #16
+0xa560	movk	x0, #0, lsl #32
+0xa564	movk	x0, #0, lsl #48
+0xa568	ldr	x1, [x28, #0x28]
+0xa56c	mov	x2, #0
+0xa570	mov	x3, #0
+0xa574	mov	x4, x28
+0xa578	mov	x8, #0xdc
+0xa57c	svc	#0
+0xa580	cmp	x0, #0
+0xa584	b.lt	#0xa5d4
+0xa588	cbz	x0, #0xa5f4
+0xa58c	str	x0, [x28]
+0xa590	mov	x9, #0xeb4c
+0xa594	movk	x9, #0x7f00, lsl #16
+0xa598	mov	x10, #0
+0xa59c	mov	x11, #0x10
+0xa5a0	cmp	x10, x11
+0xa5a4	b.ge	#0xa5cc
+0xa5a8	lsl	x11, x10, #3
+0xa5ac	add	x11, x9, x11
+0xa5b0	ldr	x11, [x11]
+0xa5b4	cbz	x11, #0xa5c0
+0xa5b8	add	x10, x10, #1
+0xa5bc	b	#0xa59c
+0xa5c0	lsl	x11, x10, #3
+0xa5c4	add	x11, x9, x11
+0xa5c8	str	x28, [x11]
+0xa5cc	mov	x0, x28
+0xa5d0	b	#0xa5d8
+0xa5d4	mov	x0, #0
+0xa5d8	ldp	x29, x30, [sp], #0x10
+0xa5dc	ldp	x27, x28, [sp], #0x10
+0xa5e0	ldp	x25, x26, [sp], #0x10
+0xa5e4	ldp	x23, x24, [sp], #0x10
+0xa5e8	ldp	x21, x22, [sp], #0x10
+0xa5ec	ldp	x19, x20, [sp], #0x10
+0xa5f0	ret	
+0xa5f4	ldr	x20, [x28, #0x20]
+0xa5f8	ldr	x9, [x28, #0x28]
+0xa5fc	mov	sp, x9
+0xa600	sub	x20, x20, #0x10
+0xa604	ldr	x0, [x28, #0x18]
+0xa608	str	x0, [x20]
+0xa60c	ldr	x0, [x28, #0x10]
+0xa610	blr	x0
+0xa614	ldr	x0, [x20]
+0xa618	str	x0, [x28, #8]
+0xa61c	mov	x0, #1
+0xa620	str	x0, [x28, #0x48]
+0xa624	dmb	ish
+0xa628	mov	x0, x28
+0xa62c	mov	x1, #1
+0xa630	mov	x2, #0xffff
+0xa634	movk	x2, #0x7fff, lsl #16
+0xa638	mov	x8, #0x62
+0xa63c	svc	#0
+0xa640	mov	x0, #0
+0xa644	mov	x8, #0x5d
+0xa648	svc	#0
+0xa64c	nop	
+0xa650	nop	
+0xa654	nop	
+0xa658	nop	
+0xa65c	nop	
+0xa660	nop	
+0xa664	nop	
+0xa668	nop	
+0xa66c	nop	
+0xa670	nop	
+0xa674	nop	
+0xa678	nop	
+0xa67c	nop	
+0xa680	nop	
+0xa684	nop	
+0xa688	nop	
+0xa68c	nop	
+0xa690	nop	
+0xa694	nop	
+0xa698	nop	
+0xa69c	nop	
+0xa6a0	nop	
+0xa6a4	nop	
+0xa6a8	nop	
+0xa6ac	nop	
+0xa6b0	nop	
+0xa6b4	nop	
+0xa6b8	nop	
+0xa6bc	nop	
+0xa6c0	nop	
+0xa6c4	nop	
+0xa6c8	nop	
+0xa6cc	nop	
+0xa6d0	nop	
+
+=== emitThreadJoin: payload offset 0xa6d4 .. 0xa788 (180 bytes) ===
+0xa6d4  fb 73 bf a9 fd 7b bf a9 fc 03 00 aa 81 27 40 f9
+0xa6e4  01 01 00 b5 e0 03 1c aa 82 03 40 f9 01 00 80 d2
+0xa6f4  03 00 80 d2 48 0c 80 d2 01 00 00 d4 f8 ff ff 17
+0xa704  8d 07 40 f9 e0 03 0d aa 0a 20 9e d2 2a e0 b1 f2
+0xa714  8b d5 9d d2 0b e0 af f2 6a 01 00 f9 c9 0c 9e d2
+0xa724  09 e0 af f2 0a 00 80 d2 0b 02 80 d2 5f 01 0b eb
+0xa734  8a 01 00 54 4b f1 7d d3 2b 01 0b 8b 6b 01 40 f9
+0xa744  7f 01 1c eb 60 00 00 54 4a 05 00 91 f7 ff ff 17
+0xa754  4b f1 7d d3 2b 01 0b 8b 0c 00 80 d2 6c 01 00 f9
+0xa764  81 2b 40 f9 a1 00 00 b4 e0 03 1c aa e8 1a 80 d2
+0xa774  01 00 00 d4 e0 03 0d aa fd 7b c1 a8 fb 73 c1 a8
+0xa784  c0 03 5f d6
+
+0xa6d4	stp	x27, x28, [sp, #-0x10]!
+0xa6d8	stp	x29, x30, [sp, #-0x10]!
+0xa6dc	mov	x28, x0
+0xa6e0	ldr	x1, [x28, #0x48]
+0xa6e4	cbnz	x1, #0xa704
+0xa6e8	mov	x0, x28
+0xa6ec	ldr	x2, [x28]
+0xa6f0	mov	x1, #0
+0xa6f4	mov	x3, #0
+0xa6f8	mov	x8, #0x62
+0xa6fc	svc	#0
+0xa700	b	#0xa6e0
+0xa704	ldr	x13, [x28, #8]
+0xa708	mov	x0, x13
+0xa70c	mov	x10, #0xf100
+0xa710	movk	x10, #0x8f01, lsl #16
+0xa714	mov	x11, #0xeeac
+0xa718	movk	x11, #0x7f00, lsl #16
+0xa71c	str	x10, [x11]
+0xa720	mov	x9, #0xf066
+0xa724	movk	x9, #0x7f00, lsl #16
+0xa728	mov	x10, #0
+0xa72c	mov	x11, #0x10
+0xa730	cmp	x10, x11
+0xa734	b.ge	#0xa764
+0xa738	lsl	x11, x10, #3
+0xa73c	add	x11, x9, x11
+0xa740	ldr	x11, [x11]
+0xa744	cmp	x11, x28
+0xa748	b.eq	#0xa754
+0xa74c	add	x10, x10, #1
+0xa750	b	#0xa72c
+0xa754	lsl	x11, x10, #3
+0xa758	add	x11, x9, x11
+0xa75c	mov	x12, #0
+0xa760	str	x12, [x11]
+0xa764	ldr	x1, [x28, #0x50]
+0xa768	cbz	x1, #0xa77c
+0xa76c	mov	x0, x28
+0xa770	mov	x8, #0xd7
+0xa774	svc	#0
+0xa778	mov	x0, x13
+0xa77c	ldp	x29, x30, [sp], #0x10
+0xa780	ldp	x27, x28, [sp], #0x10
+0xa784	ret	
