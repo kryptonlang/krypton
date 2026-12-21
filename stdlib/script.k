@@ -828,19 +828,6 @@ func scAsyncWait(jobDir) {
     emit scAsyncResult(jobDir)
 }
 
-// ── threads (Slice 1: real OS threads via threadSpawn/threadJoin) ─────────
-// scThreadSpawn(fnPtr, arg) — spawn a thread running fnPtr(arg), return handle.
-// scThreadJoin(thread) — waits for thread to finish, returns worker result.
-// Backend: threadSpawn/threadJoin implemented in compiler/kryptos_aarch64/elf.k
-// (clone/futex per-thread control blocks, slots 89-90).
-func scThreadSpawn(fnPtr, arg) {
-    emit threadSpawn(fnPtr, arg)
-}
-
-func scThreadJoin(thread) {
-    emit threadJoin(thread)
-}
-
 // ── encodings, UUID, hashing ──────────────────────────────────────────
 
 func _scHexDigit(v) {
