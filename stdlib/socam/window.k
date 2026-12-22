@@ -52,6 +52,20 @@ func socamWindowTransparentTitlebar(win) { emit chocTransparentTitlebar(win) }
 // w/h are the window content size. Returns "1" on success, "0" otherwise.
 func socamWindowGlass(win, w, h, dark) { emit socamWindowGlassV(win, w, h, dark, 0) }
 
+// Stack a glass layer beneath any content already in the content view.
+// With existing subviews, insert just below the first sibling so the
+// bottom-to-top glass order (material, veil, sheen, fade) is preserved and
+// controls draw above the backdrop. With no content yet, append normally
+// so later controls are added above the glass.
+func socamGlassAttach(cv, view, anchor) {
+    if anchor != 0 {
+        msg_3(cv, "addSubview:positioned:relativeTo:", view, -1, anchor)
+    } else {
+        msg_1(cv, "addSubview:", view)
+    }
+    emit "1"
+}
+
 // Variant 0 = A (control), 1 = B (vibrant sidebar), 2 = C (frosted header).
 // Variants differ only in light mode; dark composition is identical.
 func socamWindowGlassV(win, w, h, dark, variant) {
@@ -85,6 +99,10 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     msg_1(win, "setTitlebarAppearsTransparent:", 1)
     let cv = socamWindowContentView(win)
     if cv == 0 { emit "0" }
+    // Existing content (controls, panes) must stay above the glass stack.
+    let existing = msg(cv, "subviews")
+    let anchor = 0
+    if msg(existing, "count") > 0 { anchor = msg_1(existing, "objectAtIndex:", 0) }
     // Frames carry the titlebar allowance (52pt); autoresizing stretches
     // them to the exact content bounds from there.
     let hh = toInt(h) + 52
@@ -97,7 +115,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     msg_1(vib, "setState:", 1)          // follows active/inactive window
     msg_1(vib, "setEmphasized:", 1)     // stronger blur when key
     msg_1(vib, "setAutoresizingMask:", 18)
-    msg_1(cv, "addSubview:", vib)
+    socamGlassAttach(cv, vib, anchor)
     // Smoke veil over the blurred backdrop.
     let veil = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
     if veil == 0 { emit "1" }
@@ -115,7 +133,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
     msg_1(veil, "setAutoresizingMask:", 18)
-    msg_1(cv, "addSubview:", veil)
+    socamGlassAttach(cv, veil, anchor)
     // Diagonal sheen: white gradient from the top-left corner fading out,
     // the specular sweep that reads as glass over the blur.
     let sheen = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
@@ -133,7 +151,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_d2(grad, "setEndPoint:", 1, 0)
         msg_1(msg(sheen, "layer"), "addSublayer:", grad)
         msg_1(sheen, "setAutoresizingMask:", 18)
-        msg_1(cv, "addSubview:", sheen)
+        socamGlassAttach(cv, sheen, anchor)
     }
     // Top-to-bottom fade: mode color at the top just below the titlebar,
     // fading to clear toward the body, so the ice reads as a sheet of glass
@@ -160,7 +178,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_d2(fgrad, "setEndPoint:", 0, 1)
         msg_1(msg(fade, "layer"), "addSublayer:", fgrad)
         msg_1(fade, "setAutoresizingMask:", 6)
-        msg_1(cv, "addSubview:", fade)
+        socamGlassAttach(cv, fade, anchor)
     }
     emit "1"
 }
