@@ -41,6 +41,7 @@ module kapsuleui_mail
 
 import "k:kapsuleui/geometry"
 import "k:kapsuleui/view"
+import "../../../socam/src/socam/smtp.k"
 
 // ── internal numeric helpers ────────────────────────────────────
 //  min/max are x86_64-Linux-only runtime builtins; inline them like
@@ -2409,6 +2410,93 @@ func mailAppSwipePerform(app, actionKey) {
     app = setField(app, "status", "swipe:" + actionKey)
     app = _mailAppSync(app)
     emit _mailAppOpenIndex(app, keep)
+}
+
+func mailAppSmtpConfig(app, host, port, user, pass) {
+    app = setField(app, "smtpHost", host)
+    app = setField(app, "smtpPort", port)
+    app = setField(app, "smtpUser", user)
+    app = setField(app, "smtpPassword", pass)
+    emit app
+}
+
+func mailAppComposeMessage(app) {
+    let comp = getField(app, "compose")
+    let user = getField(app, "smtpUser")
+    let msg = "From: <" + user + ">" + crlf()
+    let to = composeTo(comp)
+    if len(to) > 0 { msg = msg + "To: <" + to + ">" + crlf() }
+    let cc = composeCc(comp)
+    if len(cc) > 0 { msg = msg + "Cc: <" + cc + ">" + crlf() }
+    msg = msg + "Subject: " + composeSubject(comp) + crlf()
+    msg = msg + crlf()
+    msg = msg + composeBody(comp)
+    emit msg
+}
+
+func mailAppSend(app) {
+    let comp = getField(app, "compose")
+    if composeValid(comp) == 0 {
+        app = setField(app, "sendStatus", "send-failed: " + composeError(comp))
+        emit app
+    }
+    let host = getField(app, "smtpHost")
+    let portS = getField(app, "smtpPort")
+    let user = getField(app, "smtpUser")
+    let to = composeTo(comp)
+    let subject = composeSubject(comp)
+    let body = composeBody(comp)
+    let sc = smtpNew(host, portS)
+    let cr = smtpConnect(sc)
+    sc = getField(cr, "c")
+    let r = getField(cr, "r")
+    if !startsWith(r, "2") {
+        let fd = toInt(getField(sc, "fd"))
+        if fd >= 0 { sockClose(fd) }
+        app = setField(app, "sendStatus", "send-failed: " + r)
+        emit app
+    }
+    let er = smtpEhlo(sc)
+    sc = getField(er, "c")
+    r = getField(er, "r")
+    if !startsWith(r, "2") {
+        let fd = toInt(getField(sc, "fd"))
+        if fd >= 0 { sockClose(fd) }
+        app = setField(app, "sendStatus", "send-failed: " + r)
+        emit app
+    }
+    let mr = smtpMailFrom(sc, user)
+    sc = getField(mr, "c")
+    r = getField(mr, "r")
+    if !startsWith(r, "2") {
+        let fd = toInt(getField(sc, "fd"))
+        if fd >= 0 { sockClose(fd) }
+        app = setField(app, "sendStatus", "send-failed: " + r)
+        emit app
+    }
+    let rr = smtpRcptTo(sc, to)
+    sc = getField(rr, "c")
+    r = getField(rr, "r")
+    if !startsWith(r, "2") {
+        let fd = toInt(getField(sc, "fd"))
+        if fd >= 0 { sockClose(fd) }
+        app = setField(app, "sendStatus", "send-failed: " + r)
+        emit app
+    }
+    let msg = mailAppComposeMessage(app)
+    let dr = smtpData(sc, msg)
+    sc = getField(dr, "c")
+    r = getField(dr, "r")
+    if !startsWith(r, "2") {
+        let fd = toInt(getField(sc, "fd"))
+        if fd >= 0 { sockClose(fd) }
+        app = setField(app, "sendStatus", "send-failed: " + r)
+        emit app
+    }
+    let qr = smtpQuit(sc)
+    sc = getField(qr, "c")
+    app = setField(app, "sendStatus", "sent")
+    emit app
 }
 
 // Assembled view: reading pane (tags 300-303), message list, folder list.
