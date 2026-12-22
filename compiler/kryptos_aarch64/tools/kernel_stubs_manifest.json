@@ -1,0 +1,13 @@
+{
+  "kernel_root": "/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel",
+  "compiler_root": "/Users/t3m3d/Documents/GitHub/kryptonlang/krypton",
+  "kcc": "/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/bootstrap/kcc_driver_macos_aarch64",
+  "elf_host": "/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/compiler/kryptos_aarch64/elf_host_kryptos_macos",
+  "kernel_entry": "kernel_entry.k",
+  "base": 524288,
+  "stubs": [
+    "arch/aarch64/boot.S",
+    "arch/aarch64/context.S",
+    "arch/aarch64/isr.S"
+  ]
+}
