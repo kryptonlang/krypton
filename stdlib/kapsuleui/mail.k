@@ -2430,9 +2430,46 @@ func mailAppComposeMessage(app) {
     if len(cc) > 0 { msg = msg + "Cc: <" + cc + ">" + crlf() }
     msg = msg + "Subject: " + composeSubject(comp) + crlf()
     msg = msg + crlf()
-    msg = msg + composeBody(comp)
+    msg = msg + _ensureCRLF(composeBody(comp))
     emit msg
 }
+
+// Krypton string literals do not interpret backslash escapes, so a body
+// composed from a literal such as "Line one\r\nLine two\r\n" contains
+// literal backslash-r/backslash-n characters instead of real CRLF bytes.
+// SMTP requires actual CRLF line endings, so convert them here.
+func _ensureCRLF(s) {
+    let bs = fromCharCode(92)
+    let cr = fromCharCode(13)
+    let lf = fromCharCode(10)
+    let out = ""
+    let i = 0
+    let n = len(s)
+    while i < n {
+        let ch = substring(s, i, i + 1)
+        if ch == bs {
+            let next = substring(s, i + 1, i + 2)
+            if next == "r" {
+                if i + 4 <= n && substring(s, i + 2, i + 3) == bs && substring(s, i + 3, i + 4) == "n" {
+                    out = out + cr + lf
+                    i = i + 4
+                } else {
+                    out = out + cr + lf
+                    i = i + 2
+                }
+            } else if next == "n" {
+                out = out + lf
+                i = i + 2
+            } else {
+                out = out + ch
+                i = i + 1
+            }
+        } else {
+            out = out + ch
+            i = i + 1
+        }
+    }
+    emit out}
 
 func mailAppSend(app) {
     let comp = getField(app, "compose")
@@ -2495,6 +2532,11 @@ func mailAppSend(app) {
     }
     let qr = smtpQuit(sc)
     sc = getField(qr, "c")
+    let qcode = getField(qr, "r")
+    if !startsWith(qcode, "2") {
+        app = setField(app, "sendStatus", "send-failed: " + qcode)
+        emit app
+    }
     app = setField(app, "sendStatus", "sent")
     emit app
 }
