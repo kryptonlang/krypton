@@ -1234,31 +1234,21 @@ func scanFunctions(tokens, ntoks) {
 }
 
 func funcLookup(table, name) {
+    // Line-oriented lookup (lineCount/getLine/indexOf): per-char table[i]
+    // indexing allocates a fresh 1-char string per character and made this
+    // O(table-chars) allocations per call -> quadratic heap exhaustion.
+    let ln = lineCount(table)
     let i = 0
-    let tlen = len(table)
-    while i < tlen {
-        // find end of line
-        let nl = i
-        while nl < tlen {
-            if table[nl] == "\n" {
-                break
+    while i < ln {
+        let line = getLine(table, i)
+        let t1 = indexOf(line, "~")
+        if t1 >= 0 {
+            let fnom = substring(line, 0, t1)
+            if fnom == name {
+                emit substring(line, t1 + 1, len(line))
             }
-            nl += 1
         }
-        let line = substring(table, i, nl)
-        // find first ~
-        let t1 = 0
-        while t1 < len(line) {
-            if line[t1] == "~" {
-                break
-            }
-            t1 += 1
-        }
-        let fnom = substring(line, 0, t1)
-        if fnom == name {
-            emit substring(line, t1 + 1, len(line))
-        }
-        i = nl + 1
+        i += 1
     }
     emit ""
 }
@@ -4291,7 +4281,7 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
 // Lambda creation site builds the env (envSet for each capture +
 // "__fp__" entry); irCall dispatches closure-typed locals through the
 // env-extracting call sequence.
-func irLambdaIR(tokens, pos, ntoks, lambdaName) {
+func irLambdaIR(tokens, pos, ntoks, lambdaName, structTypes, enumTypes) {
     // pos is at KW:func; pos+1 is LPAREN.
     let p = pos + 2
     let userParams = ""
@@ -4337,7 +4327,7 @@ func irLambdaIR(tokens, pos, ntoks, lambdaName) {
         }
     }
 
-    let funcTypes = kccStructTypes(tokens, ntoks) + kccFuncTypes(tokens, p, ntoks) + paramTypes + captureTypes + kccEnums(tokens, ntoks)
+    let funcTypes = structTypes + kccFuncTypes(tokens, p, ntoks) + paramTypes + captureTypes + enumTypes
     let bp = irBlockIR(tokens, p, ntoks, 0, "1", funcTypes)
     let bodyCode = pairVal(bp)
     p = pairPos(bp)
@@ -4376,7 +4366,7 @@ func applyDefers(body) {
     emit sbToString(out)
 }
 
-func irFuncIR(tokens, pos, ntoks, structTypes) {
+func irFuncIR(tokens, pos, ntoks, structTypes, enumTypes) {
     // pos is at KW:func
     // structTypes: whole-stream struct-type scan, precomputed ONCE by the
     // caller and threaded in. Previously irFuncIR called
@@ -4415,7 +4405,7 @@ func irFuncIR(tokens, pos, ntoks, structTypes) {
     // route through callPtr in irCall.
     // structTypes is precomputed once by the caller (was an O(n*nfuncs)
     // whole-stream rescan per function here).
-    let funcTypes = structTypes + kccFuncTypes(tokens, p, ntoks) + paramTypes + kccEnums(tokens, ntoks)
+    let funcTypes = structTypes + kccFuncTypes(tokens, p, ntoks) + paramTypes + enumTypes
     let bp = irBlockIR(tokens, p, ntoks, 0, "1", funcTypes)
     let bodyCode = applyDefers(pairVal(bp))   // B1: relocate defers to exits
     p = pairPos(bp)
@@ -4804,8 +4794,8 @@ just run {
     let imported = ""
     let importFwdDecls = ""
     let importBodies = ""
-    let importedIR = ""  // accumulated IR from imported files (--ir mode)
-    let importedInit = ""  // dependency-first module initializers for __main__
+    let importedIR = sbNew()  // accumulated IR from imported files (--ir mode; StringBuilder)
+    let importedInit = sbNew()  // dependency-first module initializers for __main__ (StringBuilder)
     let lambdaBank = ""  // pre-compiled lambda C functions
     let lambdaFreeVars = ""  // lambda pos -> free vars mapping
     let structTable = ""  // extern struct definitions: "NAME:field1:TYPE1,field2:TYPE2\n"
@@ -5005,14 +4995,15 @@ just run {
 	                                    if irMode == 1 {
 	                                        let depIRi = 0
 	                                        let depStructTypes = irScanStructTypes(depToks, depNtoks)
-	                                        importedInit = importedInit + irModuleGlobals(depToks, depNtoks, depStructTypes)
+	                                        let depEnumTypes = kccEnums(depToks, depNtoks)
+	                                        importedInit = sbAppend(importedInit, irModuleGlobals(depToks, depNtoks, depStructTypes))
 	                                        while depIRi < depNtoks {
 	                                            let depIRtok = tokAt(depToks, depIRi)
 	                                            if depIRtok == "KW:jxt" {
 	                                                depIRi = skipBlock(depToks, depIRi + 1)
 	                                            } else if (depIRtok == "KW:func" || depIRtok == "KW:fn") {
-	                                                let depIRfp = irFuncIR(depToks, depIRi, depNtoks, depStructTypes)
-	                                                importedIR = importedIR + pairVal(depIRfp)
+	                                                let depIRfp = irFuncIR(depToks, depIRi, depNtoks, depStructTypes, depEnumTypes)
+	                                                importedIR = sbAppend(importedIR, pairVal(depIRfp))
 	                                                depIRi = pairPos(depIRfp)
 	                                            } else {
 	                                                depIRi += 1
@@ -5101,15 +5092,16 @@ just run {
                         let iIRi = 0
                         let iIRinJxt = 0
                         let iStructTypes = kccStructTypes(iToks, iNtoks)
-                        importedInit = importedInit + irModuleGlobals(iToks, iNtoks, iStructTypes)
+                        let iEnumTypes = kccEnums(iToks, iNtoks)
+                        importedInit = sbAppend(importedInit, irModuleGlobals(iToks, iNtoks, iStructTypes))
                         while iIRi < iNtoks {
                             let iIRtok = tokAt(iToks, iIRi)
                             if iIRtok == "KW:jxt" {
                                 // skip entire jxt block
                                 iIRi = skipBlock(iToks, iIRi + 1)
                             } else if (iIRtok == "KW:func" || iIRtok == "KW:fn") {
-                                let iIRfp = irFuncIR(iToks, iIRi, iNtoks, iStructTypes)
-                                importedIR = importedIR + pairVal(iIRfp)
+                                let iIRfp = irFuncIR(iToks, iIRi, iNtoks, iStructTypes, iEnumTypes)
+                                importedIR = sbAppend(importedIR, pairVal(iIRfp))
                                 iIRi = pairPos(iIRfp)
                             } else {
                                 iIRi += 1
@@ -5492,22 +5484,23 @@ just run {
             let irKbi1 = ""
             if kbi == "1" { irKbi1 = "; KBI: 1\n" }
             sbIRlib = sbAppend(sbIRlib, "; Krypton IR\n; Source: " + file + "\n" + irKbi1 + "\n")
-            sbIRlib = sbAppend(sbIRlib, importedIR)
+            sbIRlib = sbAppend(sbIRlib, sbToString(importedIR))
             let irlibI = 0
             let libStructTypes = kccStructTypes(tokens, ntoks)
+            let libEnumTypes = kccEnums(tokens, ntoks)
             while irlibI < ntoks {
                 let irlibTok = tokAt(tokens, irlibI)
                 if irlibTok == "KW:jxt" {
                     irlibI = skipBlock(tokens, irlibI + 1)
                 } else if irlibTok == "KW:func" || irlibTok == "KW:fn" {
-                    let irlibFp = irFuncIR(tokens, irlibI, ntoks, libStructTypes)
+                    let irlibFp = irFuncIR(tokens, irlibI, ntoks, libStructTypes, libEnumTypes)
                     sbIRlib = sbAppend(sbIRlib, pairVal(irlibFp))
                     irlibI = pairPos(irlibFp)
                 } else if irlibTok == "KW:export" {
                     let irlibNext = tokAt(tokens, irlibI + 1)
                     if irlibNext == "KW:func" || irlibNext == "KW:fn" {
                         let irlibFname = tokVal(tokAt(tokens, irlibI + 2))
-                        let irlibFp = irFuncIR(tokens, irlibI + 1, ntoks, libStructTypes)
+                        let irlibFp = irFuncIR(tokens, irlibI + 1, ntoks, libStructTypes, libEnumTypes)
                         sbIRlib = sbAppend(sbIRlib, "EXPORT " + irlibFname + "\n")
                         sbIRlib = sbAppend(sbIRlib, pairVal(irlibFp))
                         irlibI = pairPos(irlibFp)
@@ -5552,7 +5545,7 @@ just run {
         let irKbi2 = ""
         if kbi == "1" { irKbi2 = "; KBI: 1\n" }
         sbIR = sbAppend(sbIR, "; Krypton IR\n; Source: " + file + "\n" + irKbi2 + "\n")
-        sbIR = sbAppend(sbIR, importedIR)
+        sbIR = sbAppend(sbIR, sbToString(importedIR))
 
         // Collect top-level globals (let/const at file scope) so we can prepend
         // their init code to __main__ as locals — gives globals a working
@@ -5560,19 +5553,20 @@ just run {
         let sbGlobInit = sbNew()
         let iri = 0
         let mainStructTypes = kccStructTypes(tokens, ntoks)
+        let mainEnumTypes = kccEnums(tokens, ntoks)
         while iri < ntoks {
             let irtok = tokAt(tokens, iri)
             if irtok == "KW:jxt" {
                 iri = skipBlock(tokens, iri + 1)
             } else if irtok == "KW:func" || irtok == "KW:fn" {
-                let fp = irFuncIR(tokens, iri, ntoks, mainStructTypes)
+                let fp = irFuncIR(tokens, iri, ntoks, mainStructTypes, mainEnumTypes)
                 sbIR = sbAppend(sbIR, pairVal(fp))
                 iri = pairPos(fp)
             } else if irtok == "KW:export" {
                 let expNext = tokAt(tokens, iri + 1)
                 if expNext == "KW:func" || expNext == "KW:fn" {
                     let expFname = tokVal(tokAt(tokens, iri + 2))
-                    let efp = irFuncIR(tokens, iri + 1, ntoks, mainStructTypes)
+                    let efp = irFuncIR(tokens, iri + 1, ntoks, mainStructTypes, mainEnumTypes)
                     sbIR = sbAppend(sbIR, "EXPORT " + expFname + "\n")
                     sbIR = sbAppend(sbIR, pairVal(efp))
                     iri = pairPos(efp)
@@ -5597,7 +5591,7 @@ just run {
                     if st == "LBRACE" { scanDepth += 1; scanP += 1 }
                     else if st == "RBRACE" { scanDepth -= 1; scanP += 1 }
                     else if (st == "KW:func" || st == "KW:fn") && tokType(tokAt(tokens, scanP + 1)) == "ID" {
-                        let nfp = irFuncIR(tokens, scanP, ntoks, mainStructTypes)
+                        let nfp = irFuncIR(tokens, scanP, ntoks, mainStructTypes, mainEnumTypes)
                         sbIR = sbAppend(sbIR, pairVal(nfp))
                         scanP = pairPos(nfp)
                     } else {
@@ -5668,7 +5662,7 @@ just run {
         while lamI < ntoks {
             let lamTok = tokAt(tokens, lamI)
             if (lamTok == "KW:func" || lamTok == "KW:fn") && tokAt(tokens, lamI + 1) == "LPAREN" {
-                let lampair = irLambdaIR(tokens, lamI, ntoks, "_krlam" + lamI)
+                let lampair = irLambdaIR(tokens, lamI, ntoks, "_krlam" + lamI, mainStructTypes, mainEnumTypes)
                 sbIR = sbAppend(sbIR, pairVal(lampair))
                 lamI = pairPos(lampair)
             } else {
@@ -5680,7 +5674,7 @@ just run {
         let irEntry = findEntry(tokens, ntoks)
         if environ("KCC_DEBUG_TRACE") == "1" { print("trace: entry found\n") }
         if irEntry >= 0 {
-            let mainTypes = kccStructTypes(tokens, ntoks) + kccFuncTypes(tokens, irEntry, ntoks) + kccEnums(tokens, ntoks)
+            let mainTypes = mainStructTypes + kccFuncTypes(tokens, irEntry, ntoks) + mainEnumTypes
             let ep = irBlockIR(tokens, irEntry, ntoks, 0, "0", mainTypes)
             // 2.0-alpha-3 GC stage 3: same shadow-stack save/restore wrap
             // as irFuncIR applies to __main__'s body (and prepended global
@@ -5690,7 +5684,7 @@ just run {
                 clsCall = "CALL __objkClassInit 0\nPOP\n"
                 sbIR = sbAppend(sbIR, objkClassInitIR(objkReg))
             }
-            let mainBody = importedInit + irScanStatics(tokens, ntoks, mainTypes) + sbToString(sbGlobInit) + clsCall + irObjKSetup(tokens, ntoks) + pairVal(ep)
+            let mainBody = sbToString(importedInit) + irScanStatics(tokens, ntoks, mainTypes) + sbToString(sbGlobInit) + clsCall + irObjKSetup(tokens, ntoks) + pairVal(ep)
             mainBody = "" + mainBody +
                        ""
             sbIR = sbAppend(sbIR, "FUNC __main__ 0\n" + mainBody + "END\n")
