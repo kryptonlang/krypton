@@ -25,21 +25,148 @@ remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
 - Windows parity gate (host PE build, 2026-12-23, `arm64_host`): **103 of 103
   applicable built clean** (0 failed; 0 sizing/drift warnings; all 103 PE
   headers verified ARM64 `0xaa64`).
-- Guest runtime verification of the 103 applicable PEs: **pending / unverified**
-  (the guest VM was not used in the 2026-12-23 packets). Guest runner:
+- Guest runtime verification of the 103 applicable PEs: **guest-unverified for
+  all 103** — no guest VM was resumed or run in the 2026-12-23 packets. Exact
+  blocker: host disk is **12 GiB free** (`df -g /`, below the 20 GiB floor) and
+  both `Windows 11` and `Windows 11 (1)` are **suspended** (`prlctl list -a`).
+  No runtime result is claimed from the host build. Guest runner:
   `scripts/windows_arm64_gate.ps1` (same exclusion list, asserts 103 applicable
   PEs are present, prints `excluded-by-design` and `GATE: PASS/FAIL`).
+
+### Excluded-by-design tests (2; not failures, not counted in the 103)
+
+| Test | Gate classification | Exact reason |
+|---|---|---|
+| `test_objc_smoke` | **excluded-by-design** (not a failure; not counted) | Requires Apple Objective-C runtime/libobjc/CoreFoundation (`k:objc`, `head:objc`); no Objective-C runtime or CoreFoundation exists on Windows; Apple-runtime interop is macOS-only (`compiler/windows_arm64/README.md` M5); no Windows Objective-C runtime is being built. |
+| `test_objk_full` | **excluded-by-design** (not a failure; not counted) | Requires Apple Objective-C runtime/libobjc/CoreFoundation (`k:objc`, `k:objk`); unavailable on Windows; Windows Objective-K evidence is `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`. |
+
+### Applicable PE inventory (103 of 103) — every entry guest-unverified
+
+Host PE build gate: **103/103 applicable built clean** with `arm64_host`
+(2026-12-23; all PE headers ARM64 `0xaa64`; 0 sizing/drift warnings). Guest
+runtime: **every PE entry below is guest-unverified** with the exact reason
+recorded in its row:
+
+| # | Test (PE) | Host PE build | Guest runtime | Exact reason |
+|---:|---|---|---|---|
+| 1 | `test_arithmetic` (55296 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 2 | `test_array` (57856 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 3 | `test_bool_vals` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 4 | `test_booleans` (59392 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 5 | `test_buffer` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 6 | `test_bytes` (100352 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 7 | `test_bytes_win` (96256 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 8 | `test_chained_calls` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 9 | `test_choc_dispatch` (386048 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 10 | `test_comparison` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 11 | `test_complex_expr` (54784 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 12 | `test_conpty_win` (192512 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 13 | `test_count` (51712 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 14 | `test_datetime` (76800 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 15 | `test_defer` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 16 | `test_division` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 17 | `test_dll_exports` (51200 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 18 | `test_edge_cases` (54784 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 19 | `test_empty_string` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 20 | `test_enum` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 21 | `test_enum_exhaustive` (55808 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 22 | `test_enum_payload` (62976 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 23 | `test_env_ops` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 24 | `test_exec` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 25 | `test_exec_concat` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 26 | `test_exec_let` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 27 | `test_exec_min` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 28 | `test_exec_pre` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 29 | `test_exec_print` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 30 | `test_exec_t2` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 31 | `test_exec_twice` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 32 | `test_file_read` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 33 | `test_float` (67584 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 34 | `test_for_in` (54784 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 35 | `test_format` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 36 | `test_fs_extended` (75264 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 37 | `test_func_calls` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 38 | `test_hello` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 39 | `test_htmk` (80384 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 40 | `test_int_ceiling` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 41 | `test_interfaces` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 42 | `test_interpolation` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 43 | `test_kapsuleui_mail` (442368 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 44 | `test_kapsuleui_mail_app` (420352 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 45 | `test_kapsuleui_mail_app_socam` (486912 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 46 | `test_kapsuleui_mail_group_virtual` (417280 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 47 | `test_kapsuleui_mail_send_socam` (415232 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 48 | `test_kapsuleui_mail_slice2` (440832 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 49 | `test_kapsuleui_mail_socam` (530432 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 50 | `test_kapsuleui_mail_source_interface` (422400 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 51 | `test_kapsuleui_mail_swipe` (425984 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 52 | `test_kapsuleui_material` (96256 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 53 | `test_kapsuleui_smoke` (123392 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 54 | `test_kapsuleui_vk_win` (51200 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 55 | `test_kweb_cli` (348160 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 56 | `test_len` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 57 | `test_libobjk_linux` (208896 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 58 | `test_libobjk_windows_arm64` (209408 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 59 | `test_line_ops` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 60 | `test_linux_aarch64_parity` (62464 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 61 | `test_linux_fd` (52224 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 62 | `test_linux_pty` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 63 | `test_linux_socket` (55808 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 64 | `test_logical` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 65 | `test_modulo` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 66 | `test_multiret` (55296 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 67 | `test_negative_nums` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 68 | `test_nested_if` (54784 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 69 | `test_nested_while` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 70 | `test_operator_precedence` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 71 | `test_pair_ops` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 72 | `test_process_win` (190464 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 73 | `test_process_win_argv` (142336 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 74 | `test_readline` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 75 | `test_recursion` (55808 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 76 | `test_sb_ops` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 77 | `test_script_k` (321536 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 78 | `test_settings` (66048 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 79 | `test_shellrun` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 80 | `test_shellrun_exit` (50688 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 81 | `test_slice_append` (226304 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 82 | `test_slices` (215040 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 83 | `test_split` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 84 | `test_starts_with` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 85 | `test_static` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 86 | `test_string_concat` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 87 | `test_string_escape` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 88 | `test_string_index` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 89 | `test_string_ops` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 90 | `test_struct_edge` (55296 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 91 | `test_struct_env` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 92 | `test_struct_literal` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 93 | `test_structs` (54784 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 94 | `test_substring` (53760 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 95 | `test_switch` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 96 | `test_threads_slice12` (309248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 97 | `test_to_int` (52736 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 98 | `test_try_catch` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 99 | `test_unary` (53248 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 100 | `test_unixconnect` (51200 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 101 | `test_url` (71680 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 102 | `test_vulkan_probe` (65536 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+| 103 | `test_while_break` (54272 B) | built clean (ARM64 `0xaa64`) | **guest-unverified** | No guest VM run in the 2026-12-23 packets — no guest resumed (Windows 11 and Windows 11 (1) suspended); host disk 12 GiB free (< 20 GiB floor). |
+
+Legacy rows in the sections below are earlier-packet measurements; for the
+2026-12-23 gate status the gate records and per-PE inventory above are
+normative: all 103 applicable PEs are host-built clean and guest-unverified.
 
 | Area | Status | Evidence | Blocker |
 |---|---|---|---|
 | Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
 | Compiler (frontend + driver on Windows) | **missing** | - | M4 driver wiring; `kcc` on Windows still uses the x86 backend |
-| Corpus (`tests/*.k`) | **partial: 116/150** | full sweep (re-run after frontend param/capture fixes) | 21 backend IR gaps, 13 frontend platform gaps (below) |
+| Corpus (`tests/*.k`) | **host PE build gate 103/103 applicable clean; guest runtime guest-unverified** | 2026-12-23 `arm64_host` build: 103/103 applicable clean, 0 failed, 0 sizing/drift warnings, all PE machine `0xaa64`; 105 corpus − 2 excluded-by-design (`test_objc_smoke`, `test_objk_full`), per-PE inventory above | Guest VM not run: host disk 12 GiB free (< 20 GiB floor); `Windows 11` and `Windows 11 (1)` suspended (2026-12-23) |
 | libobjk runtime | **works** | `tests/test_libobjk_windows_arm64.k`: `[PASS] Windows ARM64 libobjk runtime` | - |
 | kryptonfoundation.dll | **works** | `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 | - |
 | Objective-K (Windows facade `objkwin`) | **partial** | compiles | ObjC interop (`objc_getClass`) and platform bindings; `environ` now supported |
 | SmackUI -> KapsuleUI (core) | **works at runtime** | `tests/test_kapsuleui_smoke.k` all `[PASS]` (geometry, view tree, software surface) | **0 public refs** (header renames eliminated all residual `SmackUI` names; grep confirmed 0 across .k/.krh) | - |
-| KapsuleUI Vulkan bridge | **missing** | - | `vkEnumerateInstanceVersion` call unsupported; no Vulkan import table on Windows ARM64 |
+| KapsuleUI Vulkan bridge | **host PE build clean; guest runtime guest-unverified** | `test_kapsuleui_vk_win` (51,200 B) and `test_vulkan_probe` (65,536 B) built clean in the 103/103 gate; loader symbols resolve lazily from `vulkan-1.dll` (commit `f443399ed`) | 2026-12-23 PEs not guest-run (guest VM not resumed: disk 12 GiB free < 20 GiB floor; both guests suspended); full GPU instance/device/swapchain path unverified |
 | Socam | **missing on Windows** | `stdlib/socam` compiles but is ObjC/AppKit | no ObjC runtime on Windows; no Win32 Socam sibling yet |
 | Closures (`CALL f N`) | **works** | `tests/closures.k` fully passes (incl. capture snapshot: `h1(0)` stays 5 after `m = 100`); `lambda_typed_param`, `lambda_higher`, `lambda_native` all pass (apply=36/25/17, twice=81, apply(inc,9)=10, f(7)=14, g(3,4)=43, h(11)=22, h(15)=30) | 2-arg closure calls leak stack slots (value-correct, pointer drift) |
 
@@ -67,7 +194,7 @@ remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
 | `rawAlloc`/`rawFree`/`rawRealloc` | 3 |
 | `sockMake`, `sockConnect`, `memfdCreate`, `ptyMaster`, `unixConnect`, `shellRun` | POSIX-only: not applicable to Windows |
 | `objc_getClass` | macOS-only — `test_objc_smoke` and `test_objk_full` excluded-by-design from the Windows gate |
-| `vkEnumerateInstanceVersion` | KapsuleUI Vulkan bridge |
+| `vkEnumerateInstanceVersion` | implemented via lazy `vulkan-1.dll` resolution (`f443399ed`); guest runtime unverified |
 | `hex`, `bufGetQword`, `fround`, `range`, `parseInt` | 1 each (several now implemented) |
 | `EXPORT` | implemented |
 | `THROW` / `TRY` / `ENDTRY` | 1 |
