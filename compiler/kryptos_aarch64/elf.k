@@ -2747,6 +2747,24 @@ just run {
     let ir = readFile(inFile)
     let nlines = toInt(lineCount(ir))
 
+    // Gate 2 Slice B: freestanding inline-asm IR (FREESTANDING directive at
+    // line 0). Emits a minimal static aarch64 ELF (ASM words verbatim, no
+    // runtime/GC). The regular runtime path rejects ASM fail-closed.
+    if nlines > 0 {
+        if opcode(getLine(ir, 0)) == "FREESTANDING" {
+            emitFreestanding(ir, outFile)
+            exit("0")
+        }
+    }
+    let asmScan = 0
+    while asmScan < nlines {
+        if opcode(getLine(ir, asmScan)) == "ASM" {
+            printErr("elf: error: ASM opcode requires FREESTANDING mode (inline asm is freestanding-only)\n")
+            exit("1")
+        }
+        asmScan = asmScan + 1
+    }
+
     let HDR = 120
     let START = 112                      // _start: capture (15) + GC init (9) + bl + bl + exit (4) = 28 instr
 
@@ -3659,4 +3677,180 @@ func le8(v) {
 // (the backend's own int ceiling is 0x7F000000). byte3 = 0x7F + (off>>24).
 func le8vaddr(off) {
     emit hexByte(off % 256) + hexByte((off / 256) % 256) + hexByte((off / 65536) % 256) + hexByte(127 + off / 16777216) + hexByte(0) + hexByte(0) + hexByte(0) + hexByte(0)
+}
+
+// ── Gate 2 Slice B: freestanding inline-asm emission (IR FREESTANDING) ──────
+// The Slice B validator (tools/inline_asm_aarch64.py) encodes bounded `asm`
+// blocks into exact 32-bit aarch64 words. Its `--kir` lowering writes:
+//
+//     FREESTANDING
+//     FUNC <name> <argc>
+//     ASM <word8> [<word8> ...]      ; 8 hex chars = LE byte order of one word
+//     END
+//
+// emitFreestanding consumes that validated IR and writes a minimal static
+// aarch64 ELF: a synthetic _start (bl first FUNC; movz x8,#93; svc #0; nop)
+// plus each function's prologue, verbatim ASM words, and epilogue. No
+// runtime, no GC, no helper slots, no string/field data. The regular runtime
+// path rejects ASM lines fail-closed (freestanding-only subset).
+
+func asmWordCount(rest) {
+    let n = 0
+    let p = 0
+    let inw = 0
+    let m = len(rest)
+    while p < m {
+        if rest[p] == " " {
+            if inw == 1 { n = n + 1  inw = 0 }
+        } else { inw = 1 }
+        p = p + 1
+    }
+    if inw == 1 { n = n + 1 }
+    emit n
+}
+
+func isHexChar(ch) {
+    let c = toInt(charCode(ch))
+    if c >= 48 && c <= 57 { emit "1" }
+    if c >= 97 && c <= 102 { emit "1" }
+    if c >= 65 && c <= 70 { emit "1" }
+    emit "0"
+}
+
+func isAsmHexWord(w) {
+    if len(w) != 8 { emit "0" }
+    let p = 0
+    while p < 8 {
+        if isHexChar(substring(w, p, p + 1)) == "0" { emit "0" }
+        p = p + 1
+    }
+    emit "1"
+}
+
+// Validate an ASM operand and return its raw hex bytes (word8 concatenated).
+// Fails closed with a named error on a malformed word.
+func asmWordsHex(rest) {
+    let out = sbNew()
+    let p = 0
+    let n = len(rest)
+    while p < n {
+        while p < n && rest[p] == " " { p = p + 1 }
+        if p < n {
+            let s = p
+            while p < n && rest[p] != " " { p = p + 1 }
+            let w = substring(rest, s, p)
+            if isAsmHexWord(w) == "0" {
+                printErr("elf: error: bad ASM word '" + w + "' (expected 8 hex chars)\n")
+                exit("1")
+            }
+            out = sbAppend(out, w)
+        }
+    }
+    emit sbToString(out)
+}
+
+func emitFreestanding(ir, outFile) {
+    let nlines = toInt(lineCount(ir))
+    let HDR = 120
+    let START = 16                      // _start: bl first; movz x8,93; svc; nop
+    let codeSize = 0
+    let funcTabB = sbNew()
+    let firstFunc = ""
+    let firstOff = 0
+    let aoff = HDR + START
+    let i = 1
+    while i < nlines {
+        let ln = getLine(ir, i)
+        let op = opcode(ln)
+        if op == "FUNC" {
+            let nm = headName(ln)
+            let argc = toInt(funcArgc(ln))
+            if firstFunc == "" { firstFunc = nm  firstOff = aoff }
+            funcTabB = sbAppend(funcTabB, "\n" + nm + " " + (aoff + ""))
+            aoff = aoff + (5 + argc) * 4
+            codeSize = codeSize + (5 + argc) * 4
+        } else if op == "PARAM" {
+            // argc from the FUNC line; PARAM lines are size 0.
+        } else if op == "ASM" {
+            let bs = asmWordCount(operand(ln)) * 4
+            aoff = aoff + bs
+            codeSize = codeSize + bs
+        } else if op == "RETURN" {
+            aoff = aoff + 20
+            codeSize = codeSize + 20
+        } else if op == "END" {
+            aoff = aoff + 24
+            codeSize = codeSize + 24
+        } else if op == "CALL" {
+            aoff = aoff + 4
+            codeSize = codeSize + 4
+        } else if op == "FREESTANDING" {
+            // directive line
+        } else {
+            printErr("elf: error: freestanding: unsupported IR opcode '" + op + "'\n")
+            exit("1")
+        }
+        i = i + 1
+    }
+    if firstFunc == "" {
+        printErr("elf: error: freestanding: no FUNC found\n")
+        exit("1")
+    }
+    let funcTab = sbToString(funcTabB)
+
+    let code = sbAppend(sbNew(), e_bl(firstOff - HDR))
+    code = sbAppend(code, e_movz(8, 93) + e_svc() + e_nop())
+    let off = HDR + START
+    let frame = 0
+    i = 1
+    while i < nlines {
+        let ln = getLine(ir, i)
+        let op = opcode(ln)
+        if op == "FUNC" {
+            let argc = toInt(funcArgc(ln))
+            frame = argc * 16
+            code = sbAppend(code, e_subi(31, 31, 16) + e_str0(19, 31) + e_str8(30, 31, 1) + e_subi(31, 31, frame) + e_addi(19, 31, 0))
+            let p = 0
+            while p < argc {
+                code = sbAppend(code, e_strIdx(p, 19, p))
+                p = p + 1
+            }
+            off = off + (5 + argc) * 4
+        }
+        if op == "ASM" {
+            let ws = asmWordsHex(operand(ln))
+            code = sbAppend(code, ws)
+            off = off + len(ws) / 2
+        }
+        if op == "RETURN" {
+            code = sbAppend(code, e_addi(31, 31, frame) + e_ldr0(19, 31) + e_ldr8(30, 31, 1) + e_addi(31, 31, 16) + e_ret())
+            off = off + 20
+        }
+        if op == "END" {
+            code = sbAppend(code, e_movz(0, 0) + e_addi(31, 31, frame) + e_ldr0(19, 31) + e_ldr8(30, 31, 1) + e_addi(31, 31, 16) + e_ret())
+            off = off + 24
+        }
+        if op == "CALL" {
+            let cn = headName(ln)
+            if tabHas(funcTab, cn) == "0" {
+                printErr("elf: error: unresolved call to undefined function: " + cn + "\n")
+                exit("1")
+            }
+            code = sbAppend(code, e_bl(toInt(tabLookup(funcTab, cn)) - off))
+            off = off + 4
+        }
+        i = i + 1
+    }
+    let total = HDR + START + codeSize
+    if off != total {
+        printErr("elf: error: freestanding code size mismatch: " + (off + "") + " != " + (total + "") + "\n")
+        exit("1")
+    }
+    let eh = hexByte(127) + "x45x4Cx46" + "x02x01x01x00" + "x00x00x00x00x00x00x00x00"
+    eh = eh + "x02x00" + "xB7x00" + "x01x00x00x00"
+    eh = eh + le8vaddr(HDR) + le8(64) + le8(0)
+    eh = eh + "x00x00x00x00" + "x40x00" + "x38x00" + "x01x00" + "x00x00" + "x00x00" + "x00x00"
+    let ph = "x01x00x00x00" + "x07x00x00x00"
+    ph = ph + le8(0) + le8vaddr(0) + le8vaddr(0) + le8(total) + le8(total) + le8(65536)
+    writeBytes(outFile, eh + ph + sbToString(code))
 }

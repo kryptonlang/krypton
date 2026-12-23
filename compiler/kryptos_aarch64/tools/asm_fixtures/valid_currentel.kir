@@ -1,0 +1,4 @@
+FREESTANDING
+FUNC read_currentel 0
+ASM 404238d5
+END

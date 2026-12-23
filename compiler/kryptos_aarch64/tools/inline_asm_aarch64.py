@@ -562,22 +562,77 @@ def compile_source(path):
     return words
 
 
+FUNC_RE = re.compile(r"^\s*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)")
+
+
+def enclosing_func(src, asm_line):
+    """Find the Krypton function that owns the asm block opened at 1-based line."""
+    lines = src.splitlines()
+    for idx in range(min(asm_line, len(lines)) - 2, -1, -1):
+        m = FUNC_RE.match(lines[idx])
+        if m:
+            name = m.group(1)
+            params = m.group(2).strip()
+            argc = 0 if not params else len([p for p in params.split(",") if p.strip()])
+            return name, argc
+    raise AsmError("<file>:%d: no enclosing func for asm block" % asm_line)
+
+
+def lower_to_kir(path):
+    """Lower validated asm blocks to the FREESTANDING IR consumed by elf.k.
+
+    Each FUNC carries a single ASM line whose 8-hex-char tokens are the
+    little-endian byte order of each encoded aarch64 word (elf.k appends
+    them verbatim to .text).
+    """
+    src = open(path).read()
+    blocks = extract_asm_blocks(src, path)
+    if not blocks:
+        raise AsmError("%s:1: no asm block found" % path)
+    out = ["FREESTANDING"]
+    for open_line, body in blocks:
+        try:
+            name, argc = enclosing_func(src, open_line)
+            words = compile_block(body, path, open_line)
+        except AsmError as e:
+            msg = str(e)
+            if msg.startswith("<file>:"):
+                msg = path + msg[len("<file>"):]
+            raise AsmError(msg)
+        out.append("FUNC %s %d" % (name, argc))
+        out.append("ASM " + " ".join(struct.pack("<I", w & 0xFFFFFFFF).hex() for w in words))
+        out.append("END")
+    return "\n".join(out) + "\n"
+
+
 def main(argv):
+    usage = ("usage: inline_asm_aarch64.py <fixture.k> [--out FILE | --kir FILE]\n")
     if len(argv) < 2:
-        sys.stderr.write("usage: inline_asm_aarch64.py <fixture.k> [--out FILE]\n")
+        sys.stderr.write(usage)
         return 2
     path = argv[1]
     out_path = None
-    if len(argv) >= 4 and argv[2] == "--out":
+    kir_path = None
+    if len(argv) == 4 and argv[2] == "--out":
         out_path = argv[3]
+    elif len(argv) == 4 and argv[2] == "--kir":
+        kir_path = argv[3]
     elif len(argv) > 2:
-        sys.stderr.write("usage: inline_asm_aarch64.py <fixture.k> [--out FILE]\n")
+        sys.stderr.write(usage)
         return 2
     try:
-        words = compile_source(path)
+        if kir_path:
+            text = lower_to_kir(path)
+        else:
+            words = compile_source(path)
     except AsmError as e:
         sys.stderr.write("inline_asm: error: %s\n" % e)
         return 2
+    if kir_path:
+        with open(kir_path, "w") as f:
+            f.write(text)
+        print("inline-asm: OK %s -> %s (%d lines)" % (path, kir_path, len(text.splitlines())))
+        return 0
     if out_path:
         with open(out_path, "wb") as f:
             for w in words:

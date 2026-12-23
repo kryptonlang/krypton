@@ -135,6 +135,47 @@ mov x0, #1
 wfi
 eret"
 
+echo "== --kir lowering (FREESTANDING IR for elf.k) =="
+check_kir() {
+  local name="$1"
+  local out="$TMP/$name.generated.kir"
+  if ! python3 "$TOOL" "$FIX/$name.k" --kir "$out" > "$TMP/$name.kir.out" 2> "$TMP/$name.kir.err"; then
+    bad "$name --kir failed: $(cat "$TMP/$name.kir.err")"
+    return
+  fi
+  if diff -q "$FIX/$name.kir" "$out" > /dev/null 2>&1; then
+    ok "$name --kir matches committed FREESTANDING IR fixture"
+  else
+    bad "$name --kir differs from committed $name.kir"
+  fi
+  if python3 - "$out" <<'PYEOF'
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+assert lines[0] == "FREESTANDING", lines[0]
+assert re.match(r"^FUNC [A-Za-z_][A-Za-z0-9_]* \d+$", lines[1]), lines[1]
+assert lines[2].startswith("ASM "), lines[2]
+for w in lines[2].split()[1:]:
+    assert re.match(r"^[0-9a-f]{8}$", w), w
+assert lines[3] == "END", lines[3]
+PYEOF
+  then
+    ok "$name --kir IR shape valid (FREESTANDING/FUNC/ASM 8-hex/END)"
+  else
+    bad "$name --kir IR shape invalid"
+  fi
+}
+check_kir valid_currentel
+check_kir valid_context_switch
+check_kir valid_msr_barrier
+
+rc=0
+python3 "$TOOL" "$FIX/invalid_unknown_instruction.k" --kir "$TMP/bad.kir" > /dev/null 2> "$TMP/badkir.err" || rc=$?
+if [ "$rc" -ne 0 ] && grep -qF "unknown instruction 'frobnicate'" "$TMP/badkir.err" && [ ! -e "$TMP/bad.kir" ]; then
+  ok "invalid fixture --kir fails with named error and no .kir artifact"
+else
+  bad "invalid fixture --kir behavior: rc=$rc $(cat "$TMP/badkir.err")"
+fi
+
 echo "== invalid fixtures =="
 check_invalid invalid_bad_register "bad register 'x99'"
 check_invalid invalid_unknown_instruction "unknown instruction 'frobnicate'"

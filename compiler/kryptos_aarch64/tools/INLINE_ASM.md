@@ -86,12 +86,47 @@ Binding rules enforced at compile time:
 `yield = 0xD503203F`, `wfe = 0xD503205F`, `wfi = 0xD503207F`,
 `sev = 0xD503209F`. Verified against capstone in `test_inline_asm.sh`.
 
+## elf.k freestanding wiring (Slice B follow-through, source-only)
+
+`inline_asm_aarch64.py <fixture.k> --kir <out.kir>` lowers validated blocks to
+the `FREESTANDING` IR consumed by `compiler/kryptos_aarch64/elf.k`:
+
+```
+FREESTANDING
+FUNC read_currentel 0
+ASM 404238d5
+END
+```
+
+- `ASM` tokens are the little-endian byte order of each 32-bit aarch64 word
+  (8 hex chars; `d5384240` encodes as `404238d5`).
+- `elf.k` sees `FREESTANDING` at IR line 0 and calls `emitFreestanding(ir, out)`:
+  synthetic `_start` at HDR=120 (`bl firstFunc; movz x8,#93; svc #0; nop`,
+  START=16) + each function's `(5+argc)`-instruction prologue, verbatim `ASM`
+  words, `RETURN`/`END` epilogue (20/24 bytes), optional `CALL` (`bl`).
+  No runtime, no GC, no helper slots, no data; unsupported opcodes fail closed
+  with `elf: error: freestanding: unsupported IR opcode '<op>'`.
+- `elf.k` rejects `ASM` lines on the normal runtime path:
+  `elf: error: ASM opcode requires FREESTANDING mode (inline asm is freestanding-only)`.
+- Malformed words fail closed:
+  `elf: error: bad ASM word '<w>' (expected 8 hex chars)`.
+- Committed IR fixtures: `asm_fixtures/valid_currentel.kir`,
+  `valid_context_switch.kir`, `valid_msr_barrier.kir`.
+
 ## Deferred until the disk floor is restored (≥ 20 GiB)
 
-1. Rebuild `kcc`/`elf_host` and wire `asm { ... }` blocks through the
-   freestanding `elf.k` emission path (call `inline_asm_aarch64` validation
-   from the compiler pipeline, emit the encoded words in `.text`).
-2. Compile the valid fixtures end-to-end through `kcc --ir` + `elf_host`,
-   disassemble the resulting ELF and confirm the emitted words.
-3. Re-run: Thompson-Kernel `make verify` (44/44), `test-kash.sh` (20/20,
-   incl. shadow denial), `test-threads.sh` (rc=0).
+1. Rebuild `elf_host_kryptos_macos` from the edited `elf.k`
+   (`bash compiler/kryptos_aarch64/build-kryptos.sh`; the Linux compiler stays
+   untouched).
+2. Run `bash compiler/kryptos_aarch64/tools/build_inline_asm_e2e.sh` — it
+   refuses to run against a stale `elf_host` (prints `DEFERRED: ...`, exit 2)
+   and then validates: `--kir` matches committed `.kir`, `elf_host` compiles
+   each `FREESTANDING` fixture, ELF header checks (`ET_EXEC`, `EM_AARCH64`,
+   entry `0x7F000078`), exact ASM words at the freestanding offset
+   `120 + 16 + (5+argc)*4`, payload size, and capstone round-trip disassembly.
+3. Wire the kcc frontend (`compiler/compile.k`) to parse `asm { ... }` and call
+   the `inline_asm_aarch64` validation/lowering (requires kcc rebuild).
+4. Re-run: `test_inline_asm.sh` (host, 33+ checks), Thompson-Kernel
+   `make verify` (44/44), `test-kash.sh` (20/20, incl. shadow denial),
+   `test-threads.sh` (rc=0), and rebuild the Slice A kernel ELF with the
+   corrected `wfe`/`wfi` encodings.
