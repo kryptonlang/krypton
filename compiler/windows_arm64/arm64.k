@@ -267,8 +267,6 @@ func e_cmpi0(rn) { let p = rn * 32 + 31  emit wordHL(61696 + p / 65536, p % 6553
 func e_cset(rd, cc) { let p = 2016 + cc * 4096 + rd  emit wordHL(39583 + p / 65536, p % 65536) }
 func e_csel(rd, rn, rm, cc) { let p = cc * 4096 + rn * 32 + rd  emit wordHL(39552 + rm + p / 65536, p % 65536) }
 func e_and(rd, rn, rm) { emit wordHL(35328 + rm, rn * 32 + rd) }
-func e_ands(rd, rn, rm) { emit wordHL(59904 + rm, rn * 32 + rd) } // ands (sets flags): tag test
-func e_bic(rd, rn, rm) { emit wordHL(35360 + rm, rn * 32 + rd) }  // bic: untag ptr (rd = rn & ~rm)
 func e_orr(rd, rn, rm) { emit wordHL(43520 + rm, rn * 32 + rd) }
 func e_eor(rd, rn, rm) { emit wordHL(51712 + rm, rn * 32 + rd) }
 func e_orn(rd, rn, rm) { emit wordHL(43552 + rm, rn * 32 + rd) }
@@ -456,7 +454,6 @@ func parseImm(s) {
     if neg == 1 { v = 0 - v }
     emit v
 }
-func tagLit(v) { emit v * 2 + 1 }
 func immBytes(s) {
     // Sized bytes INCLUDE the c_push (8B = 2 instrs). small = movz+movk16
     // (8B) + push = 16; negative = 4-instr sign-extended (16B) + push = 24;
@@ -860,6 +857,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if startsWith(bop, "getProcAddress") { emit "40" }
         if startsWith(bop, "callDll0") { emit "20" }
         if startsWith(bop, "callDll1") { emit "28" }
+        if isLinuxPtyBuiltin(bop) == "1" { emit ((len(emitPtyStub(toInt(callArgc(ln)), bop, 0, 0)) / 3) + "") }
     }
     printErr("windows_arm64: unsupported IR op in M1: " + op + " (line " + (i + "") + ")\n")  exit(1)
 }
@@ -1924,7 +1922,7 @@ func emitSleepUs(sleepRva, thisOff) {
     c = c + e_ret()
     emit c
 }
-func emitShellRun(allocOff, concatOff, strIntOff, cmdPrefixRva, gshRva, cpRva, wfsoRva, gecRva, chRva, thisOff) {
+func emitShellRun(concatOff, strIntOff, cmdPrefixRva, cpRva, wfsoRva, gecRva, chRva, thisOff) {
     let h = sbNew()
     h = sbAppend(h, e_stp(29, 30, 31, -2) + e_subi(31, 31, 176))
     h = sbAppend(h, e_str8(0, 31, 17) + e_movr(1, 0))
@@ -1968,7 +1966,7 @@ func emitShellRun(allocOff, concatOff, strIntOff, cmdPrefixRva, gshRva, cpRva, w
     h = sbAppend(h, e_addi(31, 31, 176) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(h)
 }
-func emitStructGet(thisOff) {
+func emitStructGet() {
     let c = e_ldrb0(3, 2)
     c = c + e_subi(4, 3, 99) + e_cbz(4, 112)
     c = c + e_subi(4, 3, 100) + e_cbz(4, 96)
@@ -2197,7 +2195,7 @@ func memfdFindChunk(baseRva, tableRva, fdReg) {
     c = sbAppend(c, e_movz(11, 0) + e_ret() + e_ret())
     emit sbToString(c)
 }
-func emitMemfdCreate(thisOff, wspRva, wsInitRva, atoiRva, allocRva, memfdRva) {
+func emitMemfdCreate(thisOff, wsInitRva, atoiRva, allocRva, memfdRva) {
     let c = sbNew()
     c = sbAppend(c, wsPrologue(1, "0", 32, thisOff, wsInitRva, atoiRva))
     c = sbAppend(c, e_loadAbs(9, thisOff + len(sbToString(c)) / 3, memfdRva))
@@ -2216,7 +2214,7 @@ func emitMemfdCreate(thisOff, wspRva, wsInitRva, atoiRva, allocRva, memfdRva) {
     c = sbAppend(c, e_addi(31, 31, 32) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
 }
-func emitMmapShared(thisOff, wspRva, wsInitRva, atoiRva, memfdRva) {
+func emitMmapShared(thisOff, wsInitRva, atoiRva, memfdRva) {
     let c = sbNew()
     c = sbAppend(c, wsPrologue(2, "0,1", 32, thisOff, wsInitRva, atoiRva))
     c = sbAppend(c, memfdFindChunk(thisOff + len(sbToString(c)) / 3, memfdRva, 0))
@@ -2391,6 +2389,23 @@ func emitVkCall(argc, nameRva, slotRva, off, resRva) {
     emit sbToString(c)
 }
 
+func isLinuxPtyBuiltin(b) {
+    let key = "," + b + ","
+    if indexOf(",ptyMaster 1,ptySlaveName 1,ptySetSize 3,ioctl 3,ptyForkExec 2,waitChild 1,procAlive 1,", key) >= 0 { emit "1" }
+    emit "0"
+}
+func emitPtyStub(n, b, off, emptyRva) {
+    let c = sbNew()
+    c = sbAppend(c, e_addi(20, 20, n * 16))
+    if startsWith(b, "ptySlaveName") {
+        c = sbAppend(c, e_loadAbs(0, off + 4, emptyRva))
+    } else {
+        if startsWith(b, "procAlive") { c = sbAppend(c, e_movz(0, 1)) } else { c = sbAppend(c, e_movn(0, 0)) }
+    }
+    c = sbAppend(c, c_push())
+    emit sbToString(c)
+}
+
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, entryRva, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2, exportRva, exportSize, isDll) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
     let rdataRaw = roundUpN(len(rdataHx) / 3, 512)
@@ -2502,10 +2517,6 @@ func runIR(inFile, outFile) {
     let nImp = toInt(lineCount(impNameList))
     let STUB = 80 + nImp * 12
     // Thunk RVAs for the appended imports (index in impNameList).
-    let tFindNextFileA = RVA_TEXT + 80 + 25 * 12
-    let tFindClose = RVA_TEXT + 80 + 26 * 12
-    let tCreateProcessW = RVA_TEXT + 80 + 27 * 12
-    let tGetLastError = RVA_TEXT + 80 + 28 * 12
     let tGetExitCodeProcess = RVA_TEXT + 80 + 29 * 12
     let tSetEnvironmentVariableA = RVA_TEXT + 80 + 45 * 12
     let tGetSystemTimeAsFileTime = RVA_TEXT + 80 + 46 * 12
@@ -2743,6 +2754,7 @@ func runIR(inFile, outFile) {
     let VKPTR_RVA = RVA_DATA + 2560
     let VKMOD_RVA = RVA_DATA + 2624
     let impRva = RVA_RDATA + impOff
+    let emptyRva = RVA_RDATA + impOff + (nImp + 1) * 16 + 20
     let lcRva = RVA_RDATA + lcOff
     let iatRva = impRva + (nImp + 1) * 8
     let nlRva = RVA_RDATA + impOff + relNl
@@ -3151,6 +3163,11 @@ func runIR(inFile, outFile) {
             if startsWith(b, "fdSetNonblock") { code = sbAppend(code, emitCallArgs(1, sFdSetNonblock, off))  off = off + 20 }
             if startsWith(b, "memfdCreate") { code = sbAppend(code, emitCallArgs(1, sMemfdCreate, off))  off = off + 20 }
             if startsWith(b, "mmapShared") { code = sbAppend(code, emitCallArgs(2, sMmapShared, off))  off = off + 28 }
+            if isLinuxPtyBuiltin(b) == "1" {
+                let pc = emitPtyStub(toInt(callArgc(ln)), b, off, emptyRva)
+                code = sbAppend(code, pc)
+                off = off + len(pc) / 3
+            }
             if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl((RVA_TEXT + 80) - (off + 12)))  off = off + 16 }
             if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl(sAlloc - (off + 12)) + c_push())  off = off + 24 }
             if startsWith(b, "bufSetQwordAt ") {
@@ -3556,8 +3573,8 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitRandom(), 512)
     helpersHx = helpersHx + padTo(emitTimestamp(sStrInt, tGetSystemTimeAsFileTime, sTimestamp), 512)
     helpersHx = helpersHx + padTo(emitSleepUs(tSleep, sSleepUs), 512)
-    helpersHx = helpersHx + padTo(emitShellRun(sAlloc, sConcat, sStrInt, cmdPrefixRva, RVA_TEXT + 92, RVA_TEXT + 212, RVA_TEXT + 224, tGetExitCodeProcess, RVA_TEXT + 152, sShellRun), 512)
-    helpersHx = helpersHx + padTo(emitStructGet(sStructGet), 512)
+    helpersHx = helpersHx + padTo(emitShellRun(sConcat, sStrInt, cmdPrefixRva, RVA_TEXT + 212, RVA_TEXT + 224, tGetExitCodeProcess, RVA_TEXT + 152, sShellRun), 512)
+    helpersHx = helpersHx + padTo(emitStructGet(), 512)
     helpersHx = helpersHx + padTo(emitAtomicInc(), 512)
     helpersHx = helpersHx + padTo(emitThreadSpawn(sAlloc, tCreateThread, sThreadSpawn), 512)
     helpersHx = helpersHx + padTo(emitThreadJoin(RVA_TEXT + 224, RVA_TEXT + 152, sThreadJoin), 512)
@@ -3579,8 +3596,8 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitFdWrite(sFdWrite, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
     helpersHx = helpersHx + padTo(emitFdClose(sFdClose, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
     helpersHx = helpersHx + padTo(emitFdSetNonblock(sFdSetNonblock, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
-    helpersHx = helpersHx + padTo(emitMemfdCreate(sMemfdCreate, WSPTR_RVA, sWsInit, sAtoi, sAlloc, MEMFD_RVA), 512)
-    helpersHx = helpersHx + padTo(emitMmapShared(sMmapShared, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
+    helpersHx = helpersHx + padTo(emitMemfdCreate(sMemfdCreate, sWsInit, sAtoi, sAlloc, MEMFD_RVA), 512)
+    helpersHx = helpersHx + padTo(emitMmapShared(sMmapShared, sWsInit, sAtoi, MEMFD_RVA), 512)
     helpersHx = helpersHx + padTo(emitVkResolve(vkDllRva, VKMOD_RVA, RVA_TEXT + 164, RVA_TEXT + 176, sVkResolve), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
     // Full-layout invariant: the GC blob must land exactly at gcRva, or every
