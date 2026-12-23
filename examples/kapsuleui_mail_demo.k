@@ -125,17 +125,16 @@ just run {
     let threads = threadList(src)
     print("threads: " + groupListCount(threads) + " groups, unread=" + groupUnreadTotal(threads) + ", first=" + groupLabel(groupAt(threads, 0)) + " x" + groupCount(groupAt(threads, 0)) + " idx=" + groupIndexes(groupAt(threads, 0)))
 
-    let tv = view(0, 0, 240, 160, iceSurface(dark))
-    let ti = 5
-    while ti >= 0 {
-        tv = addSubview(tv, groupRowView(groupAt(threads, ti), ti, 0, ti * 24, 240, 24, dark))
-        ti -= 1
-    }
+    let tv = groupListVirtual(threads, 0, 0, 240, 160, 24, 0, 0, dark)
     let ts = surface(240, 160)
     viewDisplayRect(tv, ts, 0, 0)
     demoCheck("thread count", groupListCount(threads) == 21)
     demoCheck("thread unread total", groupUnreadTotal(threads) == 7)
     demoCheck("thread re: merged", groupCount(groupAt(threads, 0)) == 2)
+    demoCheck("thread list virtualized", subviewCount(tv) == 7)
+    demoCheck("thread virtual first row", toInt(viewTag(subviewAt(tv, 0))) == 1)
+    let tvScrolled = groupListVirtual(threads, 0, 0, 240, 160, 24, 24, 0, dark)
+    demoCheck("thread virtual scrolled", subviewCount(tvScrolled) == 7 && toInt(viewTag(subviewAt(tvScrolled, 0))) == 2)
     demoCheck("thread row painted", surfacePixel(ts, 10, 40) == iceSurface(dark))
     demoCheck("thread badge painted", surfacePixel(ts, 220, 8) == iceAccent(dark))
 

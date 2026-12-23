@@ -155,7 +155,9 @@ as-is and stays untouched.
   (`"sender"`, `"folder"`), `threadList`, group accessors
   (`groupCount`/`groupUnread`/`groupIndexes`/...), expand/collapse, and
   `messageSourceFilter` to open a thread in a message list; `groupRowView` /
-  `groupListBuild` render the grouped rows.
+  `groupListBuild` render the grouped rows, and `groupListVirtual` windows
+  them with the same row math as the message list
+  (`groupListFirstRow`/`groupListEndRow`, scroll clamping, overscan).
 - **Rich compose and edit:** `compose()` with to/cc/bcc/subject/body,
   caret motion, insert/backspace/delete, styled spans
   (`composeSetStyle`, `composeSpanAt`), undo/redo, attachments, validation
@@ -191,7 +193,8 @@ swipe actions and their source-interface wiring;
 `tests/test_kapsuleui_mail_source_interface.k` covers the adapter protocol
 and swaps a second source shape behind the controls;
 `tests/test_kapsuleui_mail_app.k` drives the assembled app end to end on both
-adapters.
+adapters; `tests/test_kapsuleui_mail_group_virtual.k` covers the virtualized
+grouped list.
 `examples/kapsuleui_mail_demo.k` exercises all of them with fake data.
 
 ## Examples and tests
@@ -206,6 +209,7 @@ KCC="$PWD/bootstrap/kcc_driver_macos_aarch64"
 "$KCC" tests/test_kapsuleui_mail_swipe.k -o /tmp/kapsuleui_swipe_test && /tmp/kapsuleui_swipe_test # [PASS] kapsuleui mail swipe
 "$KCC" tests/test_kapsuleui_mail_source_interface.k -o /tmp/kapsuleui_srcif_test && /tmp/kapsuleui_srcif_test # [PASS] kapsuleui mail source interface
 "$KCC" tests/test_kapsuleui_mail_app.k -o /tmp/kapsuleui_app_test && /tmp/kapsuleui_app_test # [PASS] kapsuleui mail app
+"$KCC" tests/test_kapsuleui_mail_group_virtual.k -o /tmp/kapsuleui_gv_test && /tmp/kapsuleui_gv_test # [PASS] kapsuleui group virtual
 "$KCC" examples/kapsuleui_mail_app.k -o /tmp/kapsuleui_mail_app && /tmp/kapsuleui_mail_app # app-ok
 "$KCC" examples/kapsuleui_mail_demo.k -o /tmp/kapsuleui_mail_demo && /tmp/kapsuleui_mail_demo # demo-ok
 "$KCC" examples/kapsuleui_present.k -o /tmp/kapsuleui_present                      # see Known limits

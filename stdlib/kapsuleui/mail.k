@@ -579,30 +579,41 @@ func messageListSetOverscan(l, rows) {
     emit setField(l, "overscan", r)
 }
 
-func messageListFirstRow(l) {
-    let n = messageListCount(l)
+// Shared row-window math: half-open [first, end) for a count of fixed-height
+// rows in a viewport at a scroll offset (used by the message list and by the
+// grouped thread list).
+func _rowWindowFirst(count, rowHeight, scroll, overscan) {
+    let n = toInt(count)
     if n <= 0 { emit 0 }
-    let rh = toInt(messageListRowHeight(l))
+    let rh = toInt(rowHeight)
     if rh < 1 { rh = 1 }
-    let f = messageListScroll(l) / rh
-    f -= messageListOverscan(l)
+    let f = toInt(scroll) / rh
+    f -= toInt(overscan)
     if f < 0 { f = 0 }
     emit f
 }
 
-func messageListEndRow(l) {
-    let n = messageListCount(l)
+func _rowWindowEnd(count, rowHeight, height, scroll, overscan) {
+    let n = toInt(count)
     if n <= 0 { emit 0 }
-    let rh = toInt(messageListRowHeight(l))
+    let rh = toInt(rowHeight)
     if rh < 1 { rh = 1 }
-    if messageListHeight(l) <= 0 { emit messageListFirstRow(l) }
-    let bottom = messageListScroll(l) + messageListHeight(l)
+    if toInt(height) <= 0 { emit _rowWindowFirst(n, rh, scroll, overscan) }
+    let bottom = toInt(scroll) + toInt(height)
     let e = (bottom + rh - 1) / rh
-    e += messageListOverscan(l)
+    e += toInt(overscan)
     if e > n { e = n }
-    let f = messageListFirstRow(l)
+    let f = _rowWindowFirst(n, rh, scroll, overscan)
     if e < f { e = f }
     emit e
+}
+
+func messageListFirstRow(l) {
+    emit _rowWindowFirst(messageListCount(l), messageListRowHeight(l), messageListScroll(l), messageListOverscan(l))
+}
+
+func messageListEndRow(l) {
+    emit _rowWindowEnd(messageListCount(l), messageListRowHeight(l), messageListHeight(l), messageListScroll(l), messageListOverscan(l))
 }
 
 func messageListVisibleRows(l) {
@@ -1127,6 +1138,52 @@ func groupListBuild(head, x, y, width, rowHeight, dark) {
     let i = n - 1
     while i >= 0 {
         box = addSubview(box, groupRowView(groupAt(head, i), i, 0, i * rh, width, rh, dark))
+        i -= 1
+    }
+    emit box
+}
+
+// ── virtualized grouped list ───────────────────────────────────
+//  Same window math as the message list, applied to group rows: only the
+//  rows inside the viewport (plus overscan) are materialized.
+
+func groupListContentHeight(head, rowHeight) {
+    emit groupListCount(head) * toInt(rowHeight)
+}
+
+func groupListMaxScroll(head, rowHeight, height) {
+    emit _mailMax(0, groupListContentHeight(head, rowHeight) - toInt(height))
+}
+
+func groupListScrollClamped(head, rowHeight, height, scroll) {
+    emit _mailClamp(scroll, 0, groupListMaxScroll(head, rowHeight, height))
+}
+
+func groupListFirstRow(head, height, rowHeight, scroll, overscan) {
+    emit _rowWindowFirst(groupListCount(head), rowHeight, groupListScrollClamped(head, rowHeight, height, scroll), overscan)
+}
+
+func groupListEndRow(head, height, rowHeight, scroll, overscan) {
+    emit _rowWindowEnd(groupListCount(head), rowHeight, height, groupListScrollClamped(head, rowHeight, height, scroll), overscan)
+}
+
+func groupListVisibleRows(head, height, rowHeight, scroll, overscan) {
+    emit groupListEndRow(head, height, rowHeight, scroll, overscan) - groupListFirstRow(head, height, rowHeight, scroll, overscan)
+}
+
+// Rows keep their group index as tag (i + 1); head subview = first visible.
+func groupListVirtual(head, x, y, width, height, rowHeight, scroll, overscan, dark) {
+    let h = toInt(height)
+    if h < 0 { h = 0 }
+    let rh = toInt(rowHeight)
+    if rh < 1 { rh = 1 }
+    let off = groupListScrollClamped(head, rh, h, scroll)
+    let first = _rowWindowFirst(groupListCount(head), rh, off, overscan)
+    let end = _rowWindowEnd(groupListCount(head), rh, h, off, overscan)
+    let box = view(x, y, width, h, iceSurface(dark))
+    let i = end - 1
+    while i >= first {
+        box = addSubview(box, groupRowView(groupAt(head, i), i, 0, i * rh - off, width, rh, dark))
         i -= 1
     }
     emit box
