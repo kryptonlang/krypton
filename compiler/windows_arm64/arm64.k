@@ -683,6 +683,12 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if cn == "getProcAddress" { emit "40" }
         if cn == "callDll0" { emit "20" }
         if cn == "callDll1" { emit "28" }
+        if cn == "vkEnumerateInstanceVersion" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
+        if cn == "vkCreateInstance" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
+        if cn == "vkDestroyInstance" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
+        if cn == "vkEnumerateInstanceExtensionProperties" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
+        if cn == "vkEnumeratePhysicalDevices" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
+        if cn == "vkGetPhysicalDeviceProperties" { emit ((toInt(callArgc(ln)) * 20 + 76) + "") }
         if cn == "CreateDirectoryA" {
             // sMkDirA override: argc=1 (path only, "0" folded) or 2
             // (path, sa): pop args, bl sMkDirA, push = argc*8 + 12.
@@ -2329,6 +2335,62 @@ func emitFdSetNonblock(thisOff, wspRva, wsInitRva, atoiRva, memfdRva) {
     emit sbToString(c)
 }
 
+
+func emitVkResolve(vkDllRva, vkModRva, loadLibRva, getProcRva, thisOff) {
+    let rb = thisOff + 28
+    let res = sbNew()
+    res = sbAppend(res, e_loadAbs(10, rb + len(sbToString(res)) / 3, vkModRva))
+    res = sbAppend(res, e_ldr0(11, 10))
+    res = sbAppend(res, e_cbnz(11, 28))
+    res = sbAppend(res, e_loadAbs(0, rb + len(sbToString(res)) / 3, vkDllRva))
+    res = sbAppend(res, e_bl(loadLibRva - (rb + len(sbToString(res)) / 3)))
+    res = sbAppend(res, e_str0(0, 10))
+    res = sbAppend(res, e_cbz(0, 28))
+    res = sbAppend(res, e_movr(11, 0))
+    res = sbAppend(res, e_movr(0, 11) + e_movr(1, 25))
+    res = sbAppend(res, e_bl(getProcRva - (rb + len(sbToString(res)) / 3)))
+    res = sbAppend(res, e_cbz(0, 8))
+    res = sbAppend(res, e_str0(0, 26))
+    let resLen = len(sbToString(res)) / 3
+    let c = sbNew()
+    c = sbAppend(c, e_stp(29, 30, 31, -2) + e_stp(25, 26, 31, -2) + e_stp(27, 28, 31, -2))
+    c = sbAppend(c, e_movr(25, 0) + e_movr(26, 1))
+    c = sbAppend(c, e_ldr0(9, 26))
+    c = sbAppend(c, e_cbnz(9, 8 + resLen))
+    c = sbAppend(c, sbToString(res))
+    c = sbAppend(c, e_b(8))
+    c = sbAppend(c, e_movr(0, 9))
+    c = sbAppend(c, e_ldp(28, 27, 31, 2) + e_ldp(26, 25, 31, 2) + e_ldp(29, 30, 31, 2) + e_ret())
+    emit sbToString(c)
+}
+func emitVkCall(argc, nameRva, slotRva, off, resRva) {
+    let c = sbNew()
+    c = sbAppend(c, e_loadAbs(0, off, nameRva))
+    c = sbAppend(c, e_loadAbs(1, off + 8, slotRva))
+    c = sbAppend(c, e_bl(resRva - (off + 16)))
+    let succBase = off + 24
+    let succ = sbNew()
+    let bp = argc - 1
+    while bp >= 0 {
+        succ = sbAppend(succ, e_ldr0(bp, 20) + e_addi(20, 20, 16))
+        bp = bp - 1
+    }
+    let ui = 0
+    while ui < argc {
+        succ = sbAppend(succ, e_tst1(ui) + e_beq(8) + e_asrImm1(ui, ui))
+        ui = ui + 1
+    }
+    let sp = succBase + len(sbToString(succ)) / 3
+    succ = sbAppend(succ, e_loadAbs(16, sp, slotRva) + e_ldr0(16, 16) + e_blr(16))
+    succ = sbAppend(succ, e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())
+    succ = sbAppend(succ, e_b(20))
+    let succLen = len(sbToString(succ)) / 3
+    c = sbAppend(c, e_cbz(0, 4 + succLen))
+    c = sbAppend(c, sbToString(succ))
+    c = sbAppend(c, e_addi(20, 20, argc * 16) + e_movn(0, 0) + c_push())
+    emit sbToString(c)
+}
+
 func emitPE1(csum, textHx, rdataHx, dataHx, textVa, entryRva, rdataVa, pdataVa, relocVa, dataVa, dataVsize, impRva, lcRva, relocHx2, exportRva, exportSize, isDll) {
     let textRaw = roundUpN(len(textHx) / 3, 512)
     let rdataRaw = roundUpN(len(rdataHx) / 3, 512)
@@ -2517,7 +2579,7 @@ func runIR(inFile, outFile) {
 
     // Section RVAs (must match emitPE1's layout math).
     let helperBaseRVA = RVA_TEXT + STUB + codeSize
-    let gcRva = helperBaseRVA + 42496   // 83 x 512B slots: 52 original + 11 parity + 20 winsock/fd
+    let gcRva = helperBaseRVA + 43008   // 84 x 512B slots: 52 original + 11 parity + 20 winsock/fd + sVkResolve
     let sAlloc = helperBaseRVA
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
@@ -2600,8 +2662,9 @@ func runIR(inFile, outFile) {
     let sFdSetNonblock = helperBaseRVA + 40960
     let sMemfdCreate = helperBaseRVA + 41472
     let sMmapShared = helperBaseRVA + 41984
+    let sVkResolve = helperBaseRVA + 42496
     let gcSlotRva = gcRva + 864
-    let textRaw = roundUpN(STUB + codeSize + 42496 + 1280, 512)
+    let textRaw = roundUpN(STUB + codeSize + 43008 + 1280, 512)
     let RVA_RDATA = RVA_TEXT + roundUpN(textRaw, 4096)
     let relStr = (nImp + 1) * 16 + 40
     let relDll = relStr
@@ -2635,7 +2698,21 @@ func runIR(inFile, outFile) {
     let wsOptOff = wsAcceptOff + len(wsAccept) + 1
     let wsIoctlOff = wsOptOff + len(wsOpt) + 1
     let wsErrOff = wsIoctlOff + len(wsIoctl) + 1
-    let relLc = wsErrOff + len(wsErr) + 1
+    let vkDll = "vulkan-1.dll"
+    let vkEnumVer = "vkEnumerateInstanceVersion"
+    let vkCreate = "vkCreateInstance"
+    let vkDestroy = "vkDestroyInstance"
+    let vkEnumExt = "vkEnumerateInstanceExtensionProperties"
+    let vkEnumPhys = "vkEnumeratePhysicalDevices"
+    let vkGetProps = "vkGetPhysicalDeviceProperties"
+    let vkDllOff = wsErrOff + len(wsErr) + 1
+    let vkEnumVerOff = vkDllOff + len(vkDll) + 1
+    let vkCreateOff = vkEnumVerOff + len(vkEnumVer) + 1
+    let vkDestroyOff = vkCreateOff + len(vkCreate) + 1
+    let vkEnumExtOff = vkDestroyOff + len(vkDestroy) + 1
+    let vkEnumPhysOff = vkEnumExtOff + len(vkEnumExt) + 1
+    let vkGetPropsOff = vkEnumPhysOff + len(vkEnumPhys) + 1
+    let relLc = vkGetPropsOff + len(vkGetProps) + 1
     if relLc % 8 > 0 { relLc = relLc + (8 - relLc % 8) }
     let impOff = strBytes + fieldBytes
     if impOff % 8 > 0 { impOff = impOff + (8 - impOff % 8) }
@@ -2663,6 +2740,8 @@ func runIR(inFile, outFile) {
     let WSPTR_RVA = RVA_DATA + 1024
     let WSADATA_RVA = RVA_DATA + 1536
     let MEMFD_RVA = RVA_DATA + 2048
+    let VKPTR_RVA = RVA_DATA + 2560
+    let VKMOD_RVA = RVA_DATA + 2624
     let impRva = RVA_RDATA + impOff
     let lcRva = RVA_RDATA + lcOff
     let iatRva = impRva + (nImp + 1) * 8
@@ -2681,6 +2760,13 @@ func runIR(inFile, outFile) {
     let wsOptRva = RVA_RDATA + impOff + wsOptOff
     let wsIoctlRva = RVA_RDATA + impOff + wsIoctlOff
     let wsErrRva = RVA_RDATA + impOff + wsErrOff
+    let vkDllRva = RVA_RDATA + impOff + vkDllOff
+    let vkEnumVerRva = RVA_RDATA + impOff + vkEnumVerOff
+    let vkCreateRva = RVA_RDATA + impOff + vkCreateOff
+    let vkDestroyRva = RVA_RDATA + impOff + vkDestroyOff
+    let vkEnumExtRva = RVA_RDATA + impOff + vkEnumExtOff
+    let vkEnumPhysRva = RVA_RDATA + impOff + vkEnumPhysOff
+    let vkGetPropsRva = RVA_RDATA + impOff + vkGetPropsOff
     let wsNamesCsv = (wsStartupRva + "") + "\n" + (wsSocketRva + "") + "\n" + (wsConnectRva + "") + "\n" + (wsSendRva + "") + "\n" + (wsRecvRva + "") + "\n" + (wsCloseRva + "") + "\n" + (wsBindRva + "") + "\n" + (wsListenRva + "") + "\n" + (wsAcceptRva + "") + "\n" + (wsOptRva + "") + "\n" + (wsIoctlRva + "") + "\n" + (wsErrRva + "")
     let opTopRva = RVA_DATA + OPTOP_OFF
 
@@ -2877,6 +2963,36 @@ func runIR(inFile, outFile) {
             else if cn == "callDll0" { code = sbAppend(code, e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 20 }
             else if cn == "callDll1" { code = sbAppend(code, e_ldr0(0, 20) + e_addi(20, 20, 16) + e_ldr0(16, 20) + e_addi(20, 20, 16) + e_blr(16) + e_subi(20, 20, 16) + e_str0(0, 20))  off = off + 28 }
             else if cn == "writeBytes" { code = sbAppend(code, c_pop0() + c_pop1() + e_bl(sWriteBytes - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
+            else if cn == "vkEnumerateInstanceVersion" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkEnumVerRva, VKPTR_RVA, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
+            else if cn == "vkCreateInstance" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkCreateRva, VKPTR_RVA + 8, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
+            else if cn == "vkDestroyInstance" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkDestroyRva, VKPTR_RVA + 16, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
+            else if cn == "vkEnumerateInstanceExtensionProperties" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkEnumExtRva, VKPTR_RVA + 24, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
+            else if cn == "vkEnumeratePhysicalDevices" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkEnumPhysRva, VKPTR_RVA + 32, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
+            else if cn == "vkGetPhysicalDeviceProperties" {
+                let va = toInt(callArgc(ln))
+                code = sbAppend(code, emitVkCall(va, vkGetPropsRva, VKPTR_RVA + 40, off, sVkResolve))
+                off = off + va * 20 + 76
+            }
             else if cn == "CreateDirectoryA" {
                 // Route through sMkDirA: lpSecurityAttributes must be a real
                 // NULL, not the literal "0" string the stdlib passes. Stack:
@@ -3035,7 +3151,6 @@ func runIR(inFile, outFile) {
             if startsWith(b, "fdSetNonblock") { code = sbAppend(code, emitCallArgs(1, sFdSetNonblock, off))  off = off + 20 }
             if startsWith(b, "memfdCreate") { code = sbAppend(code, emitCallArgs(1, sMemfdCreate, off))  off = off + 20 }
             if startsWith(b, "mmapShared") { code = sbAppend(code, emitCallArgs(2, sMmapShared, off))  off = off + 28 }
-            if startsWith(b, "hex") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_bl(sHex - (off + 12)) + c_push())  off = off + 24 }
             if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl((RVA_TEXT + 80) - (off + 12)))  off = off + 16 }
             if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl(sAlloc - (off + 12)) + c_push())  off = off + 24 }
             if startsWith(b, "bufSetQwordAt ") {
@@ -3466,6 +3581,7 @@ func runIR(inFile, outFile) {
     helpersHx = helpersHx + padTo(emitFdSetNonblock(sFdSetNonblock, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
     helpersHx = helpersHx + padTo(emitMemfdCreate(sMemfdCreate, WSPTR_RVA, sWsInit, sAtoi, sAlloc, MEMFD_RVA), 512)
     helpersHx = helpersHx + padTo(emitMmapShared(sMmapShared, WSPTR_RVA, sWsInit, sAtoi, MEMFD_RVA), 512)
+    helpersHx = helpersHx + padTo(emitVkResolve(vkDllRva, VKMOD_RVA, RVA_TEXT + 164, RVA_TEXT + 176, sVkResolve), 512)
     let textHx = stub + codeHx + helpersHx + emitGcBlob()
     // Full-layout invariant: the GC blob must land exactly at gcRva, or every
     // helper address baked into the code is wrong.
@@ -3540,7 +3656,10 @@ func runIR(inFile, outFile) {
         + asc(wsDll) + "x00" + asc(wsStartup) + "x00" + asc(wsSocket) + "x00" + asc(wsConnect) + "x00"
         + asc(wsSend) + "x00" + asc(wsRecv) + "x00" + asc(wsClose) + "x00" + asc(wsBind) + "x00"
         + asc(wsListen) + "x00" + asc(wsAccept) + "x00" + asc(wsOpt) + "x00" + asc(wsIoctl) + "x00"
-        + asc(wsErr) + "x00" + zeros(relLc - (wsErrOff + len(wsErr) + 1))
+        + asc(wsErr) + "x00"
+        + asc(vkDll) + "x00" + asc(vkEnumVer) + "x00" + asc(vkCreate) + "x00" + asc(vkDestroy) + "x00"
+        + asc(vkEnumExt) + "x00" + asc(vkEnumPhys) + "x00" + asc(vkGetProps) + "x00"
+        + zeros(relLc - (vkGetPropsOff + len(vkGetProps) + 1))
     let lcHx = w32le(152) + w32le(0) + w16le(0) + w16le(0)
         + w32le(0) + w32le(0) + w32le(0)
         + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0) + w64le(0, 0)
