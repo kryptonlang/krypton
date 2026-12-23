@@ -3,6 +3,33 @@
 Measured against the macOS-native pipeline. Runtime entries were actually run
 in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 
+## Windows ARM64 parity gate (2.5.0)
+
+Applicability: the `tests/test_*.k` corpus (105 files) minus two macOS-only
+Objective-C runtime tests **excluded by design** (not failures):
+
+- `test_objc_smoke`
+- `test_objk_full`
+
+Both tests require Apple's Objective-C runtime (libobjc/CoreFoundation; `k:objc`
+and, in `test_objc_smoke`, `head:objc`): `objc_getClass`, `class_getName`,
+`class_addMethod`, `objc_registerClassPair`, selector lookup/message sends,
+autorelease pools, and zeroing weak references. No Objective-C runtime or
+CoreFoundation exists on Windows; Apple-runtime interop stays macOS-only per
+`compiler/windows_arm64/README.md` M5. These two tests are therefore recorded
+as excluded-by-design and are not counted in the Windows parity gate. No
+Windows Objective-C runtime is being built. Windows Objective-K evidence
+remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
+
+- Applicable corpus: **103** (105 `tests/test_*.k` − 2 excluded-by-design).
+- Windows parity gate (host PE build, 2026-12-23, `arm64_host`): **103 of 103
+  applicable built clean** (0 failed; 0 sizing/drift warnings; all 103 PE
+  headers verified ARM64 `0xaa64`).
+- Guest runtime verification of the 103 applicable PEs: **pending / unverified**
+  (the guest VM was not used in the 2026-12-23 packets). Guest runner:
+  `scripts/windows_arm64_gate.ps1` (same exclusion list, asserts 103 applicable
+  PEs are present, prints `excluded-by-design` and `GATE: PASS/FAIL`).
+
 | Area | Status | Evidence | Blocker |
 |---|---|---|---|
 | Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
@@ -39,7 +66,7 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 | `readLine` | implemented and runtime-proven (`test_readline`: `Hello, hello world!`) |
 | `rawAlloc`/`rawFree`/`rawRealloc` | 3 |
 | `sockMake`, `sockConnect`, `memfdCreate`, `ptyMaster`, `unixConnect`, `shellRun` | POSIX-only: not applicable to Windows |
-| `objc_getClass` | macOS-only |
+| `objc_getClass` | macOS-only — `test_objc_smoke` and `test_objk_full` excluded-by-design from the Windows gate |
 | `vkEnumerateInstanceVersion` | KapsuleUI Vulkan bridge |
 | `hex`, `bufGetQword`, `fround`, `range`, `parseInt` | 1 each (several now implemented) |
 | `EXPORT` | implemented |
@@ -77,7 +104,7 @@ this-stretch evidence is marked "(proved)", documented-but-not-rerun is
 | macOS arm64 | pass (proved: 2.5.0 self-host rebuilt and run 2026-12-12/13; gates 71/8 native, 19 driver) | pass (doc: 109-check gate; not rerun this stretch) | pass (doc: ObjC/AppKit native path; not rerun this stretch) | pass (doc: present example verified 2026-12-12; not rerun this stretch) |
 | Linux aarch64 | pass (proved: seed self-host of wide-int compile.k green in kernel-dev 2026-12-13; 2.5.0 frontend shipped in-tree) | pass (doc: 17/17 native AArch64 per kryptos skill; not rerun this stretch) | pass (doc: live under weston, configure acked; not rerun this stretch) | pass (doc: 120-frame Wayland demo; not rerun this stretch) |
 | Linux x86_64 | pass (doc: 2.5.0 frontend/host commit c08424dc0; gate doc 0dce9441e) | partial (doc: 12/17 under QEMU — pre-existing x86_64 frontend limitation) | partial (doc: smoke green 2026-12-12, commit 0dce9441e) | unknown |
-| Windows ARM64 | **pass — full macOS native gate mirrored, re-verified 2026-12-18 with min/max/range builtins (82+1 stdin = 83 guest-run, 82 rc=0 green + readline green via pipe; corpus grew to 98 with other agents' tests)**: vs macOS 79/0/13 — all 79 macOS-passing tests pass here, +9 macOS-skips pass (bytes_win, conpty_win, dll_exports, fs_extended, process_win_argv, settings, bytes, kapsuleui_vk_win, kweb-era), test_readline green with piped stdin; settings round-trip green (sMkDirA NULL-SA + GetFileAttributesA string contract + LR save/restore). Red: 3 FE (choc_dispatch, kweb_cli, objk_full — rc=99 silent, handoff brief committed 653f4c64a), 15 build (unsupported BUILTINs: for_in[range—NOW FIXED, see green]/script_k/shellrun/shellrun_exit/try_catch/THROW/process_win/conpty_win/unixconnect/linux_*; structGet; objc_getClass; vkEnumerateInstanceVersion) | pass (proved: libobjk runtime `[PASS]` in guest; test_objk_full FE-red rc=99 this run — recorded) | missing (measured 2026-12-17: all 4 socam modules FE-red rc=99 silent; no Win32 sibling; bridge gate requires Darwin arm64; no ARM64 driver) | pass (proved 2026-12-14: core smoke 13/13 `[PASS]` in guest incl. Kryptic Ice accents; Vulkan bridge probe live - loader 1.3.301 resolved via loadLibrary/getProcAddress/callDll1, rc=0; full GPU instance/device/swapchain path beyond the probe unverified) |
+| Windows ARM64 | **host PE build gate 103/103 applicable clean (2026-12-23; `tests/test_*.k` = 105, 2 excluded-by-design: `test_objc_smoke`, `test_objk_full` — macOS-only Objective-C runtime/CoreFoundation; Apple-runtime interop is macOS-only per README M5); guest runtime re-verification pending** (prior guest run 2026-12-18, corpus 98: 82+1 stdin = 83 guest-run, 82 rc=0 green + readline green via pipe; settings round-trip green). 2026-12-23 host-gate closure: rc=99 frontend fixed (a5b2f8590) and backend gaps closed (d19ef323e, f443399ed, 7ac40dac4); 103/103 applicable built clean with 0 sizing/drift warnings | pass (proved: libobjk runtime `[PASS]` in guest; `test_objc_smoke`/`test_objk_full` excluded-by-design from Windows gate — macOS ObjC/CoreFoundation runtime; Windows ObjK evidence = objkwin + `test_libobjk_windows_arm64`) | missing (measured 2026-12-17: all 4 socam modules FE-red rc=99 silent; no Win32 sibling; bridge gate requires Darwin arm64; no ARM64 driver) | pass (proved 2026-12-14: core smoke 13/13 `[PASS]` in guest incl. Kryptic Ice accents; Vulkan bridge probe live - loader 1.3.301 resolved via loadLibrary/getProcAddress/callDll1, rc=0; full GPU instance/device/swapchain path beyond the probe unverified) |
 | Windows x86_64 | unknown (toolchain last reported 2.3.0; not exercised for 2.5.0) | unknown | unknown | unknown |
 
 Wide-literal note: `KCC_WIDE_INT=1` frontend gate + Windows ARM64
