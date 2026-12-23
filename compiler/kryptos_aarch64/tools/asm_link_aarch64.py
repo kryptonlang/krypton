@@ -99,7 +99,10 @@ def enc_ldp_post(rt1, rt2, rn, imm):
     return 0xA8C00000 | (((imm // 8) & 0x7F) << 15) | (rt2 << 10) | (rn << 5) | rt1
 
 
-WFE = 0xD503203F
+YIELD = 0xD503203F
+WFE = 0xD503205F
+WFI = 0xD503207F
+SEV = 0xD503209F
 ERET = 0xD69F03E0
 RET = 0xD65F03C0
 
@@ -245,10 +248,14 @@ def encode_insn(op, args, pc, addr_of, lineno, path):
         if op == "ldp" and not pre:
             return enc_ldp_post(rt1, rt2, rn, imm)
         raise ValueError("unsupported %s form: %s" % (op, rest))
+    if op == "yield":
+        return YIELD
     if op == "wfe":
         return WFE
     if op == "wfi":
-        return 0xD503205F
+        return WFI
+    if op == "sev":
+        return SEV
     if op == "eret":
         return ERET
     if op == "ret":
