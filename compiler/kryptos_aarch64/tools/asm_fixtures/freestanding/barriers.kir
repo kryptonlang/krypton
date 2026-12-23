@@ -1,0 +1,10 @@
+FREESTANDING
+FUNC barriers 0
+DSB sy
+DSB ish
+DSB ishst
+DMB ish
+DMB ishld
+ISB
+WFI
+END

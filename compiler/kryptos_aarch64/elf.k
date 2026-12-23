@@ -2758,8 +2758,9 @@ just run {
     }
     let asmScan = 0
     while asmScan < nlines {
-        if opcode(getLine(ir, asmScan)) == "ASM" {
-            printErr("elf: error: ASM opcode requires FREESTANDING mode (inline asm is freestanding-only)\n")
+        let sop = opcode(getLine(ir, asmScan))
+        if sop == "ASM" || sop == "DSB" || sop == "DMB" || sop == "ISB" || sop == "WFI" || startsWith(sop, "MMIO") {
+            printErr("elf: error: op '" + sop + "' requires FREESTANDING mode (inline asm / MMIO / barrier intrinsics are freestanding-only)\n")
             exit("1")
         }
         asmScan = asmScan + 1
@@ -3749,6 +3750,146 @@ func asmWordsHex(rest) {
     emit sbToString(out)
 }
 
+// ── Gate 2 Slice C: freestanding MMIO + barrier intrinsics ──────────────────
+// IR ops (FREESTANDING only, lowered by tools/freestanding_aarch64.py):
+//   MMIOLD8/16/32/64 <addr>          volatile load  -> x0
+//   MMIOST8/16/32/64 <addr> <val>    volatile store
+//   DSB <opt>  DMB <opt>  ISB  WFI   barriers / wait-for-interrupt
+// Pattern: address materialized into x9 (movz lowest non-zero 16-bit chunk +
+// movk remaining), value into x10, then ldrb/ldrh/ldr w/ldr x [x9] or
+// strb/strh/str w/str x. Immediates are decimal in 0..0x7EFFFFFF (below the
+// self-host int/pointer tag threshold 0x7F000000).
+func fsArg1(rest) {
+    let p = indexOf(rest, " ")
+    if p < 0 { emit rest }
+    emit substring(rest, 0, toInt(p))
+}
+func fsArg2(rest) {
+    let p = indexOf(rest, " ")
+    if p < 0 { emit "" }
+    emit substring(rest, toInt(p) + 1, len(rest))
+}
+// Materialize v (0..0x7EFFFFFF) into Xd: movz lowest non-zero 16-bit chunk,
+// movk the remaining non-zero chunk. 1 or 2 instructions.
+func fsMatImm(d, v) {
+    let c0 = v % 65536
+    let c1 = (v / 65536) % 65536
+    if c0 == 0 {
+        if c1 == 0 { emit e_movz(d, 0) }
+        emit e_movzHi(d, c1)
+    }
+    if c1 == 0 { emit e_movz(d, c0) }
+    emit e_movz(d, c0) + e_movk16(d, c1)
+}
+func fsMatBytes(v) {
+    let c0 = v % 65536
+    let c1 = (v / 65536) % 65536
+    if c1 == 0 { emit 4 }
+    if c0 == 0 { emit 4 }
+    emit 8
+}
+func fsLdrb(rt, rn) { emit wordHL(14656 + rn, rt) }         // ldrb Wt,[Xn]
+func fsLdrh(rt, rn) { emit wordHL(31040 + rn, rt) }         // ldrh Wt,[Xn]
+func fsLdrw(rt, rn) { emit wordHL(47424 + rn, rt) }         // ldr  Wt,[Xn]
+func fsLdrx(rt, rn) { emit wordHL(63808, rn * 32 + rt) }    // ldr  Xt,[Xn]
+func fsStrb(rt, rn) { emit wordHL(14592, rn * 32 + rt) }    // strb Wt,[Xn]
+func fsStrh(rt, rn) { emit wordHL(30976, rn * 32 + rt) }    // strh Wt,[Xn]
+func fsStrw(rt, rn) { emit wordHL(47360, rn * 32 + rt) }    // str  Wt,[Xn]
+func fsStrx(rt, rn) { emit wordHL(63744, rn * 32 + rt) }    // str  Xt,[Xn]
+func fsBarrierOpt(name) {
+    if name == "sy" { emit 15 }
+    if name == "ish" { emit 11 }
+    if name == "ishst" { emit 10 }
+    if name == "ishld" { emit 9 }
+    if name == "nsh" { emit 7 }
+    if name == "nshst" { emit 6 }
+    if name == "nshld" { emit 5 }
+    if name == "osh" { emit 3 }
+    if name == "oshst" { emit 2 }
+    if name == "oshld" { emit 1 }
+    if name == "ld" { emit 13 }
+    if name == "st" { emit 14 }
+    printErr("elf: error: freestanding: unknown barrier option '" + name + "'\n")
+    exit("1")
+}
+func fsCheckAddr(v) {
+    if v < 0 || v > 2130706431 {
+        printErr("elf: error: freestanding: immediate out of range for address\n")
+        exit("1")
+    }
+    emit v
+}
+func fsCheckVal(v, hi, what) {
+    if v < 0 || v > hi {
+        printErr("elf: error: freestanding: immediate out of range for " + what + " store value\n")
+        exit("1")
+    }
+    emit v
+}
+func fsOpSize(ln) {
+    let op = opcode(ln)
+    let rest = operand(ln)
+    if op == "MMIOLD8" || op == "MMIOLD16" || op == "MMIOLD32" || op == "MMIOLD64" {
+        emit fsMatBytes(toInt(fsArg1(rest))) + 4
+    }
+    if op == "MMIOST8" || op == "MMIOST16" || op == "MMIOST32" || op == "MMIOST64" {
+        emit fsMatBytes(toInt(fsArg1(rest))) + fsMatBytes(toInt(fsArg2(rest))) + 4
+    }
+    if op == "DSB" || op == "DMB" || op == "ISB" || op == "WFI" { emit 4 }
+    emit 0
+}
+func fsOpEmit(ln) {
+    let op = opcode(ln)
+    let rest = operand(ln)
+    if op == "MMIOLD8" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        emit fsMatImm(9, a) + fsLdrb(0, 9)
+    }
+    if op == "MMIOLD16" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        emit fsMatImm(9, a) + fsLdrh(0, 9)
+    }
+    if op == "MMIOLD32" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        emit fsMatImm(9, a) + fsLdrw(0, 9)
+    }
+    if op == "MMIOLD64" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        emit fsMatImm(9, a) + fsLdrx(0, 9)
+    }
+    if op == "MMIOST8" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        let v = fsCheckVal(toInt(fsArg2(rest)), 255, "8-bit")
+        emit fsMatImm(9, a) + fsMatImm(10, v) + fsStrb(10, 9)
+    }
+    if op == "MMIOST16" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        let v = fsCheckVal(toInt(fsArg2(rest)), 65535, "16-bit")
+        emit fsMatImm(9, a) + fsMatImm(10, v) + fsStrh(10, 9)
+    }
+    if op == "MMIOST32" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        let v = fsCheckVal(toInt(fsArg2(rest)), 2130706431, "32-bit")
+        emit fsMatImm(9, a) + fsMatImm(10, v) + fsStrw(10, 9)
+    }
+    if op == "MMIOST64" {
+        let a = fsCheckAddr(toInt(fsArg1(rest)))
+        let v = fsCheckVal(toInt(fsArg2(rest)), 2130706431, "64-bit")
+        emit fsMatImm(9, a) + fsMatImm(10, v) + fsStrx(10, 9)
+    }
+    if op == "DSB" {
+        let o = fsBarrierOpt(rest)
+        emit wordHL(54531, 12447 + o * 256)
+    }
+    if op == "DMB" {
+        let o = fsBarrierOpt(rest)
+        emit wordHL(54531, 12479 + o * 256)
+    }
+    if op == "ISB" { emit wordHL(54531, 16351) }
+    if op == "WFI" { emit wordHL(54531, 8319) }
+    emit ""
+}
+
 func emitFreestanding(ir, outFile) {
     let nlines = toInt(lineCount(ir))
     let HDR = 120
@@ -3784,6 +3925,10 @@ func emitFreestanding(ir, outFile) {
         } else if op == "CALL" {
             aoff = aoff + 4
             codeSize = codeSize + 4
+        } else if fsOpSize(ln) > 0 {
+            let bsz = fsOpSize(ln)
+            aoff = aoff + bsz
+            codeSize = codeSize + bsz
         } else if op == "FREESTANDING" {
             // directive line
         } else {
@@ -3838,6 +3983,11 @@ func emitFreestanding(ir, outFile) {
             }
             code = sbAppend(code, e_bl(toInt(tabLookup(funcTab, cn)) - off))
             off = off + 4
+        }
+        if fsOpSize(ln) > 0 {
+            let fsWords = fsOpEmit(ln)
+            code = sbAppend(code, fsWords)
+            off = off + len(fsWords) / 2
         }
         i = i + 1
     }
