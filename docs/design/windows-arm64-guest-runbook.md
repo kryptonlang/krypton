@@ -5,19 +5,19 @@ Purpose: run the already-staged Windows ARM64 parity gate in the existing
 **Latest guest verification: PASS 103/103 applicable** on 2026-12-24 in
 `Windows 11 (1)` (UUID `{7f8a52b5-1734-4827-8c23-2670ec75672e}`):
 `GUEST_GATE_RC=0`, `GATE: PASS`, `applicable: 103 (passed 103 / failed 0)`.
-Exact RESULTS: `C:\krypton_gate_20261224_173231\RESULTS.txt`, **3219 bytes**,
-sha256 `5a663abe5303d39f6ebcf0f71879882ae94fc094d8a090839125a04cacc853d8`.
+Exact RESULTS: `C:\krypton_gate_20261224_175201\RESULTS.txt`, **3219 bytes**,
+sha256 `dccf01163cd08beff13c1c60da25af9844cb854a1e93ac795941f263e618cfee`.
 The 2026-12-24 host build gate is complete via a fixed-frontend clean
-rebuild in `/tmp/winstage/verify_fixed_20261224_171826` (103/103 applicable
+rebuild in `/tmp/winstage/verify_u64_20261224_174827` (103/103 applicable
 PEs built clean, ARM64 `0xaa64`, 0 sizing/drift warnings; includes frontend
-`hasPrefix()` Phase C struct/type scan fix `dd1b230b3`, rebuilt host
+`hasPrefix()` Phase C struct/type scan fix `dd1b230b3` and wide-int/typed-u64 fix `4fd16c81e`, rebuilt host
 frontend/seed sha256
-`38cc5ce2789444d7096fe79dabcac370d1a2ce8cc609f7163ca58599166cb382`, and the
+`aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d`, and the
 Windows UUID/script/fsx fixes `63a5bfa34` and `1413c2074`); details are
-recorded in `docs/design/windows-parity-matrix.md`. Supplemental affected
-Phase C/closure tests: **14/14 PASS** (`phase_c_nested` included). Host run
-log: `/tmp/winstage/GUEST_GATE_RUN_20261224_173226.log` (3284 bytes, sha256
-`5ce3b0c0266c620c801bef56f18c65c88a7bf092da640ad48f160c9770aa1f13`).
+recorded in `docs/design/windows-parity-matrix.md`. Supplemental affected Phase C/closure/wide tests:
+**18/18 PASS** (`phase_c_nested`, `phase_c_widths`, `phase_c_writes`, `be_byteslice`, `test_int_ceiling` included). Host run
+log: `/tmp/winstage/GUEST_GATE_RUN_20261224_175200.log` (3284 bytes, sha256
+`e9a62792d25ce14bdd8f9f0c54a88e845b9b2b0e6bddc50979d7b514c12641d0`).
 
 Scope rules:
 - Use only the existing guest named `Windows 11 (1)` (UUID
@@ -39,14 +39,14 @@ All paths are on the macOS host. Use these exact names and hashes from the
 | Host staging directory | `/tmp/winstage` |
 | Staged gate directory | `/tmp/winstage/gate_final` (103 `test_*.exe` + support files, fixtures, `kweb.exe`, `toolchain/tc/` incl. stdlib; 272 archive entries) |
 | Staged gate zip | `/tmp/winstage/krypton_gate_winarm64.zip` |
-| Zip size / sha256 | `2342584` bytes / `dc8ec7bf1a36c69036ea8d3b4252c25a68b1620726cebba52318bfd373eb2731` |
+| Zip size / sha256 | `2344174` bytes / `419f35f1726369f6f557f89db19ab2d8c776b16c4fa119ba2b0db809d3eff453` |
 | Zip contents | 103 `test_*.exe` + `test_file_read.k` + `windows_arm64_gate.ps1` + `fake_imap.ps1` + `fake_smtp.ps1` + `kweb.exe` + `toolchain/tc/{kcc-bin.exe,arm64_host.exe,stdlib/...}` + `MANIFEST.txt` + `README_GATE.txt` |
 | Excluded PEs inside zip | none (`test_objc_smoke.exe` and `test_objk_full.exe` must be absent) |
 | Gate runner inside zip | `windows_arm64_gate.ps1` sha256 `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2` |
 | Committed runner | `scripts/windows_arm64_gate.ps1` (same sha256) |
 | Host guest helper | `/tmp/winstage/guest_fetch_and_run.ps1` sha256 `0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef` |
-| Host frontend used for rebuild | `/tmp/winstage/kcc-arm64-hasprefix` (now committed as `compiler/macos_arm64/kcc-arm64` / `bootstrap/kcc_seed_macos_aarch64`) sha256 `38cc5ce2789444d7096fe79dabcac370d1a2ce8cc609f7163ca58599166cb382` |
-| Staged toolchain `kcc-bin.exe` | `573440` bytes, sha256 `3ff87e91137c52d7fc9642e6ede944e128f29bb9fffdf7f68449eaace62fe326` |
+| Host frontend used for rebuild | `/tmp/winstage/kcc-arm64-hasprefix` (now committed as `compiler/macos_arm64/kcc-arm64` / `bootstrap/kcc_seed_macos_aarch64`) sha256 `aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d` |
+| Staged toolchain `kcc-bin.exe` | `581120` bytes, sha256 `c00f8fd1d1f795569f0727a5ad9e17be03a4151f89b29fecde84ee386504064a` |
 | Host HTTP helper | `/tmp/winstage/serve.sh` (serves `/tmp/winstage` on port 8471) |
 | Guest download URLs | `http://10.211.55.2:8471/guest_fetch_and_run.ps1` and `http://10.211.55.2:8471/krypton_gate_winarm64.zip` |
 
@@ -95,8 +95,8 @@ and report the blocker instead of running the gate.
    stat -f %z /tmp/winstage/krypton_gate_winarm64.zip
    ```
    Required exact values:
-   - zip sha256 = `dc8ec7bf1a36c69036ea8d3b4252c25a68b1620726cebba52318bfd373eb2731`
-     and size = `2342584` bytes;
+   - zip sha256 = `419f35f1726369f6f557f89db19ab2d8c776b16c4fa119ba2b0db809d3eff453`
+     and size = `2344174` bytes;
    - helper sha256 = `0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef`;
    - runner sha256 = `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2`.
 
@@ -115,7 +115,7 @@ and report the blocker instead of running the gate.
    /tmp/winstage/serve.sh
    curl -sI http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -i '^Content-Length:'
    ```
-   Required: `Content-Length: 2342584`. `serve.sh` is idempotent and starts
+   Required: `Content-Length: 2344174`. `serve.sh` is idempotent and starts
    `python3 -m http.server 8471 --directory /tmp/winstage` only if :8471 is
    not already listening.
 
@@ -138,7 +138,7 @@ GUEST="Windows 11 (1)"
 GUEST_UUID="7f8a52b5-1734-4827-8c23-2670ec75672e"
 ZIP="/tmp/winstage/krypton_gate_winarm64.zip"
 HELPER="/tmp/winstage/guest_fetch_and_run.ps1"
-ZIP_SHA="dc8ec7bf1a36c69036ea8d3b4252c25a68b1620726cebba52318bfd373eb2731"
+ZIP_SHA="419f35f1726369f6f557f89db19ab2d8c776b16c4fa119ba2b0db809d3eff453"
 HELPER_SHA="0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef"
 RUNNER_SHA="aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2"
 
@@ -149,7 +149,7 @@ echo "preflight: free_GiB=$free floor=20"
 test -f "$ZIP" && test -f "$HELPER"
 [ "$(shasum -a 256 "$ZIP" | awk '{print $1}')" = "$ZIP_SHA" ] || { echo "BLOCKED: zip sha256 mismatch"; exit 1; }
 [ "$(shasum -a 256 "$HELPER" | awk '{print $1}')" = "$HELPER_SHA" ] || { echo "BLOCKED: helper sha256 mismatch"; exit 1; }
-[ "$(stat -f %z "$ZIP")" = "2342584" ] || { echo "BLOCKED: zip size mismatch"; exit 1; }
+[ "$(stat -f %z "$ZIP")" = "2344174" ] || { echo "BLOCKED: zip size mismatch"; exit 1; }
 unzip -t "$ZIP" >/dev/null || { echo "BLOCKED: unzip -t failed"; exit 1; }
 [ "$(unzip -Z1 "$ZIP" | wc -l | tr -d ' ')" = "272" ] || { echo "BLOCKED: archive entry count != 272"; exit 1; }
 [ "$(unzip -Z1 "$ZIP" | grep -c '^test_.*\.exe$' || true)" = "103" ] || { echo "BLOCKED: PE count != 103"; exit 1; }
@@ -157,7 +157,7 @@ if unzip -Z1 "$ZIP" | grep -Eq '^test_(objc_smoke|objk_full)\.exe$'; then echo "
 [ "$(shasum -a 256 /tmp/winstage/gate_final/windows_arm64_gate.ps1 | awk '{print $1}')" = "$RUNNER_SHA" ] || { echo "BLOCKED: staged runner sha256 mismatch"; exit 1; }
 
 /tmp/winstage/serve.sh
-curl -fsS -I http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -qi '^Content-Length: 2342584' || { echo "BLOCKED: HTTP zip Content-Length mismatch"; exit 1; }
+curl -fsS -I http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -qi '^Content-Length: 2344174' || { echo "BLOCKED: HTTP zip Content-Length mismatch"; exit 1; }
 
 guest_line=$(prlctl list -a | grep -F "$GUEST_UUID" || true)
 [ -n "$guest_line" ] || { echo "BLOCKED: existing $GUEST ($GUEST_UUID) not found"; exit 1; }
@@ -205,7 +205,7 @@ The runner (`windows_arm64_gate.ps1`) uses:
 **PASS (all must hold):**
 1. Preflight above passed (disk >= 20 GiB, exact zip/helper/runner hashes,
    zip size 2,341,181, `unzip -t` clean, 272 entries, 103 PEs, no excluded PE,
-   HTTP Content-Length 2342584, existing `Windows 11 (1)` running).
+   HTTP Content-Length 2344174, existing `Windows 11 (1)` running).
 2. Helper output shows `GUEST_GATE_DIR=C:\krypton_gate_<timestamp>` and
    `GUEST_GATE_RC=0`.
 3. Runner output shows:
@@ -214,9 +214,9 @@ The runner (`windows_arm64_gate.ps1`) uses:
    - `excluded-by-design: test_objc_smoke, test_objk_full (not failures; macOS-only Objective-C runtime/CoreFoundation; README M5)`;
    - `GATE: PASS`;
    - no `FAIL ` result lines and no `ERROR:` lines.
-   Observed 2026-12-24: `C:\krypton_gate_20261224_173231\RESULTS.txt`,
+   Observed 2026-12-24: `C:\krypton_gate_20261224_175201\RESULTS.txt`,
    3219 bytes, sha256
-   `5a663abe5303d39f6ebcf0f71879882ae94fc094d8a090839125a04cacc853d8`.
+   `dccf01163cd08beff13c1c60da25af9844cb854a1e93ac795941f263e618cfee`.
 4. All 103 applicable tests individually have a `PASS <name> rc=0` line.
    `excluded PEs present (skipped): ...` should be absent; excluded-by-design
    tests are never failures and never counted.
@@ -243,11 +243,11 @@ Record all of the following after the run:
 1. **Run metadata:** date/time, host disk free GiB from preflight, exact
    `prlctl list -a` line for `Windows 11 (1)` (status/name/UUID), and repo HEAD
    at run time.
-2. **Preflight artifacts:** zip sha256 `dc8ec7bf1a36c69036ea8d3b4252c25a68b1620726cebba52318bfd373eb2731`
-   and size `2342584`; `unzip -t` result; entry counts `272` / `103 PEs`;
+2. **Preflight artifacts:** zip sha256 `419f35f1726369f6f557f89db19ab2d8c776b16c4fa119ba2b0db809d3eff453`
+   and size `2344174`; `unzip -t` result; entry counts `272` / `103 PEs`;
    absence of excluded PEs; helper sha256 `0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef`;
    runner sha256 `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2`;
-   HTTP `Content-Length: 2342584`.
+   HTTP `Content-Length: 2344174`.
 3. **Guest result lines:** `GUEST_GATE_DIR=...`, `GUEST_GATE_RC=...`,
    `applicable PEs found: ...`, `applicable: ... (passed ... / failed ...)`,
    exclusion line(s), `GATE: PASS` or `GATE: FAIL`, and `HOST_LOG=...` path.
