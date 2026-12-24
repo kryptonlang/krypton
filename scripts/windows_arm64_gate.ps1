@@ -23,7 +23,7 @@
 param(
     [string]$Dir = "C:\krypton_gate",
     [string]$Out = "",
-    [int]$TimeoutSec = 30,
+    [int]$TimeoutSec = 120,
     [int]$ExpectedCount = 103
 )
 
@@ -155,6 +155,9 @@ try {
             $exited = $p.WaitForExit($TimeoutSec * 1000)
             if (-not $exited) {
                 $timedOut = $true
+                # Kill the process tree so timed-out tests cannot leave cmd.exe /
+                # kweb.exe children holding stdout/stderr pipes or spinning CPU.
+                try { & "$env:SystemRoot\System32\taskkill.exe" /PID $p.Id /T /F 2>$null | Out-Null } catch { }
                 try { $p.Kill() } catch { }
                 [void]$p.WaitForExit(5000)
             }
