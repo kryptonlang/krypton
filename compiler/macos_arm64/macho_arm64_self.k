@@ -2820,6 +2820,9 @@ func parseFullIR(ir) {
                     } else if bname == "toUpper" {
                         curOps = sbAppend(curOps, "BUILTIN_TOUPPER\n")
                         nOps += 1
+                    } else if bname == "reverse" || bname == "strReverse" {
+                        curOps = sbAppend(curOps, "BUILTIN_REVERSE\n")
+                        nOps += 1
                     } else if bname == "environ" {
                         curOps = sbAppend(curOps, "BUILTIN_ENVIRON\n")
                         nOps += 1
@@ -3264,6 +3267,7 @@ func opInstrCount(opTok) {
     if opTok == "BUILTIN_TRIM"         { emit 58 }   // alloc(21) +6 from 50
     if opTok == "BUILTIN_TOLOWER"      { emit 44 }   // strlen(7)+alloc(21)+xform copy(14)
     if opTok == "BUILTIN_TOUPPER"      { emit 44 }   // strlen(7)+alloc(21)+xform copy(14)
+    if opTok == "BUILTIN_REVERSE"      { emit 41 }   // strlen(7)+align(2)+alloc(21)+reversed copy(11)
     if opTok == "BUILTIN_ENVIRON"      { emit 28 }   // libc getenv + alloc "" on NULL
     if opTok == "BUILTIN_SETENV"       { emit 6 }    // pop value/name, libc setenv(name,value,1), zero-extend rc, push
     if opTok == "BUILTIN_LENGTH"       { emit 13 }   // empty-check + comma-counter loop
@@ -4710,10 +4714,13 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             // readFile(path): open, alloc 1 MB buf, read, close, NUL-terminate, return.
             // macOS arm64 syscalls: open=5, read=3, close=6.
             // Uses x19 (saved fd), x20 (saved buf ptr), x21 (saved bytes_read).
-            // 68 instructions; on open failure returns an empty string instead of
-            // reading / NUL-writing through an invalid fd.
+            // 70 instructions; on open failure returns an empty string instead of
+            // reading / NUL-writing through an invalid fd. macOS syscalls report
+            // errors via the carry flag (x0 = +errno, e.g. ENOENT = 2) — a
+            // negative-x0 check missed that and treated errno 2 as fd 2, then
+            // close(2) closed stderr so later printErr writes silently no-oped.
             //  0: pop x10   1: mov x0  2: movz x1=0  3: movz x16=5  4: svc
-            //  5: cmp x0, #0  6: b.lt .fail
+            //  5: b.cs .fail  6: nop
             //  7: mov x19  8: movz x4  9..29: 1 MB alloc
             // 30..42: read/close/NUL/ret  43: b .exit
             // .fail 44: movz x4=1  45..65: 1-byte alloc  66: strb wzr  67: push x0
@@ -4722,9 +4729,9 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_movz_x_imm(1, 0))  // O_RDONLY
             s = sbAppend(s, arm64_movz_x_imm(16, 5))  // sys_open
             s = sbAppend(s, arm64_svc(0x80))
-            s = sbAppend(s, arm64_cmp_imm(0, 0))  // cmp x0, #0
-            s = sbAppend(s, arm64_b_cond(0xB, 38))  // b.lt .fail (44 = 6 + 38)
-            s = sbAppend(s, arm64_mov_xx(19, 0))  // save fd
+            s = sbAppend(s, arm64_b_cond(0x2, 39))  // 5: b.cs .fail (carry set = error; 44 = 5 + 39)
+            s = sbAppend(s, arm64_nop())  // 6: pad (keep the 70-instr layout)
+            s = sbAppend(s, arm64_mov_xx(19, 0))  // 7: save fd
             s = sbAppend(s, arm64_movz_x_imm_lsl16(4, 0x10))  // x4 = 1 MB (DATA_VMSIZE = 1 GB; heap has 32 MB before shadow stack)
             instrIdx = instrIdx + 9
             s = sbAppend(s, emitAllocVar(instrIdx, textVaddr, textOff))
@@ -4883,6 +4890,39 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_strb_reg(31, 0, 10))
             s = sbAppend(s, arm64_push_x0())
             instrIdx = instrIdx + 14
+        } else if opTok == "BUILTIN_REVERSE" {
+            // reverse(s)/strReverse(s): copy bytes reversed into a fresh buffer. 41 instr.
+            //  0:pop x6=s  1:mov x8=x6  2(LOOP):ldrb post w7,[x8]  3:cbnz -1
+            //  4:sub x10=x8-x6  5:sub x10,#1 (len)  6:add x4=x10+1  7:+7  8:bic x4,#7
+            //  9..29: emitAllocVar -> x0=buf
+            //  30:movz x11=0 (i)  31:sub x12=x10-1 (last)  32(LOOP):cmp x11,x10
+            //  33:b.ge DONE(+6)  34:sub x13=x12-x11  35:ldrb w14=[x6,x13]
+            //  36:strb w14=[x0,x11]  37:add x11++  38:b LOOP(-6)
+            //  39(DONE):strb wzr=[x0,x10]  40:push
+            s = sbAppend(s, arm64_pop(6))
+            s = sbAppend(s, arm64_mov_xx(8, 6))
+            s = sbAppend(s, arm64_ldrb_post(7, 8, 1))
+            s = sbAppend(s, arm64_cbnz(7, 0 - 1))
+            s = sbAppend(s, arm64_sub_xxx(10, 8, 6))
+            s = sbAppend(s, arm64_sub_imm(10, 10, 1))
+            s = sbAppend(s, arm64_add_imm(4, 10, 1))
+            s = sbAppend(s, arm64_add_imm(4, 4, 7))
+            s = sbAppend(s, arm64_bic_imm7(4, 4))
+            instrIdx = instrIdx + 9
+            s = sbAppend(s, emitAllocVar(instrIdx, textVaddr, textOff))
+            instrIdx = instrIdx + 21
+            s = sbAppend(s, arm64_movz_x_imm(11, 0))
+            s = sbAppend(s, arm64_sub_imm(12, 10, 1))
+            s = sbAppend(s, arm64_cmp_xx(11, 10))
+            s = sbAppend(s, arm64_b_cond(0xa, 6))    // b.ge DONE
+            s = sbAppend(s, arm64_sub_xxx(13, 12, 11))
+            s = sbAppend(s, arm64_ldrb_reg(14, 6, 13))
+            s = sbAppend(s, arm64_strb_reg(14, 0, 11))
+            s = sbAppend(s, arm64_add_imm(11, 11, 1))
+            s = sbAppend(s, arm64_b(0 - 6))
+            s = sbAppend(s, arm64_strb_reg(31, 0, 10))
+            s = sbAppend(s, arm64_push_x0())
+            instrIdx = instrIdx + 11
         } else if opTok == "BUILTIN_ENVIRON" {
             // environ(name): libc getenv(name) — the single source of truth
             // shared with setEnviron and child processes. NULL → allocated "".

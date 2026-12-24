@@ -53,13 +53,17 @@ func sq(s) {
     emit q + replace(s, q, q + "\\" + q + q) + q
 }
 
-// File-exists check for import resolution. shellRun("test -f ...") does
-// not work on Windows (cmd.exe has no `test`), which broke every k:
-// import resolution there. readFile returns "" for missing files, and
-// source/header files are never legitimately empty, so a non-empty
-// read is a correct existence proof on all platforms.
+// File-exists check for import resolution. Uses the shell's own file test
+// (POSIX `test -f`, Windows `if exist`) so an EXISTING but empty module is
+// reported as "unresolvable or empty import" rather than "unresolvable
+// import" (a readFile-length test conflates empty with missing).
 func feFileExists(p) {
-    emit len(readFile(p)) > 0 ? "1" : "0"
+    if environ("OS") == "Windows_NT" {
+        if shellRun("if exist \"" + p + "\" (exit 0) else (exit 1)") == "0" { emit "1" }
+        emit "0"
+    }
+    if shellRun("test -f " + sq(p)) == "0" { emit "1" }
+    emit "0"
 }
 
 // === Lexer helpers ===
