@@ -1,9 +1,12 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `78e03aa51` (2026-12-23); sweep is read-only, no builds run.
+Source state: `main` @ `0bb47a514` (2026-12-24). Toolchain rebuilt and macOS
+native gate rerun 2026-12-24: **80 passed / 6 failed / 19 skipped** (rc=1);
+all 6 failures are the kapsuleui mail tests blocked on the other lane's
+uncommitted `stdlib/kapsuleui/mail.k` split (undefined `smtpNew`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk at sweep: 69 GiB free (`df -h /System/Volumes/Data`), above the 20 GiB floor.
+Disk: 69 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -24,6 +27,24 @@ Disk at sweep: 69 GiB free (`df -h /System/Volumes/Data`), above the 20 GiB floo
    module reports `unresolvable or empty import` instead of `unresolvable
    import`. The installed `/usr/local/bin/kcc` copy is separate and may
    still be the 2026-12-12 build until reinstalled.
+
+   Follow-up rebuild 2026-12-24 (commit `0bb47a514`): `shellRun` now decodes
+   wait4 status as `exit | signal` (signal-killed children return nonzero
+   instead of false success), and the host's `O(n^2)` IR lookup/cache thrash
+   was removed (`lineAtNC`/`findLabel`/`headerField`, hoisted `len()`,
+   single-pass `internSb`/`appendFunc`, native `indexOf` for `_isVulkan`/
+   `irFunctionArity`, SHA-256 `W` snapshot once per chunk). Self-host
+   fixpoint is byte-identical (`ec74271e…`) and takes ~14 s (was 7m12s).
+   Native gate: 80 passed / 6 failed / 19 skipped in 140 s (was 25 min,
+   79/13/13). The 6 failures are `test_kapsuleui_mail*` hitting
+   `unknown function 'smtpNew' called from 'mailAppSend'` because the
+   working tree's uncommitted `stdlib/kapsuleui/mail.k` dropped the
+   `../../../socam/src/socam/smtp.k` import (HEAD's mail.k passes those 6
+   tests plus 2 IMAP fixture tests in a temp root). 19 skips = 14 skip-list
+   (Windows/pointer-width + `test_kapsuleui_vk_win`), 2 gitignored local
+   scratch files, 3 Socam fake-server fixture tests skipped when `PORT` is
+   unset. `test_kweb_cli.k` and `test_threads_slice12.k` are gitignored
+   local scratch files (invalid single-quote syntax / reverted thread API).
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -192,12 +213,16 @@ Source evidence — `compiler/macos_arm64/macho_arm64_self.k`:
   the alloc size** to `__rt_alloc`, which adds it to the bump cell. With the
   old `cbz(0,3)` + nop pad, a NULL `getenv` (e.g. `environ("HOME")` under a
   scrubbed env) reached `__rt_alloc` with that pointer as the size.
-- Artifact note: `/usr/local/krypton/compiler/macos_arm64/macho_host` has
-  mtime 2026-12-22 00:46 (post-fix, 4,137,200 bytes); repo
-  `compiler/macos_arm64/macho_host` has mtime 2026-12-16 22:11 and
-  `bootstrap/macho_host_macos_aarch64` 2026-12-12 18:47 (both timestamped
-  before the fix commit). Source verification is authoritative; rebuild repo
-  host if it must be current.
+- Artifact note: `/usr/local/krypton/compiler/macos_arm64/macho_host` is the
+  separate 2026-12-22 install (4,137,200 bytes). Repo
+  `compiler/macos_arm64/macho_host` and
+  `bootstrap/macho_host_macos_aarch64` are now rebuilt from current source
+  (commit `0bb47a514`, 4,170,032 bytes, sha256
+  `ec74271e3557af78e393ca66ef56eaa8dc0d21b97605dddaa42c2cef5fb063e2`);
+  `compiler/macos_arm64/kcc-arm64` / `bootstrap/kcc_seed_macos_aarch64`
+  sha256 `1120366bb468f7cd52437ec487d62d5599b39093acbb6ba21df2e8e109f5a226`,
+  driver sha256 `d538f4668e708f5eb84237e5f46bee39e8d74dae19b8edd631715944657bdb3d`.
+  Line numbers above predate `0bb47a514`.
 - `.wak` context: `.wak` = Web App Kapsule; tests live in
   `kryptoslinux/kapp/tests/test_wak.sh` + `wak_fixture_main.k`
   (`environ("HOME")`, `environ("KLAUNCH_KEYRING")`, `environ("OS")`,
@@ -229,12 +254,11 @@ Other repos:
 
 ## 7. Exact next step
 
-Disk floor is restored (69 GiB). Next: rebuild the toolchain from current
-source — `bash compiler/kryptos_aarch64/build-kryptos.sh` (rebuilds
-`elf_host_kryptos_macos` from `elf.k`), then run the three deferred guarded
-e2e scripts (`build_inline_asm_e2e.sh`, `build_freestanding_e2e.sh`,
-`build_pe_wrap_e2e.sh`) and rebuild the macOS frontend/seed from current
-`compiler/compile.k` (fixes hex/64-bit literals, import resolution, rc=99),
-then rerun `test_inline_asm.sh` (40), `test_freestanding.sh` (27),
-`test_pte_uefi.sh` (8), `test-kash.sh` (20/20), `test-threads.sh` (rc=0),
-Thompson-Kernel `make verify` (44/44) and the kapp `.wak`/sandbox suites.
+Toolchain rebuild + deferred suites are done (frontend/seed/host/driver at
+`0bb47a514`; Gate 2 e2e, inline-asm, freestanding, PTE/UEFI, KASH, threads,
+Thompson-Kernel verified). Remaining before a clean macOS native gate:
+other lane must restore `smtp.k` wiring in `stdlib/kapsuleui/mail.k` (or have
+tests import the new `mail_send.k`) so the 6 kapsuleui mail tests stop
+failing on `smtpNew`; optionally reinstall `/usr/local/krypton` from repo
+`bootstrap/` and run the 3 Socam fixture tests with `PORT=<fake server>`.
+Disk floor: 69 GiB free.
