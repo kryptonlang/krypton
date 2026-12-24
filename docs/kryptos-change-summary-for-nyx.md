@@ -149,6 +149,18 @@ Disk: 57 GiB free, above the 20 GiB floor.
    40/0, 27/0, 8/0; kernel `make verify` 45/45; KASH 20/20; sandbox 30/0;
    wak 38/0; fsck 102/0; rollback 32/0; studio-index 14/0; all rc=0.
    Disk: 57 GiB free.
+
+   Re-scan/verification pass 2026-12-24 at HEAD
+   `963c31aa11a9ab9393bbc04a20cca06363cb80f9` (code `431e934f2`): no new
+   Krypton commits since `431e934f2`; working tree has an uncommitted
+   `compiler/compile.k` hasPrefix/Phase-C edit and mail-lane `mail.k` /
+   `mail_send.k` edits (not landed HEAD content, not propagated). All
+   consumed `/usr/local/krypton` paths match HEAD (`installed_check_fail=0`;
+   same hashes as above). Rebuild + verification re-run: build-kryptos rc=0
+   (`ff7525a84888ed14a4b3667f647ed498f14a4221372d89e6785f0267a230296a`), Gate 2
+   9/0, 9/0, PE-wrap rc=0, 40/0, 27/0, 8/0; kernel `make verify` 45/45;
+   KASH 20/20; sandbox 30/0; wak 38/0; fsck 102/0; rollback 32/0;
+   studio-index 14/0; all rc=0. Disk: 57 GiB free.
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
