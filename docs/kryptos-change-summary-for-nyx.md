@@ -1,15 +1,17 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `56ca3830` (latest code `4fd16c81e`, 2026-12-24);
+Source state: `main` @ `ee723c1b` (latest code `4fd16c81e`, 2026-12-24);
 updated toolchain propagated to Kryptos `/usr/local/krypton` and all consumed
-paths match HEAD `56ca3830`. macOS native gate rerun 2026-12-24:
-**86 passed / 0 failed / 19 skipped** (rc=0; latest logs
-`/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
-All 6 previously failing kapsuleui mail tests now pass; the frontend
-transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
+paths match HEAD `ee723c1b`. macOS native gate rerun 2026-12-24:
+**86 passed / 0 failed / 17 skipped** (rc=0, clean HEAD snapshot
+`/tmp/check_macos_native.blRv70`); current working tree run is
+**80 passed / 6 failed / 20 skipped** (`/tmp/check_macos_native.S6bMKP`)
+because other-lane uncommitted `stdlib/kapsuleui/mail.k` is truncated (see
+§1). All 6 mail tests pass on clean HEAD; the frontend transitive-import
+duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 59 GiB free, above the 20 GiB floor.
+Disk: 57 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -230,6 +232,36 @@ Disk: 59 GiB free, above the 20 GiB floor.
    0 failed**, targeted `test_imap_client.k` rc=0 **36 PASS / 0 FAIL**.
    Other repos unchanged: Thompson-Kernel `57cbb7d`, kapp `c6d2d32`,
    signwalk `6bb0ff4`. Disk: 59 GiB free.
+
+   Re-scan/verification pass 2026-12-24 at Krypton HEAD
+   `ee723c1ba63be58c2cb1730bcc56c69bd03dfd62`: new commit `ee723c1b`
+   (`docs/tests: fresh clean-HEAD gate 103/103 + closure_two_arg stack
+   regression pass`) changed only `docs/design/windows-arm64-guest-runbook.md`,
+   `docs/design/windows-parity-matrix.md`, and added
+   `tests/closure_two_arg.k`; no toolchain files, so no propagation needed
+   (`installed_check_fail=0`; same hashes above). Full verification chain
+   counts remain green at this code state (run at `56ca3830`): Gate 2 9/0,
+   9/0, PE-wrap rc=0, 40/0, 27/0, 8/0; kernel `make verify` 45/45; KASH
+   20/20; sandbox 30/0; wak 38/0; fsck 102/0; rollback 32/0; studio-index
+   14/0; driver contract check rc=0. Next uncovered slice:
+   `scripts/check_macos_native.ks` clean-HEAD snapshot at `ee723c1b` rc=0
+   **86 passed / 0 failed / 17 skipped** (`/tmp/check_macos_native.blRv70`);
+   current working-tree run rc=1 **80 passed / 6 failed / 20 skipped**
+   (`/tmp/check_macos_native.S6bMKP`) with all six `test_kapsuleui_mail*`
+   failing codegen because uncommitted working-tree
+   `stdlib/kapsuleui/mail.k` is truncated to 2 functions (other-lane edit;
+   not touched; clean-HEAD compile of all six mail tests rc=0). Closure slice
+   on macOS: new `tests/closure_two_arg.k` builds rc=0 but runs **rc=139
+   (SIGSEGV)** with no output; `tests/closures.k` rc=139,
+   `tests/lambda_higher.k`/`tests/lambda_native.k` rc=138 (repo and installed
+   toolchain); reported as code failures for the owning lane, not fixed.
+   Socam HEAD advanced to `b779ae7a41bf5f64bbfe0c9e8679a11b17e78b68` via
+   `e48eb63f` (imapLogout closes fd), `7cf8163b` (audit Update 10 docs), and
+   `b779ae7a` (TLS secure state + `imapSecure`); clean-HEAD snapshot tests:
+   `tests/run_tests.sh` rc=0 **4 passed / 0 failed**, targeted
+   `test_imap_client.k` rc=0 **38 PASS / 0 FAIL**. Other repos unchanged:
+   Thompson-Kernel `57cbb7d`, kapp `c6d2d32`, signwalk `6bb0ff4` (Forgejo
+   remote HEAD also `6bb0ff4`). Disk: 57 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -452,19 +484,22 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `56ca3830`
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `ee723c1b`
 (latest code `4fd16c81e`; driver/seed/frontend/host/stdlib/web synced;
 `compile.k` `a3c70820…`, seed/kcc-arm64 `aa7ff2ee…`, `stdlib/script.k`
 `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above). Kryptos-side verification
 is green at that HEAD: kernel `make verify` 45/45, KASH 20/20, kapp sandbox
 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index 14/0.
-Remaining external items are not in this lane's edited files: the mail
-lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split remains in
-the working tree and was not edited or propagated; socam HEAD is
-`3122a0d3d47a76509edd09a7e1d46e4e6bc0afd0` (clean-HEAD snapshot IMAP/SMTP
-suite 4/0 and imap-client 36/0) and signwalk is a separate repo, neither
+Remaining external items are not in this lane's edited files: working-tree
+`stdlib/kapsuleui/mail.k` is currently truncated to 2 functions by the mail
+lane (HEAD's intact; clean-HEAD native gate 86/0/17 rc=0, working tree
+80/6/20 rc=1); macOS closure slice fails (`closure_two_arg` rc=139,
+`closures` rc=139, `lambda_higher`/`lambda_native` rc=138) and is reported to
+the owning lane; socam HEAD is
+`b779ae7a41bf5f64bbfe0c9e8679a11b17e78b68` (clean-HEAD snapshot IMAP/SMTP
+suite 4/0 and imap-client 38/0) and signwalk is a separate repo, neither
 consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
 `PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
 by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 59 GiB free.
+`/tmp/solo10_meta.txt`). Disk floor: 57 GiB free.
