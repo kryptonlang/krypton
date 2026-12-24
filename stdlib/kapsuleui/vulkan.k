@@ -38,6 +38,15 @@ func VK_API_VERSION_1_0() { emit 4194304 }
 func VK_STRUCTURE_TYPE_APPLICATION_INFO() { emit 0 }
 func VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO() { emit 1 }
 
+func _vkZeroQword(buf, off) {
+    bufSetDwordAt(buf, off, 0)
+    bufSetDwordAt(buf, off + 4, 0)
+}
+func _vkPutU32(buf, off, val) {
+    bufSetDwordAt(buf, off, val)
+    bufSetDwordAt(buf, off + 4, 0)
+}
+
 func vkMajor(v) { emit toInt(v) / 4194304 }
 func vkMinor(v) { emit (toInt(v) / 4096) % 1024 }
 func vkPatch(v) { emit toInt(v) % 4096 }
@@ -46,7 +55,7 @@ func vkPatch(v) { emit toInt(v) % 4096 }
 // Returns struct { rc, version }.
 func vkProbe() {
     let p = bufNew(8)
-    bufSetQwordAt(p, 0, 0)
+    _vkZeroQword(p, 0)
     let rc = vkEnumerateInstanceVersion(p)
     let r = structNew()
     r = setField(r, "rc", toInt(rc))
@@ -74,13 +83,13 @@ func _strEqBytes(buf, off, s) {
 // VkExtensionProperties stride = 260 bytes (char[256] + uint32).
 func vkHasExtension(name) {
     let p = bufNew(8)
-    bufSetQwordAt(p, 0, 0)
+    _vkZeroQword(p, 0)
     let rc = vkEnumerateInstanceExtensionProperties(0, p, 0)
     if rc != 0 { emit 0 }
     let cnt = bufGetDwordAt(p, 0)
     if cnt == 0 { emit 0 }
     let p2 = bufNew(8)
-    bufSetQwordAt(p2, 0, cnt)
+    _vkPutU32(p2, 0, cnt)
     let props = bufNew(cnt * 260)
     rc = vkEnumerateInstanceExtensionProperties(0, p2, props)
     if rc != 0 { emit 0 }
@@ -114,13 +123,13 @@ func vkStrListBlock(commaList) {
 
 func vkInstanceInit() {
     let app = bufNew(48)
-    bufSetQwordAt(app, 0, VK_STRUCTURE_TYPE_APPLICATION_INFO())
-    bufSetQwordAt(app, 8, 0)
+    _vkPutU32(app, 0, VK_STRUCTURE_TYPE_APPLICATION_INFO())
+    _vkZeroQword(app, 8)
     bufSetQwordAt(app, 16, "kapsule-probe")
-    bufSetQwordAt(app, 24, 0)
+    _vkZeroQword(app, 24)
     bufSetQwordAt(app, 32, "kapsule")
-    bufSetQwordAt(app, 40, 0)
-    bufSetQwordAt(app, 44, VK_API_VERSION_1_0())
+    _vkZeroQword(app, 40)
+    _vkPutU32(app, 44, VK_API_VERSION_1_0())
 
     // MoltenVK is a portability driver; VK_KHR_portability_enumeration must
     // be enabled or vkCreateInstance returns VK_ERROR_INCOMPATIBLE_DRIVER.
@@ -140,17 +149,17 @@ func vkInstanceInit() {
     }
 
     let info = bufNew(64)
-    bufSetQwordAt(info, 0, VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO())
-    bufSetQwordAt(info, 8, 0)
-    bufSetQwordAt(info, 16, flags)
+    _vkPutU32(info, 0, VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO())
+    _vkZeroQword(info, 8)
+    _vkPutU32(info, 16, flags)
     bufSetQwordAt(info, 24, app)
-    bufSetQwordAt(info, 32, 0)
-    bufSetQwordAt(info, 40, 0)
-    bufSetQwordAt(info, 48, extCount)
+    _vkPutU32(info, 32, 0)
+    _vkZeroQword(info, 40)
+    _vkPutU32(info, 48, extCount)
     bufSetQwordAt(info, 56, extNamesPtr)
 
     let pInst = bufNew(8)
-    bufSetQwordAt(pInst, 0, 0)
+    _vkZeroQword(pInst, 0)
     let rc = vkCreateInstance(info, 0, pInst)
 
     let r = structNew()
@@ -171,7 +180,7 @@ func vkInstanceDestroy(handle) {
 // indexable via bufGetQwordAt(devices, i * 8).
 func vkDeviceList(instance, maxDevices) {
     let p = bufNew(8)
-    bufSetQwordAt(p, 0, toInt(maxDevices))
+    _vkPutU32(p, 0, toInt(maxDevices))
     let devices = bufNew(8 * toInt(maxDevices))
     let rc = vkEnumeratePhysicalDevices(instance, p, devices)
     let r = structNew()

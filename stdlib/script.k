@@ -37,6 +37,8 @@ import "k:path"
 import "k:json_parse"
 import "k:json_emit"
 import "k:csv"
+import "k:base64"
+import "k:datetime"
 
 // ── internal ──────────────────────────────────────────────────────────
 
@@ -68,6 +70,175 @@ func _scLastIndexOf(s, needle) {
         i -= 1
     }
     emit 0 - 1
+}
+
+func _scIsWindows() {
+    if environ("OS") == "Windows_NT" { emit "1" }
+    emit "0"
+}
+
+func _scWinPath(p) { emit replace(p, "/", fromCharCode(92)) }
+func _scWQ(p) { emit "\"" + _scWinPath(p) + "\"" }
+
+func _scWinToken() {
+    let t = _scChomp(exec("echo %TIME%_%RANDOM%"))
+    t = replace(t, ":", "_")
+    t = replace(t, ".", "_")
+    t = replace(t, " ", "_")
+    if t == "" { t = "t" }
+    emit t
+}
+
+func _scWinPrintf(seg) {
+    let SQ = fromCharCode(39)
+    let DQ = fromCharCode(34)
+    let BS = fromCharCode(92)
+    let rest = substring(seg, 7, len(seg))
+    let i = 0
+    while i < len(rest) && (rest[i] == " " || charCode(rest[i]) == 9) { i += 1 }
+    rest = substring(rest, i, len(rest))
+    let fmt = rest
+    if len(rest) >= 2 {
+        let q0 = rest[0]
+        if q0 == SQ || q0 == DQ {
+            let j = len(rest) - 1
+            while j > 0 {
+                if rest[j] == q0 { break }
+                j -= 1
+            }
+            if j > 0 { fmt = substring(rest, 1, j) }
+        } else {
+            let sp = indexOf(rest, " ")
+            if sp >= 0 { fmt = substring(rest, 0, sp) }
+        }
+    }
+    let sb = sbNew()
+    let k = 0
+    while k < len(fmt) {
+        let c = fmt[k]
+        if c == BS && k + 1 < len(fmt) {
+            let n = fmt[k + 1]
+            if n == "n" { sb = sbAppend(sb, fromCharCode(10)) }
+            else if n == "t" { sb = sbAppend(sb, fromCharCode(9)) }
+            else if n == "r" { sb = sbAppend(sb, fromCharCode(13)) }
+            else { sb = sbAppend(sb, n) }
+            k += 2
+        } else {
+            sb = sbAppend(sb, c)
+            k += 1
+        }
+    }
+    let text = sbToString(sb)
+    let NL = fromCharCode(10)
+    let CRLF = fromCharCode(13) + fromCharCode(10)
+    let out = ""
+    let start = 0
+    let m = 0
+    while m < len(text) {
+        if text[m] == NL {
+            let chunk = substring(text, start, m)
+            if out != "" { out = out + CRLF }
+            out = out + "echo(" + chunk
+            start = m + 1
+        }
+        m += 1
+    }
+    let chunk = substring(text, start, len(text))
+    if chunk != "" {
+        if out != "" { out = out + CRLF }
+        let safe = replace(chunk, fromCharCode(39), fromCharCode(39) + fromCharCode(39))
+        out = out + "powershell -NoProfile -Command \"[Console]::Out.Write('" + safe + "')\""
+    }
+    if out == "" { out = "rem" }
+    emit out
+}
+
+func _scWinTranslateSeg(seg) {
+    let s = _scChomp(seg)
+    if s == "" { emit "" }
+    if startsWith(s, "printf ") { emit _scWinPrintf(s) }
+    if s == "printf" { emit "<nul set /p \"=\"" }
+    if startsWith(s, "printenv ") {
+        let nm = _scChomp(substring(s, 9, len(s)))
+        emit "echo %" + nm + "%"
+    }
+    if s == "exit" { emit "exit /b" }
+    if startsWith(s, "exit ") {
+        let code = _scChomp(substring(s, 4, len(s)))
+        emit "exit /b " + code
+    }
+    if startsWith(s, "kill ") {
+        let pid = _scChomp(substring(s, 5, len(s)))
+        emit "taskkill /PID " + pid + " /F >nul 2>&1"
+    }
+    emit s
+}
+
+func _scWinSplitSemi(cmd) {
+    let SQ = fromCharCode(39)
+    let DQ = fromCharCode(34)
+    let out = sbNew()
+    let q = ""
+    let i = 0
+    while i < len(cmd) {
+        let c = cmd[i]
+        if q == "" {
+            if c == DQ || c == SQ { q = c  out = sbAppend(out, c) }
+            else if c == ";" { out = sbAppend(out, fromCharCode(10)) }
+            else { out = sbAppend(out, c) }
+        } else {
+            out = sbAppend(out, c)
+            if c == q { q = "" }
+        }
+        i += 1
+    }
+    emit sbToString(out)
+}
+
+func _scWinTranslate(cmd) {
+    let CRLF = fromCharCode(13) + fromCharCode(10)
+    let segs = _scWinSplitSemi(cmd)
+    let out = sbNew()
+    let i = 0
+    let n = lineCount(segs)
+    while i < n {
+        let line = _scWinTranslateSeg(getLine(segs, i))
+        if line != "" {
+            if len(sbToString(out)) > 0 { out = sbAppend(out, CRLF) }
+            out = sbAppend(out, line)
+        }
+        i += 1
+    }
+    emit sbToString(out)
+}
+
+func _scWinRunRaw(envLine, cmd) {
+    let CRLF = fromCharCode(13) + fromCharCode(10)
+    let BS = fromCharCode(92)
+    let dir = scTmpDir() + "/ksrun-" + _scWinToken()
+    mkdirp(dir)
+    let wdir = _scWinPath(dir)
+    let innerPath = dir + "/inner.cmd"
+    let outerPath = dir + "/outer.cmd"
+    let inner = "@echo off" + CRLF
+    if envLine != "" { inner = inner + envLine + CRLF }
+    inner = inner + _scWinTranslate(cmd) + CRLF
+    writeFile(innerPath, inner)
+    let outer = "@echo off" + CRLF + "call \"" + wdir + BS + "inner.cmd\"" + CRLF + "@echo __KR_RC__=%ERRORLEVEL%" + CRLF
+    writeFile(outerPath, outer)
+    let raw = exec("call \"" + wdir + BS + "outer.cmd\"")
+    rmrf(dir)
+    let res = structNew()
+    let marker = "__KR_RC__="
+    let at = _scLastIndexOf(raw, marker)
+    if at >= 0 {
+        res = setField(res, "out", substring(raw, 0, at))
+        res = setField(res, "rcText", _scChomp(substring(raw, at + len(marker), len(raw))))
+    } else {
+        res = setField(res, "out", raw)
+        res = setField(res, "rcText", "")
+    }
+    emit res
 }
 
 // ── arguments (bare names: scFlag("force") matches "--force" or "-force") ──
@@ -128,6 +299,7 @@ func scRunLines(cmd) { emit shLines(cmd) }
 // whose stdout contains the marker text itself will be split at its last
 // occurrence — acceptable for scripting use, same as the scMustRun v1.
 func _scRunMarked(cmd) {
+    if _scIsWindows() == "1" { emit _scWinRunRaw("", cmd) }
     let marker = "__KR_RC__="
     let raw = exec("( " + cmd + " ); echo " + marker + "$?")
     let res = structNew()
@@ -243,10 +415,39 @@ func scBase(p) { emit basename(p) }
 func scDir(p) { emit parentDir(p) }
 func scExt(p) { emit extension(p) }
 
-func scCwd() { emit sh("pwd") }
+func scCwd() {
+    if _scIsWindows() == "1" { emit _scChomp(exec("cd")) }
+    emit sh("pwd")
+}
 
-func scNowEpoch() { emit sh("date +%s") }
+func scNowEpoch() {
+    if _scIsWindows() == "1" {
+        let t = trim(timestamp())
+        if t != "" { emit t }
+        emit dtNowEpoch()
+    }
+    emit sh("date +%s")
+}
 func scNowMs() {
+    if _scIsWindows() == "1" {
+        let i = 0
+        while i < 4 {
+            let s1 = toInt(timestamp())
+            let t = _scChomp(exec("echo %TIME%"))
+            let s2 = toInt(timestamp())
+            if s1 > 0 && s1 == s2 {
+                let dot = indexOf(t, ".")
+                let cs = 0
+                if dot >= 0 { cs = toInt(substring(t, dot + 1, len(t))) }
+                if cs >= 0 && cs < 100 { emit "" + (s1 * 1000 + cs * 10) }
+                emit "" + (s1 * 1000)
+            }
+            i += 1
+        }
+        let v = trim(exec("powershell -NoProfile -Command \"[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()\""))
+        if v != "" { emit v }
+        emit "" + (toInt(dtNowEpoch()) * 1000)
+    }
     // Portable epoch milliseconds: GNU date expands %3N, BSD/macOS date
     // leaves a literal "3N" suffix. Detect that, then fall back to perl
     // Time::HiRes (stock on macOS, common on Linux), then seconds*1000.
@@ -260,6 +461,7 @@ func scSleepMs(ms) {
 }
 
 func scTmpFile(prefix) {
+    if _scIsWindows() == "1" { emit scTmpDir() + "/" + prefix + _scWinToken() }
     emit sh("mktemp " + scTmpDir() + "/" + prefix + "XXXXXX")
 }
 
@@ -291,18 +493,61 @@ func scInput(prompt) {
 
 // ── shutil / walk (exec coreutils with _scQ quoting) ──────────────────
 
-func scCopy(src, dst) { emit scRunOk("cp " + _scQ(src) + " " + _scQ(dst)) }
-func scMove(src, dst) { emit scRunOk("mv " + _scQ(src) + " " + _scQ(dst)) }
-func scRemove(p) { emit scRunOk("rm -rf " + _scQ(p)) }
-func scRemoveFile(p) { emit scRunOk("rm -f " + _scQ(p)) }
+func scCopy(src, dst) {
+    if _scIsWindows() == "1" {
+        cp(src, dst)
+        if exists(dst) == "1" { emit "1" }
+        emit "0"
+    }
+    emit scRunOk("cp " + _scQ(src) + " " + _scQ(dst))
+}
+func scMove(src, dst) {
+    if _scIsWindows() == "1" {
+        mv(src, dst)
+        if exists(dst) == "1" { emit "1" }
+        emit "0"
+    }
+    emit scRunOk("mv " + _scQ(src) + " " + _scQ(dst))
+}
+func scRemove(p) {
+    if _scIsWindows() == "1" {
+        rmrf(p)
+        if exists(p) == "0" { emit "1" }
+        emit "0"
+    }
+    emit scRunOk("rm -rf " + _scQ(p))
+}
+func scRemoveFile(p) {
+    if _scIsWindows() == "1" {
+        rm(p)
+        if exists(p) == "0" { emit "1" }
+        emit "0"
+    }
+    emit scRunOk("rm -f " + _scQ(p))
+}
 
-func scWalk(dir) { emit scRun("find " + _scQ(dir) + " -type f 2>/dev/null") }
-func scWalkDirs(dir) { emit scRun("find " + _scQ(dir) + " -type d 2>/dev/null") }
+func scWalk(dir) {
+    if _scIsWindows() == "1" {
+        emit replace(exec("dir /b /s /a-d " + _scQ(_scWinPath(dir)) + " 2>nul"), fromCharCode(13), "")
+    }
+    emit scRun("find " + _scQ(dir) + " -type f 2>/dev/null")
+}
+func scWalkDirs(dir) {
+    if _scIsWindows() == "1" {
+        emit replace(exec("dir /b /s /ad " + _scQ(_scWinPath(dir)) + " 2>nul"), fromCharCode(13), "")
+    }
+    emit scRun("find " + _scQ(dir) + " -type d 2>/dev/null")
+}
 
 // ── random / time ─────────────────────────────────────────────────────
 
 func scRandInt(n) {
     if toInt(n) <= 0 { emit 0 }
+    if _scIsWindows() == "1" {
+        let v = toInt(_scChomp(exec("echo %RANDOM%"))) % toInt(n)
+        if v < 0 { v = 0 - v }
+        emit v
+    }
     let v = toInt(_scChomp(exec("od -An -tu2 -N2 /dev/urandom")))
     emit v % toInt(n)
 }
@@ -314,11 +559,45 @@ func scRandRange(a, b) {
     emit lo + scRandInt(hi - lo + 1)
 }
 
-func scNowIso() { emit sh("date -u +%Y-%m-%dT%H:%M:%SZ") }
+func scNowIso() {
+    if _scIsWindows() == "1" { emit dtIsoFromEpoch(scNowEpoch()) }
+    emit sh("date -u +%Y-%m-%dT%H:%M:%SZ")
+}
 
 // ── hashing (sha256sum, else shasum -a 256; k:hashlib is Windows-bound) ──
 
+func _scIsHexChar(c) {
+    let v = toInt(charCode(c))
+    if v >= 48 && v <= 57 { emit "1" }
+    if v >= 97 && v <= 102 { emit "1" }
+    if v >= 65 && v <= 70 { emit "1" }
+    emit "0"
+}
+func _scIsHex(s) {
+    let i = 0
+    while i < len(s) {
+        if _scIsHexChar(s[i]) == "0" { emit "0" }
+        i += 1
+    }
+    emit "1"
+}
 func scSha256File(path) {
+    if _scIsWindows() == "1" {
+        let out = exec("certutil -hashfile " + _scWQ(path) + " SHA256 2>nul")
+        let n = lineCount(out)
+        let i = 0
+        while i < n {
+            let l = _scChomp(getLine(out, i))
+            if len(l) == 64 && _scIsHex(l) == "1" { emit l }
+            i += 1
+        }
+        if exists(path) == "1" && len(readFile(path)) == 0 { emit "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+        let sq = fromCharCode(39)
+        let wp = replace(_scWinPath(path), sq, sq + sq)
+        let h = trim(exec("powershell -NoProfile -Command \"(Get-FileHash -Algorithm SHA256 -LiteralPath '" + wp + "').Hash.ToLower()\""))
+        if len(h) == 64 && _scIsHex(h) == "1" { emit h }
+        emit ""
+    }
     // sha256sum is GNU coreutils (stock on Linux, absent on older macOS
     // where `shasum -a 256` ships by default). Identical output format.
     let out = sh("sha256sum " + _scQ(path) + " 2>/dev/null || shasum -a 256 " + _scQ(path))
@@ -454,6 +733,10 @@ func _scValidEnvName(name) {
 
 func scEnvRun(name, value, cmd) {
     if _scValidEnvName(name) == "0" { emit "" }
+    if _scIsWindows() == "1" {
+        let r = _scWinRunRaw("set \"" + name + "=" + value + "\"", cmd)
+        emit _scChomp(getField(r, "out"))
+    }
     emit _scChomp(exec(name + "=" + _scQ(value) + " " + cmd))
 }
 
@@ -469,6 +752,7 @@ func scSetEnv(name, value) {
 // scDateOfEpoch(epochSeconds) -> "YYYY-MM-DDTHH:MM:SSZ" (UTC, macOS date).
 
 func scDateOfEpoch(epochSeconds) {
+    if _scIsWindows() == "1" { emit dtIsoFromEpoch(epochSeconds) }
     emit _scChomp(exec("date -u -r " + toInt(epochSeconds) + " +%Y-%m-%dT%H:%M:%SZ 2>/dev/null"))
 }
 
@@ -801,6 +1085,21 @@ func scRegexFindAll(text, pattern) {
 // of anything that imports k:script.
 
 func scAsyncStart(cmd) {
+    if _scIsWindows() == "1" {
+        let CRLF = fromCharCode(13) + fromCharCode(10)
+        let BS = fromCharCode(92)
+        let dir = scTmpDir() + "/ksasync-" + _scWinToken()
+        mkdirp(dir)
+        let wdir = _scWinPath(dir)
+        writeFile(dir + "/inner.cmd", "@echo off" + CRLF + _scWinTranslate(cmd) + CRLF)
+        let job = "@echo off" + CRLF +
+            "call \"" + wdir + BS + "inner.cmd\" > \"" + wdir + BS + "out\" 2> \"" + wdir + BS + "err\"" + CRLF +
+            "echo %ERRORLEVEL% > \"" + wdir + BS + "rc\"" + CRLF +
+            "echo 1 > \"" + wdir + BS + "done\"" + CRLF
+        writeFile(dir + "/job.cmd", job)
+        shellRun("start \"\" /b cmd.exe /c call \"" + wdir + BS + "job.cmd\" >nul 2>&1")
+        emit dir
+    }
     let dir = _scChomp(exec("mktemp -d " + _scQ(scTmpDir() + "/ksasync-XXXXXX")))
     let scriptPath = dir + "/job.sh"
     let body = "#!/bin/sh\n( " + cmd + "\n) >" + _scQ(dir + "/out") + " 2>" + _scQ(dir + "/err") + "\necho $? >" + _scQ(dir + "/rc") + "\ntouch " + _scQ(dir + "/done") + "\n"
@@ -889,16 +1188,42 @@ func scUrlDecodeQuery(s) {
 // RFC 4648 base64 via the stock macOS base64 tool (BSD -D decode, GNU -d
 // fallback). Encoded output has line wraps stripped.
 func scBase64Encode(text) {
+    if _scIsWindows() == "1" { emit b64Encode(text) }
     let out = exec("printf %s " + _scQ(text) + " | base64 2>/dev/null")
     emit replace(replace(out, "\n", ""), "\r", "")
 }
 
 func scBase64Decode(text) {
+    if _scIsWindows() == "1" { emit b64Decode(text) }
     emit exec("printf %s " + _scQ(text) + " | base64 -D 2>/dev/null || printf %s " + _scQ(text) + " | base64 -d 2>/dev/null")
 }
 
 // Version-4 UUID from /dev/urandom: "xxxxxxxx-xxxx-4xxx-[89ab]xxx-xxxxxxxxxxxx" (36 chars).
 func scUuid() {
+    if _scIsWindows() == "1" {
+        let raw = _scChomp(exec("echo %RANDOM%_%RANDOM%_%RANDOM%_%RANDOM%"))
+        let seed = 0
+        let ri = 0
+        while ri < len(raw) {
+            let c = toInt(charCode(raw[ri])) - 48
+            if c >= 0 && c <= 9 { seed = (seed * 10 + c) % 1000000007 }
+            ri += 1
+        }
+        if seed == 0 { seed = 7 }
+        seed = seed % 2147483
+        if seed < 0 { seed = 0 - seed }
+        let out = ""
+        let i = 0
+        while i < 32 {
+            seed = (seed * 48271 + 12345) % 1000000007
+            let d = seed % 16
+            if i == 12 { d = 4 }
+            if i == 16 { d = 8 + (d % 4) }
+            out = out + _scHexDigit(d)
+            i += 1
+        }
+        emit substring(out, 0, 8) + "-" + substring(out, 8, 12) + "-" + substring(out, 12, 16) + "-" + substring(out, 16, 20) + "-" + substring(out, 20, 32)
+    }
     let raw = exec("od -An -tx1 -N16 /dev/urandom 2>/dev/null")
     let hex = ""
     let i = 0
@@ -992,7 +1317,189 @@ func scTimerElapsedMs(startMs) {
 // untrusted values inside sql — quote/escape them at the call site, or
 // format numbers as integers. scSqliteTrim trims surrounding whitespace.
 
+// Minimal in-process table store for Windows (no sqlite3 CLI ships with
+// Windows). Supports CREATE TABLE, INSERT INTO ... VALUES and SELECT cols
+// FROM table for the scripting helpers; POSIX keeps using sqlite3.
+func _scWinLastChar(s, ch) {
+    let i = len(s) - 1
+    while i >= 0 {
+        if s[i] == ch { emit i }
+        i -= 1
+    }
+    emit 0 - 1
+}
+func _scWinFindChar(s, ch, from) {
+    let i = toInt(from)
+    while i < len(s) {
+        if s[i] == ch { emit i }
+        i += 1
+    }
+    emit 0 - 1
+}
+func _scWinSqlCols(store, table) {
+    let TAB = fromCharCode(9)
+    let NL = fromCharCode(10)
+    let pfx = "S" + TAB + table + TAB
+    let n = lineCount(store)
+    let i = 0
+    while i < n {
+        let l = getLine(store, i)
+        if startsWith(l, pfx) { emit substring(l, len(pfx), len(l)) }
+        i += 1
+    }
+    emit ""
+}
+func _scWinSqlColIndex(cols, name) {
+    let want = toLower(_scChomp(name))
+    let n = count(cols)
+    let i = 0
+    while i < n {
+        let c = toLower(_scChomp(split(cols, i)))
+        if c == want { emit i }
+        i += 1
+    }
+    emit 0 - 1
+}
+func _scWinSqlStrip(q) {
+    let v = _scChomp(q)
+    let SQ = fromCharCode(39)
+    let DQ = fromCharCode(34)
+    if len(v) >= 2 {
+        let a = v[0]
+        if (a == SQ || a == DQ) && v[len(v) - 1] == a {
+            emit substring(v, 1, len(v) - 1)
+        }
+    }
+    emit v
+}
+func _scWinSqlExec(stmt, store) {
+    let TAB = fromCharCode(9)
+    let NL = fromCharCode(10)
+    let res = structNew()
+    res = setField(res, "store", store)
+    res = setField(res, "out", "")
+    let st = _scChomp(stmt)
+    if st == "" { emit res }
+    let up = toUpper(st)
+    if startsWith(up, "CREATE TABLE") {
+        let op = _scWinFindChar(st, "(", 0)
+        let cl = _scWinLastChar(st, ")")
+        if op < 0 || cl < 0 { emit res }
+        let head = _scChomp(substring(st, 0, op))
+        let table = _scChomp(substring(head, 12, len(head)))
+        let defs = substring(st, op + 1, cl)
+        let n = count(defs)
+        let cols = ""
+        let i = 0
+        while i < n {
+            let d = _scChomp(split(defs, i))
+            let sp = indexOf(d, " ")
+            let cn = d
+            if sp >= 0 { cn = substring(d, 0, sp) }
+            if i > 0 { cols = cols + "," }
+            cols = cols + cn
+            i += 1
+        }
+        let line = "S" + TAB + table + TAB + cols
+        if store != "" { store = store + NL }
+        store = store + line
+        res = setField(res, "store", store)
+        emit res
+    }
+    if startsWith(up, "INSERT INTO") {
+        let vp = indexOf(up, "VALUES")
+        if vp < 0 { emit res }
+        let mid = _scChomp(substring(st, 11, vp))
+        let table = mid
+        let sp = indexOf(mid, " ")
+        if sp >= 0 { table = substring(mid, 0, sp) }
+        let op = _scWinFindChar(st, "(", vp)
+        let cl = _scWinLastChar(st, ")")
+        if op < 0 || cl < 0 { emit res }
+        let vals = substring(st, op + 1, cl)
+        let n = count(vals)
+        let row = "R" + TAB + table + TAB
+        let i = 0
+        while i < n {
+            if i > 0 { row = row + "," }
+            row = row + _scWinSqlStrip(split(vals, i))
+            i += 1
+        }
+        if store != "" { store = store + NL }
+        store = store + row
+        res = setField(res, "store", store)
+        emit res
+    }
+    if startsWith(up, "SELECT ") {
+        let fp = indexOf(up, " FROM ")
+        if fp < 0 { emit res }
+        let spec = _scChomp(substring(st, 7, fp))
+        let after = _scChomp(substring(st, fp + 6, len(st)))
+        let table = after
+        let sp = indexOf(after, " ")
+        if sp >= 0 { table = substring(after, 0, sp) }
+        let schema = _scWinSqlCols(store, table)
+        let sel = spec
+        if spec == "*" { sel = schema }
+        let sn = count(sel)
+        let idxs = ""
+        let i = 0
+        while i < sn {
+            let ci = _scWinSqlColIndex(schema, split(sel, i))
+            if i > 0 { idxs = idxs + "," }
+            idxs = idxs + ci
+            i += 1
+        }
+        let rowPfx = "R" + TAB + table + TAB
+        let out = ""
+        let n = lineCount(store)
+        let r = 0
+        while r < n {
+            let l = getLine(store, r)
+            if startsWith(l, rowPfx) {
+                let data = substring(l, len(rowPfx), len(l))
+                let line = ""
+                let j = 0
+                while j < sn {
+                    let ci = toInt(split(idxs, j))
+                    if j > 0 { line = line + "|" }
+                    if ci >= 0 && ci < count(data) { line = line + split(data, ci) }
+                    j += 1
+                }
+                out = out + line + NL
+            }
+            r += 1
+        }
+        res = setField(res, "out", out)
+        emit res
+    }
+    emit res
+}
+func _scWinSqlite(dbPath, sql) {
+    let store = ""
+    if exists(dbPath) == "1" { store = readFile(dbPath) }
+    let segs = _scWinSplitSemi(sql)
+    let out = ""
+    let i = 0
+    let n = lineCount(segs)
+    while i < n {
+        let seg = getLine(segs, i)
+        if _scChomp(seg) != "" {
+            let r = _scWinSqlExec(seg, store)
+            store = getField(r, "store")
+            out = out + getField(r, "out")
+        }
+        i += 1
+    }
+    if store != "" {
+        _scEnsureParent(dbPath)
+        writeFile(dbPath, store + fromCharCode(10))
+    }
+    emit out
+}
+
 func scSqlite(dbPath, sql) {
+    if _scIsWindows() == "1" { emit _scWinSqlite(dbPath, sql) }
     emit exec("sqlite3 -batch " + _scQ(dbPath) + " " + _scQ(sql) + " 2>/dev/null")
 }
 
@@ -1000,31 +1507,49 @@ func scSqliteTrim(dbPath, sql) {
     emit _scChomp(scSqlite(dbPath, sql))
 }
 
-// ── zip / tar (stock macOS tools, paths quoted) ───────────────────────
+// ── zip / tar (stock OS tools, paths quoted; Windows uses bsdtar) ─────
 
 func scZipCreate(zipPath, srcPath) {
+    if _scIsWindows() == "1" {
+        emit scRunOk("tar.exe -a -cf " + _scWQ(zipPath) + " " + _scWQ(srcPath))
+    }
     emit scRunOk("zip -qr " + _scQ(zipPath) + " " + _scQ(srcPath))
 }
 
 func scZipList(zipPath) {
+    if _scIsWindows() == "1" {
+        emit _scChomp(exec("tar.exe -tf " + _scWQ(zipPath) + " 2>nul"))
+    }
     let out = exec("unzip -Z1 " + _scQ(zipPath) + " 2>/dev/null")
     emit _scChomp(out)
 }
 
 func scUnzip(zipPath, destDir) {
     scMkdirp(destDir)
+    if _scIsWindows() == "1" {
+        emit scRunOk("tar.exe -xf " + _scWQ(zipPath) + " -C " + _scWQ(destDir))
+    }
     emit scRunOk("unzip -oq " + _scQ(zipPath) + " -d " + _scQ(destDir))
 }
 
 func scTarCreate(tarPath, srcPath) {
+    if _scIsWindows() == "1" {
+        emit scRunOk("tar.exe -cf " + _scWQ(tarPath) + " " + _scWQ(srcPath))
+    }
     emit scRunOk("tar -cf " + _scQ(tarPath) + " " + _scQ(srcPath) + " 2>/dev/null")
 }
 
 func scTarList(tarPath) {
+    if _scIsWindows() == "1" {
+        emit _scChomp(exec("tar.exe -tf " + _scWQ(tarPath) + " 2>nul"))
+    }
     emit _scChomp(exec("tar -tf " + _scQ(tarPath) + " 2>/dev/null"))
 }
 
 func scTarExtract(tarPath, destDir) {
     scMkdirp(destDir)
+    if _scIsWindows() == "1" {
+        emit scRunOk("tar.exe -xf " + _scWQ(tarPath) + " -C " + _scWQ(destDir))
+    }
     emit scRunOk("tar -xf " + _scQ(tarPath) + " -C " + _scQ(destDir))
 }

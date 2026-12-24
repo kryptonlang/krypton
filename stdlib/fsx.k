@@ -36,46 +36,137 @@ func _chomp(s) {
 func _q(s) { emit "\"" + s + "\"" }
 func _ok(cmd) { emit _chomp(exec("( " + cmd + " ) >/dev/null 2>&1 && echo 1 || echo 0")) }
 
+func _isWin() {
+    if environ("OS") == "Windows_NT" { emit "1" }
+    emit "0"
+}
+func _wpath(p) { emit replace(p, "/", fromCharCode(92)) }
+func _wexists(p) {
+    let out = _chomp(exec("if exist " + _q(_wpath(p)) + " (echo 1) else (echo 0)"))
+    if out == "1" { emit "1" }
+    emit "0"
+}
+func _wisdir(p) {
+    let wp = _wpath(p)
+    let bs = fromCharCode(92)
+    if len(wp) > 0 && wp[len(wp) - 1] != bs { wp = wp + bs }
+    let out = _chomp(exec("if exist " + _q(wp) + " (echo 1) else (echo 0)"))
+    if out == "1" { emit "1" }
+    emit "0"
+}
+func _wrun(cmd) { shellRun(cmd + " >nul 2>&1")  emit "" }
+
 // ── existence / type ─────────────────────────────────────────────────
-func exists(p) { emit _ok("test -e " + _q(p)) }
-func isDir(p)  { emit _ok("test -d " + _q(p)) }
-func isFile(p) { emit _ok("test -f " + _q(p)) }
+func exists(p) {
+    if _isWin() == "1" { emit _wexists(p) }
+    emit _ok("test -e " + _q(p))
+}
+func isDir(p) {
+    if _isWin() == "1" { emit _wisdir(p) }
+    emit _ok("test -d " + _q(p))
+}
+func isFile(p) {
+    if _isWin() == "1" {
+        if _wexists(p) == "1" && _wisdir(p) == "0" { emit "1" }
+        emit "0"
+    }
+    emit _ok("test -f " + _q(p))
+}
 
 // ── listing ──────────────────────────────────────────────────────────
-// listDir(p): names in p (one per line, incl. dotfiles, excl. . and ..).
-// Iterate with lineCount()/getLine(). Empty string if dir is empty/missing.
-func listDir(p) { emit exec("ls -1A " + _q(p) + " 2>/dev/null") }
-
-// listFiles(p): only regular files under p (one per line, full paths).
+func listDir(p) {
+    if _isWin() == "1" {
+        emit replace(exec("dir /b /a " + _q(_wpath(p)) + " 2>nul"), fromCharCode(13), "")
+    }
+    emit exec("ls -1A " + _q(p) + " 2>/dev/null")
+}
 func listFiles(p) {
+    if _isWin() == "1" {
+        emit replace(exec("dir /b /s /a-d " + _q(_wpath(p)) + " 2>nul"), fromCharCode(13), "")
+    }
     emit exec("find " + _q(p) + " -maxdepth 1 -type f 2>/dev/null")
 }
-// listDirs(p): only subdirectories under p (one per line, full paths).
 func listDirs(p) {
+    if _isWin() == "1" {
+        emit replace(exec("dir /b /s /ad " + _q(_wpath(p)) + " 2>nul"), fromCharCode(13), "")
+    }
     emit exec("find " + _q(p) + " -mindepth 1 -maxdepth 1 -type d 2>/dev/null")
 }
-// glob(pattern): expand a shell glob (e.g. "*.k"), one match per line.
-func glob(pattern) { emit exec("ls -1d " + pattern + " 2>/dev/null") }
+func glob(pattern) {
+    if _isWin() == "1" {
+        emit replace(exec("dir /b " + replace(pattern, "/", fromCharCode(92)) + " 2>nul"), fromCharCode(13), "")
+    }
+    emit exec("ls -1d " + pattern + " 2>/dev/null")
+}
 
 // ── create / remove / move ───────────────────────────────────────────
-func mkdirp(p)  { exec("mkdir -p " + _q(p))  emit "" }
-func touch(p)   { exec("touch " + _q(p))     emit "" }
-func rm(p)      { exec("rm -f " + _q(p))      emit "" }
-func rmrf(p)    { exec("rm -rf " + _q(p))     emit "" }
-func rmdir(p)   { exec("rmdir " + _q(p) + " 2>/dev/null")  emit "" }
-func cp(src, dst)  { exec("cp " + _q(src) + " " + _q(dst))   emit "" }
-func cpr(src, dst) { exec("cp -r " + _q(src) + " " + _q(dst)) emit "" }
-func mv(src, dst)  { exec("mv " + _q(src) + " " + _q(dst))   emit "" }
+func mkdirp(p) {
+    if _isWin() == "1" { _wrun("mkdir " + _q(_wpath(p)))  emit "" }
+    exec("mkdir -p " + _q(p))  emit ""
+}
+func touch(p) {
+    if _isWin() == "1" {
+        if _wexists(p) == "0" { writeFile(p, "") }
+        emit ""
+    }
+    exec("touch " + _q(p))     emit ""
+}
+func rm(p) {
+    if _isWin() == "1" { _wrun("del /f /q " + _q(_wpath(p)))  emit "" }
+    exec("rm -f " + _q(p))      emit ""
+}
+func rmrf(p) {
+    if _isWin() == "1" {
+        let wp = _wpath(p)
+        if _wisdir(p) == "1" {
+            _wrun("rmdir /s /q " + _q(wp))
+        } else {
+            _wrun("del /f /q " + _q(wp))
+        }
+        emit ""
+    }
+    exec("rm -rf " + _q(p))     emit ""
+}
+func rmdir(p) {
+    if _isWin() == "1" { _wrun("rmdir " + _q(_wpath(p)))  emit "" }
+    exec("rmdir " + _q(p) + " 2>/dev/null")  emit ""
+}
+func cp(src, dst) {
+    if _isWin() == "1" { _wrun("copy /Y " + _q(_wpath(src)) + " " + _q(_wpath(dst)))  emit "" }
+    exec("cp " + _q(src) + " " + _q(dst))   emit ""
+}
+func cpr(src, dst) {
+    if _isWin() == "1" { _wrun("xcopy /E /I /Y " + _q(_wpath(src)) + " " + _q(_wpath(dst)))  emit "" }
+    exec("cp -r " + _q(src) + " " + _q(dst)) emit ""
+}
+func mv(src, dst) {
+    if _isWin() == "1" { _wrun("move /Y " + _q(_wpath(src)) + " " + _q(_wpath(dst)))  emit "" }
+    exec("mv " + _q(src) + " " + _q(dst))   emit ""
+}
 
 // ── info ─────────────────────────────────────────────────────────────
-// size(p): file size in bytes as an int (0 if missing).
 func size(p) {
+    if _isWin() == "1" {
+        let s = _chomp(exec("for %I in (" + _q(_wpath(p)) + ") do @echo %~zI"))
+        if s == "" { emit 0 }
+        emit toInt(s)
+    }
     let s = _chomp(exec("wc -c < " + _q(p) + " 2>/dev/null"))
     if s == "" { emit 0 }
     emit toInt(s)
 }
-func cwd()  { emit _chomp(exec("pwd")) }
-func home() { emit _chomp(exec("printf '%s' \"$HOME\"")) }
+func cwd() {
+    if _isWin() == "1" { emit _chomp(exec("cd")) }
+    emit _chomp(exec("pwd"))
+}
+func home() {
+    if _isWin() == "1" {
+        let h = environ("USERPROFILE")
+        if h != "" { emit h }
+        emit environ("HOME")
+    }
+    emit _chomp(exec("printf '%s' \"$HOME\""))
+}
 
 // ── read / write (native builtins, already C-free) ───────────────────
 func readText(p)  { emit readFile(p) }

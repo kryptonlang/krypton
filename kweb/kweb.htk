@@ -32,6 +32,10 @@ func _sq() { emit fromCharCode(39) }
 func DQ() { emit _dq() }
 
 func shellQuote(s) {
+    if isWindows() == "1" {
+        let d = _dq()
+        emit d + replace(s, d, d + d) + d
+    }
     let q = _sq()
     emit q + replace(s, q, q + _dq() + q + _dq() + q) + q
 }
@@ -252,22 +256,34 @@ func doBuild() {
         let tmpIR = tmpDir() + "/kweb_build.ir"
         let tmpOpt = tmpDir() + "/kweb_build_opt.ir"
         let fe = root + "/kcc-bin.exe"
-        let opt = rootTool(root, "/bin/optimize_host.exe", "/compiler/windows_x86/optimize_host.exe")
-        let x64 = rootTool(root, "/compiler/windows_x86/x64_host.exe", "/bootstrap/x64_host_windows_x86_64.exe")
-        let rc1 = shellRun(fe + " export.htk --ir > " + tmpIR)
-        if rc1 != "0" { printErr("kweb: IR emission failed")  exit("1") }
-        let rc2 = shellRun(opt + " " + tmpIR + " > " + tmpOpt)
-        if rc2 != "0" { printErr("kweb: optimize failed")  exit("1") }
-        let rc3 = shellRun(x64 + " " + tmpOpt + " " + bin)
-        if rc3 != "0" { printErr("kweb: codegen failed")  exit("1") }
-        if isWindows() == "1" {
-            let runtimeDll = rootTool(root, "/runtime/krypton_rt.dll", "/compiler/windows_x86/krypton_rt.dll")
-            if fsFileExists(runtimeDll) != "1" { runtimeDll = root + "/krypton_rt.dll" }
-            let rtOut = tmpDir() + "/krypton_rt.dll"
-            let copyCmd = "cmd /C copy /Y " + DQ() + replace(runtimeDll, "/", _bs()) + DQ() + " " + DQ() + replace(rtOut, "/", _bs()) + DQ()
-            if fsFileExists(runtimeDll) != "1" || shellRun(copyCmd) != "0" {
-                printErr("kweb: could not stage the Windows runtime DLL")
-                exit(1)
+        let armHost = root + "/arm64_host.exe"
+        if isWindows() == "1" && fsFileExists(armHost) == "1" {
+            // Native Windows ARM64 toolchain: kcc-bin (frontend) emits IR,
+            // arm64_host compiles IR to a Windows ARM64 PE, and the export
+            // program writes dist/. No external runtime DLL is required.
+            let rootQ = DQ() + replace(root, "/", _bs()) + DQ()
+            let rc1 = shellRun("set " + DQ() + "KRYPTON_ROOT=" + replace(root, "/", _bs()) + DQ() + " && " + fe + " export.htk --ir > " + DQ() + replace(tmpIR, "/", _bs()) + DQ())
+            if rc1 != "0" { printErr("kweb: IR emission failed")  exit("1") }
+            let rc3 = shellRun(replace(armHost, "/", _bs()) + " " + replace(tmpIR, "/", _bs()) + " " + replace(bin, "/", _bs()))
+            if rc3 != "0" { printErr("kweb: codegen failed")  exit("1") }
+        } else {
+            let opt = rootTool(root, "/bin/optimize_host.exe", "/compiler/windows_x86/optimize_host.exe")
+            let x64 = rootTool(root, "/compiler/windows_x86/x64_host.exe", "/bootstrap/x64_host_windows_x86_64.exe")
+            let rc1 = shellRun(fe + " export.htk --ir > " + tmpIR)
+            if rc1 != "0" { printErr("kweb: IR emission failed")  exit("1") }
+            let rc2 = shellRun(opt + " " + tmpIR + " > " + tmpOpt)
+            if rc2 != "0" { printErr("kweb: optimize failed")  exit("1") }
+            let rc3 = shellRun(x64 + " " + tmpOpt + " " + bin)
+            if rc3 != "0" { printErr("kweb: codegen failed")  exit("1") }
+            if isWindows() == "1" {
+                let runtimeDll = rootTool(root, "/runtime/krypton_rt.dll", "/compiler/windows_x86/krypton_rt.dll")
+                if fsFileExists(runtimeDll) != "1" { runtimeDll = root + "/krypton_rt.dll" }
+                let rtOut = tmpDir() + "/krypton_rt.dll"
+                let copyCmd = "cmd /C copy /Y " + DQ() + replace(runtimeDll, "/", _bs()) + DQ() + " " + DQ() + replace(rtOut, "/", _bs()) + DQ()
+                if fsFileExists(runtimeDll) != "1" || shellRun(copyCmd) != "0" {
+                    printErr("kweb: could not stage the Windows runtime DLL")
+                    exit(1)
+                }
             }
         }
     } else {
@@ -315,9 +331,40 @@ func previewSend(client, data, size) {
     emit 1
 }
 func doServe(port) {
-    if isWindows() == "1" { printErr("kweb: native preview is currently macOS/Linux only"); exit(1) }
     let p = toInt(port)
     if p < 1 || p > 65535 { printErr("kweb: invalid port"); exit(1) }
+    if isWindows() == "1" {
+        if fsFileExists("dist") != "1" { printErr("kweb: no dist/ folder; build first"); exit(1) }
+        let listener = sockMake()
+        if listener < 0 { printErr("kweb: cannot create preview socket"); exit(1) }
+        let hi = p / 256
+        if sockBind(listener, hi, p - hi * 256) != 0 {
+            sockClose(listener); printErr("kweb: preview port unavailable"); exit(1)
+        }
+        if sockListen(listener, 16) != 0 {
+            sockClose(listener); printErr("kweb: cannot listen"); exit(1)
+        }
+        printErr("kweb: preview on http://127.0.0.1:" + port + " (listens on all interfaces; development only)")
+        while 1 == 1 {
+            let client = serverAccept(listener)
+            if client >= 0 {
+                let request = serverRead(client)
+                let path = reqPath(request)
+                if path == "/" { path = "/index.html" }
+                let filePath = "dist" + path
+                if !startsWith(path, "/") || contains(path, "..") || fsFileExists(filePath) != "1" {
+                    serve404(client)
+                } else {
+                    let body = readFile(filePath)
+                    let nl = fromCharCode(13) + fromCharCode(10)
+                    let header = "HTTP/1.1 200 OK" + nl + "Content-Type: " + previewType(filePath) + nl +
+                        "Content-Length: " + len(body) + nl + "Connection: close" + nl + nl
+                    if previewSend(client, header, len(header)) != 0 { previewSend(client, body, len(body)) }
+                    serverClose(client)
+                }
+            }
+        }
+    }
     if shellRun("test -d dist") != "0" { printErr("kweb: no dist/ folder; build first"); exit(1) }
     let previewRoot = chomp(exec("cd dist && pwd -P"))
     if shellRun("find dist -type l -print -quit 2>/dev/null | grep -q .") == "0" {

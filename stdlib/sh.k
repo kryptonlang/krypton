@@ -35,6 +35,11 @@ func _chomp(s) {
 // q(s): wrap a string in double quotes for safe use in a command.
 func q(s) { emit "\"" + s + "\"" }
 
+func _isWin() {
+    if environ("OS") == "Windows_NT" { emit "1" }
+    emit "0"
+}
+
 // sh(cmd): run cmd, return stdout trimmed of surrounding whitespace.
 func sh(cmd) { emit _chomp(exec(cmd)) }
 
@@ -43,6 +48,10 @@ func shRaw(cmd) { emit exec(cmd) }
 
 // shOk(cmd): "1" if the command exits 0, else "0". Output is discarded.
 func shOk(cmd) {
+    if _isWin() == "1" {
+        if shellRun(cmd + " >nul 2>&1") == "0" { emit "1" }
+        emit "0"
+    }
     emit _chomp(exec("( " + cmd + " ) >/dev/null 2>&1 && echo 1 || echo 0"))
 }
 
@@ -53,7 +62,21 @@ func shLineCount(out) { emit lineCount(out) }
 func shLine(out, i)   { emit getLine(out, i) }
 
 // which(name): absolute path of an executable, or "" if not on PATH.
-func which(name) { emit _chomp(exec("command -v " + q(name) + " 2>/dev/null")) }
+func which(name) {
+    if _isWin() == "1" {
+        // The Windows scripting shell is cmd.exe; expose it as "sh" for
+        // scripts that probe for a POSIX-style shell.
+        if name == "sh" { emit "cmd.exe" }
+        let out = _chomp(exec("where " + q(name) + " 2>nul"))
+        if len(out) > 0 {
+            let nl = indexOf(out, fromCharCode(10))
+            if nl >= 0 { emit _chomp(substring(out, 0, nl)) }
+            emit out
+        }
+        emit ""
+    }
+    emit _chomp(exec("command -v " + q(name) + " 2>/dev/null"))
+}
 
 // has(name): "1" if an executable is on PATH, else "0".
 func has(name) {
