@@ -1,14 +1,15 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `1413c2074` (2026-12-24); updated toolchain propagated
-to Kryptos `/usr/local/krypton` at `1413c2074`. macOS native gate rerun
+Source state: `main` @ `1413c2074` (code; docs `d0770348475c5c7486ab11364b9fb5304a2ec546`,
+2026-12-24); updated toolchain propagated to Kryptos `/usr/local/krypton` at
+`1413c2074`. macOS native gate rerun
 2026-12-24: **86 passed / 0 failed / 19 skipped** (rc=0; latest logs
 `/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
 All 6 previously failing kapsuleui mail tests now pass; the frontend
 transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 61 GiB free, above the 20 GiB floor.
+Disk: 59 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -111,6 +112,18 @@ Disk: 61 GiB free, above the 20 GiB floor.
    `1413c2074` (`script/fsx: speed up Windows batch runner and rmrf`) changed
    `stdlib/script.k` + `stdlib/fsx.k`; both were propagated and re-verified
    at HEAD with identical counts.
+
+   Re-scan/re-verification pass 2026-12-24 at HEAD
+   `d0770348475c5c7486ab11364b9fb5304a2ec546` (code `1413c2074`): no new
+   Krypton commits since `1413c2074` (only the docs commit itself); working
+   tree still carries uncommitted other-lane edits (`stdlib/kapsuleui/mail.k`,
+   untracked `mail_send.k`, `stdlib/kapsuleui/crystal.k`, example/docs) which
+   were not propagated because they are not landed HEAD content. All consumed
+   `/usr/local/krypton` paths match HEAD (`installed_check_fail=0`; script.k
+   `bc541d6b…`, fsx.k `6f17fca2…`). Rebuild + verification re-run: build-kryptos
+   rc=0 (`ff7525a8…`), Gate 2 9/0, 9/0, PE-wrap rc=0, 40/0, 27/0, 8/0;
+   kernel `make verify` 45/45; KASH 20/20; sandbox 30/0; wak 38/0; fsck 102/0;
+   rollback 32/0; studio-index 14/0; all rc=0. Disk: 59 GiB free.
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -320,15 +333,16 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `1413c2074`
-(code; driver/seed/frontend/host/stdlib/web synced; `stdlib/script.k`
-`bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above). Kryptos-side verification
-is green at that HEAD: kernel `make verify` 45/45, KASH 20/20, kapp sandbox
-30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index 14/0.
-Remaining external items are not in this lane's edited files: the mail
-lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split remains
-in the working tree and was not edited; the 3 Socam fake-server fixture
-tests need `PORT=<fake server>`; strict-solo `check_macos_native` execution
-is blocked by continuous other-lane builds on this shared host (monitor logs
-`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 61 GiB free.
+Kryptos `/usr/local/krypton` is current with Krypton code HEAD `1413c2074`
+(docs `d0770348…`; driver/seed/frontend/host/stdlib/web synced;
+`stdlib/script.k` `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above).
+Kryptos-side verification is green at that HEAD: kernel `make verify` 45/45,
+KASH 20/20, kapp sandbox 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0,
+studio-index 14/0. Remaining external items are not in this lane's edited
+files: the mail lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k`
+split remains in the working tree and was not edited or propagated; the 3
+Socam fake-server fixture tests need `PORT=<fake server>`; strict-solo
+`check_macos_native` execution is blocked by continuous other-lane builds on
+this shared host (monitor logs `/tmp/solo5_monitor.log`,
+`/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`).
+Disk floor: 59 GiB free.
