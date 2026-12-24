@@ -1,15 +1,15 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `7a444549` (latest code `4fd16c81e`, 2026-12-24);
+Source state: `main` @ `56ca3830` (latest code `4fd16c81e`, 2026-12-24);
 updated toolchain propagated to Kryptos `/usr/local/krypton` and all consumed
-paths match HEAD `7a444549`. macOS native gate rerun 2026-12-24:
+paths match HEAD `56ca3830`. macOS native gate rerun 2026-12-24:
 **86 passed / 0 failed / 19 skipped** (rc=0; latest logs
 `/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
 All 6 previously failing kapsuleui mail tests now pass; the frontend
 transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 58 GiB free, above the 20 GiB floor.
+Disk: 59 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -212,6 +212,24 @@ Disk: 58 GiB free, above the 20 GiB floor.
    fixture/edge and spoofed-certificate rejection, not consumed by
    `/usr/local/krypton`); signwalk advanced to `6bb0ff4` standalone. Disk:
    58 GiB free.
+
+   Re-scan/verification pass 2026-12-24 at Krypton HEAD
+   `56ca38300588d4ed3b5d91f1fdd25b7e6e0e156b`: new commit `56ca3830`
+   (`docs: record fresh clean-HEAD Windows ARM64 gate 103/103 (RESULTS
+   180521)`) changed only `docs/design/windows-arm64-guest-runbook.md` and
+   `docs/design/windows-parity-matrix.md`; no language/toolchain files, so
+   no propagation needed (`installed_check_fail=0`; same hashes above).
+   Full verification chain re-run at `56ca3830`: Gate 2 9/0, 9/0, PE-wrap
+   rc=0, 40/0, 27/0, 8/0; kernel `make verify` 45/45; KASH 20/20; sandbox
+   30/0; wak 38/0; fsck 102/0; rollback 32/0; studio-index 14/0; driver
+   contract check rc=0; all rc=0. Socam HEAD advanced to
+   `3122a0d3d47a76509edd09a7e1d46e4e6bc0afd0` via `cca101494` (greeting
+   anchored on `* OK`/`* PREAUTH`), `1fa80027` (socam mail audit Update 9
+   docs), and `3122a0d3` (pending fall-through + coalesced IDLE untagged
+   line); clean-HEAD snapshot tests: `tests/run_tests.sh` rc=0 **4 passed /
+   0 failed**, targeted `test_imap_client.k` rc=0 **36 PASS / 0 FAIL**.
+   Other repos unchanged: Thompson-Kernel `57cbb7d`, kapp `c6d2d32`,
+   signwalk `6bb0ff4`. Disk: 59 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -434,7 +452,7 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `7a4445495`
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `56ca3830`
 (latest code `4fd16c81e`; driver/seed/frontend/host/stdlib/web synced;
 `compile.k` `a3c70820…`, seed/kcc-arm64 `aa7ff2ee…`, `stdlib/script.k`
 `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above). Kryptos-side verification
@@ -442,10 +460,11 @@ is green at that HEAD: kernel `make verify` 45/45, KASH 20/20, kapp sandbox
 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index 14/0.
 Remaining external items are not in this lane's edited files: the mail
 lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split remains in
-the working tree and was not edited or propagated; socam IMAP commits
-through `45798f714` and signwalk are separate repos not consumed by
-`/usr/local/krypton`; the 3 Socam fake-server fixture tests need
+the working tree and was not edited or propagated; socam HEAD is
+`3122a0d3d47a76509edd09a7e1d46e4e6bc0afd0` (clean-HEAD snapshot IMAP/SMTP
+suite 4/0 and imap-client 36/0) and signwalk is a separate repo, neither
+consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
 `PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
 by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 58 GiB free.
+`/tmp/solo10_meta.txt`). Disk floor: 59 GiB free.
