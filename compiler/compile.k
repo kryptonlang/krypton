@@ -110,7 +110,12 @@ func decGE(a, b) {
 }
 
 func readNumber(text, i) {
-    let wide = environ("KCC_WIDE_INT")
+    // Default to 64-bit tagged immediates: Scheme A low-bit tagging works at
+    // any width and Windows ARM64 emits movz + 3x movk for wide positives.
+    // KCC_WIDE_INT=0 restores the legacy 0x7EFFFFFF ceiling for old 32-bit
+    // backends.
+    let wide = "1"
+    if environ("KCC_WIDE_INT") == "0" { wide = "0" }
     let start = i
     // hex literal: 0x... or 0X...
     if text[i] == "0" && i + 1 < len(text) && (text[i + 1] == "x" || text[i + 1] == "X") {
@@ -1778,8 +1783,18 @@ func irPostfix(tokens, pos, ntoks, lc, types) {
             } else if deferredType == "*u32" || deferredType == "*i32" {
                 code = code + idxcode + "PUSH 4\nMUL\n" + addAcc + "BUILTIN bufGetDwordAt 2\n"
             } else if deferredType == "*u64" || deferredType == "*i64" {
-                // Phase C typed *u64/*i64: ints only — bufGetQwordAt's atoi/itoa is fine.
-                code = code + idxcode + "PUSH 8\nMUL\n" + addAcc + "BUILTIN bufGetQwordAt 2\n"
+                // Typed *u64/*i64: memory stores raw bytes (matching dword
+                // access and cross-target memory layout). Read low/high dwords
+                // as tagged ints and combine; keep bufGetQwordAt raw for
+                // pointer-valued __array/__slice/Vulkan slots.
+                let tb = "_u64rb" + pos
+                let to = "_u64ro" + pos
+                code = code + "LOCAL " + tb + "\nSTORE " + tb + "\n" +
+                       idxcode + "PUSH 8\nMUL\n" + addAcc +
+                       "LOCAL " + to + "\nSTORE " + to + "\n" +
+                       "LOAD " + tb + "\nLOAD " + to + "\nBUILTIN bufGetDwordAt 2\n" +
+                       "LOAD " + tb + "\nLOAD " + to + "\nPUSH 4\nADD\nBUILTIN bufGetDwordAt 2\n" +
+                       "PUSH 4294967296\nMUL\nADD\n"
             } else if deferredType == "__array" {
                 // A5 array: polymorphic 8-byte slot. bufGetQwordAt-then-intToPtr
                 // recovers stored ptrs (Bug #1 workaround), but intToPtr("0") = 0
@@ -1870,7 +1885,18 @@ func irPostfix(tokens, pos, ntoks, lc, types) {
                         if ftype == "u8"  || ftype == "i8"  { fop = "BUILTIN bufGetByte 2\n" }
                         if ftype == "u16" || ftype == "i16" { fop = "BUILTIN bufGetWordAt 2\n" }
                         if ftype == "u32" || ftype == "i32" { fop = "BUILTIN bufGetDwordAt 2\n" }
-                        if ftype == "u64" || ftype == "i64" || ftype == "f64" || ftype == "f32" { fop = "BUILTIN bufGetQwordAt 2\n" }
+                        if ftype == "u64" || ftype == "i64" {
+                            let tb = "_u64fb" + pos
+                            let off = accumOff + fOff
+                            code = code + "LOCAL " + tb + "\nSTORE " + tb + "\n" +
+                                   "LOAD " + tb + "\nPUSH " + off + "\nBUILTIN bufGetDwordAt 2\n" +
+                                   "LOAD " + tb + "\nPUSH " + (off + 4) + "\nBUILTIN bufGetDwordAt 2\n" +
+                                   "PUSH 4294967296\nMUL\nADD\n"
+                            didTypedField = 1
+                            accumOff = 0
+                            deferredType = ""
+                        }
+                        if ftype == "f64" || ftype == "f32" { fop = "BUILTIN bufGetQwordAt 2\n" }
                         if len(fop) > 0 {
                             code = code + "PUSH " + (accumOff + fOff) + "\n" + fop
                             didTypedField = 1
@@ -2749,11 +2775,26 @@ func irStmt(tokens, pos, ntoks, lc, inFunc, types) {
                             fpos = fpos + 2
                         }
                         if walkOK == 1 {
+                            if leafType == "u64" || leafType == "i64" {
+                                let valp = irExpr(tokens, chainEnd + 2, ntoks, lc, types)
+                                let p2 = pairPos(valp)
+                                if tokAt(tokens, p2) == "SEMI" { p2 += 1 }
+                                let tb = "_u64wb" + pos
+                                let to = "_u64wo" + pos
+                                let tv = "_u64wv" + pos
+                                emit "LOAD " + objName + "\nPUSH " + acc + "\n" + pairVal(valp) +
+                                     "LOCAL " + tv + "\nSTORE " + tv + "\n" +
+                                     "LOCAL " + to + "\nSTORE " + to + "\n" +
+                                     "LOCAL " + tb + "\nSTORE " + tb + "\n" +
+                                     "LOAD " + tb + "\nLOAD " + to + "\nLOAD " + tv + "\nPUSH 4294967296\nMOD\nBUILTIN bufSetDwordAt 3\nPOP\n" +
+                                     "LOAD " + tb + "\nLOAD " + to + "\nPUSH 4\nADD\nLOAD " + tv + "\nPUSH 4294967296\nDIV\nBUILTIN bufSetDwordAt 3\nPOP\n," + p2
+                                didTypedWrite = 1
+                            }
                             let setOp = ""
                             if leafType == "u8"  || leafType == "i8"  { setOp = "BUILTIN bufSetByte 3\n" }
                             if leafType == "u16" || leafType == "i16" { setOp = "BUILTIN bufSetWordAt 3\n" }
                             if leafType == "u32" || leafType == "i32" { setOp = "BUILTIN bufSetDwordAt 3\n" }
-                            if leafType == "u64" || leafType == "i64" || leafType == "f64" || leafType == "f32" { setOp = "BUILTIN bufSetQwordAt 3\n" }
+                            if leafType == "f64" || leafType == "f32" { setOp = "BUILTIN bufSetQwordAt 3\n" }
                             if len(setOp) > 0 {
                                 let valp = irExpr(tokens, chainEnd + 2, ntoks, lc, types)
                                 let p2 = pairPos(valp)
@@ -2859,9 +2900,7 @@ func irStmt(tokens, pos, ntoks, lc, inFunc, types) {
                     setOp = "BUILTIN bufSetDwordAt 3\n"
                     scaleOp = "PUSH 4\nMUL\n"
                 } else if varType == "*u64" || varType == "*i64" {
-                    // Phase C typed: bare atoi/itoa is correct (ints only).
-                    setOp = "BUILTIN bufSetQwordAt 3\n"
-                    scaleOp = "PUSH 8\nMUL\n"
+                    // Handled below as two raw dword writes.
                 } else if varType == "__array" {
                     // A5 polymorphic: wrap value in ptrToInt so atoi inside
                     // bufSetQwordAt sees a numeric string and stores the raw
@@ -2872,6 +2911,21 @@ func irStmt(tokens, pos, ntoks, lc, inFunc, types) {
                 } else if varType == "__slice" {
                     setOp = "BUILTIN ptrToInt 1\nBUILTIN bufSetQwordAt 3\n"
                     scaleOp = "PUSH 8\nMUL\n"
+                }
+                if varType == "*u64" || varType == "*i64" {
+                    let idxp = irExpr(tokens, pos + 2, ntoks, lc, types)
+                    let valp = irExpr(tokens, pB + 2, ntoks, lc, types)
+                    let p = pairPos(valp)
+                    if tokAt(tokens, p) == "SEMI" { p += 1 }
+                    let tb = "_u64sb" + pos
+                    let to = "_u64so" + pos
+                    let tv = "_u64sv" + pos
+                    emit "LOAD " + name + "\n" + pairVal(idxp) + "PUSH 8\nMUL\n" + pairVal(valp) +
+                         "LOCAL " + tv + "\nSTORE " + tv + "\n" +
+                         "LOCAL " + to + "\nSTORE " + to + "\n" +
+                         "LOCAL " + tb + "\nSTORE " + tb + "\n" +
+                         "LOAD " + tb + "\nLOAD " + to + "\nLOAD " + tv + "\nPUSH 4294967296\nMOD\nBUILTIN bufSetDwordAt 3\nPOP\n" +
+                         "LOAD " + tb + "\nLOAD " + to + "\nPUSH 4\nADD\nLOAD " + tv + "\nPUSH 4294967296\nDIV\nBUILTIN bufSetDwordAt 3\nPOP\n," + p
                 }
                 if varType == "__slice" {
                     // B3 slice write s[i] = v: bufSetQwordAt(base, byteOff + i*8, ptrToInt(v)).
@@ -3119,7 +3173,11 @@ func irLetIR(tokens, pos, ntoks, lc, inFunc, types) {
                             if ft == "u8"  || ft == "i8"  { setOp = "BUILTIN bufSetByte 3\n" }
                             if ft == "u16" || ft == "i16" { setOp = "BUILTIN bufSetWordAt 3\n" }
                             if ft == "u32" || ft == "i32" { setOp = "BUILTIN bufSetDwordAt 3\n" }
-                            if ft == "u64" || ft == "i64" { setOp = "BUILTIN bufSetQwordAt 3\n" }
+                            if ft == "u64" || ft == "i64" {
+                                let foff2 = toInt(foff) + 4
+                                initCode = initCode + "LOAD " + varName + "\nPUSH " + foff + "\nPUSH " + dval + "\nPUSH 4294967296\nMOD\nBUILTIN bufSetDwordAt 3\nPOP\n" +
+                                           "LOAD " + varName + "\nPUSH " + (foff2 + "") + "\nPUSH " + dval + "\nPUSH 4294967296\nDIV\nBUILTIN bufSetDwordAt 3\nPOP\n"
+                            }
                             if len(setOp) > 0 {
                                 initCode = initCode + "LOAD " + varName +
                                            "\nPUSH " + foff +
