@@ -1,11 +1,12 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `4b6b21ee1` (2026-12-24). Toolchain rebuilt and macOS
-native gate rerun 2026-12-24: **86 passed / 0 failed / 19 skipped** (rc=0;
-logs `/tmp/check_macos_native.qwcba1`). All 6 previously failing kapsuleui
-mail tests now pass; the frontend transitive-import duplicate-emission bug
-was fixed (`4b6b21ee1`).
+Source state: `main` @ `db4aeb430` (2026-12-24); updated toolchain propagated
+to Kryptos `/usr/local/krypton` at `db4aeb430`. macOS native gate rerun
+2026-12-24: **86 passed / 0 failed / 19 skipped** (rc=0; latest logs
+`/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
+All 6 previously failing kapsuleui mail tests now pass; the frontend
+transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
 Disk: 69 GiB free, above the 20 GiB floor.
 
@@ -80,6 +81,31 @@ Disk: 69 GiB free, above the 20 GiB floor.
    `mail.k`, `windows_arm64/arm64.k`, `socam/smtp.k` modified during runs),
    so strict "nothing else building" could not be certified; the gate counts
    are identical in every complete run.
+
+   Standing updater 2026-12-24 (synced to `main` @ `db4aeb430`): rebuilt
+   `compiler/kryptos_aarch64/elf_host_kryptos_macos` from `elf.k` (sha256
+   `ff7525a84888ed14a4b3667f647ed498f14a4221372d89e6785f0267a230296a`),
+   Gate 2 asm slices e2e green (`build_inline_asm_e2e` 9/0,
+   `build_freestanding_e2e` 9/0, PE-wrap rc=0, `test_inline_asm` 40/0,
+   `test_freestanding` 27/0, `test_pte_uefi` 8/0). Propagated the updated
+   toolchain into Kryptos `/usr/local/krypton`: driver
+   `d538f4668e708f5eb84237e5f46bee39e8d74dae19b8edd631715944657bdb3d`, seed
+   and `kcc-arm64` `198d5db407272f43fc549211f7247e5635e94721bfb96dad1390ff87c65f1c0c`,
+   host / host-seed
+   `ec74271e3557af78e393ca66ef56eaa8dc0d21b97605dddaa42c2cef5fb063e2`,
+   `compile.k` `096aa7273806188482c93562581c965562476469c777a2c1bb20298b9217f69a`,
+   `macho_arm64_self.k` `163e396ba84c6c5ee80f8cf4802871631913e7e6467e65e6ea00a773d5b07c7a`,
+   stdlib from HEAD (`script.k` `bb185f92…`, `sh.k` `143b56e3…`,
+   `fsx.k` `33087f12…`, `kapsuleui/vulkan.k` `a921fdc7…`),
+   `web/kweb.htk` `38ac671a…`; old root-owned stdlib preserved at
+   `/usr/local/krypton/.stdlib.old`. Kryptos-side verification after
+   propagation: Thompson-Kernel `make verify` **45/45** rc=0; KASH
+   `tests/test-kash.sh` **20/20** rc=0; kapp `test_sandbox.sh` 30/0 rc=0,
+   `test_wak.sh` 38/0 rc=0, `test_fsck_drift.sh` 102/0 rc=0,
+   `test_rollback.sh` 32/0 rc=0, `test_studio_index.sh` 14/0 rc=0. Commit
+   `db4aeb430` landed during the sweep; it only changed
+   `compiler/windows_arm64/arm64.k` plus Windows docs/scripts (no
+   macOS-consumed installed file), and verification was re-run at that HEAD.
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -248,16 +274,15 @@ Source evidence — `compiler/macos_arm64/macho_arm64_self.k`:
   the alloc size** to `__rt_alloc`, which adds it to the bump cell. With the
   old `cbz(0,3)` + nop pad, a NULL `getenv` (e.g. `environ("HOME")` under a
   scrubbed env) reached `__rt_alloc` with that pointer as the size.
-- Artifact note: `/usr/local/krypton/compiler/macos_arm64/macho_host` is the
-  separate 2026-12-22 install (4,137,200 bytes). Repo
-  `compiler/macos_arm64/macho_host` and
-  `bootstrap/macho_host_macos_aarch64` are now rebuilt from current source
-  (commit `0bb47a514`, 4,170,032 bytes, sha256
-  `ec74271e3557af78e393ca66ef56eaa8dc0d21b97605dddaa42c2cef5fb063e2`);
-  `compiler/macos_arm64/kcc-arm64` / `bootstrap/kcc_seed_macos_aarch64`
-  sha256 `1120366bb468f7cd52437ec487d62d5599b39093acbb6ba21df2e8e109f5a226`,
-  driver sha256 `d538f4668e708f5eb84237e5f46bee39e8d74dae19b8edd631715944657bdb3d`.
-  Line numbers above predate `0bb47a514`.
+- Artifact note: `/usr/local/krypton` is now synced to HEAD `db4aeb430`
+  (was the separate 2026-12-22 install): `compiler/macos_arm64/macho_host`
+  and `bootstrap/macho_host_macos_aarch64` are `ec74271e…` (4,170,032 B),
+  `compiler/macos_arm64/kcc-arm64` and `bootstrap/kcc_seed_macos_aarch64`
+  are `198d5db4…`, `bootstrap/kcc_driver_macos_aarch64` is `d538f466…`;
+  repo copies match. `stdlib` was replaced with the HEAD archive (149 files)
+  and `web/kweb.htk` updated to `38ac671a…`; the old root-owned stdlib is
+  retained at `/usr/local/krypton/.stdlib.old`. Line numbers above predate
+  `0bb47a514`.
 - `.wak` context: `.wak` = Web App Kapsule; tests live in
   `kryptoslinux/kapp/tests/test_wak.sh` + `wak_fixture_main.k`
   (`environ("HOME")`, `environ("KLAUNCH_KEYRING")`, `environ("OS")`,
@@ -289,16 +314,14 @@ Other repos:
 
 ## 7. Exact next step
 
-macOS toolchain rebuilds and suites are green at `4b6b21ee1` (native gate
-86/0/19 rc=0; frontend/seed rebuilt; host/driver current; Slice A kernel stub
-build and Thompson `make verify` 45/45 green). Remaining external items: the
-other lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split and
-other working-tree edits (`stdlib/fsx.k`, `script.k`, `sh.k`, `vulkan.k`,
-`kweb/kweb.htk`, `compiler/windows_arm64/arm64.k`, `socam/src/socam/smtp.k`)
-remain uncommitted and were not edited here; the 6 kapsuleui mail tests pass
-with the current workspace and with HEAD's mail.k; the 3 Socam fake-server
-fixture tests need `PORT=<fake server>`; `/usr/local/krypton` is a separate
-install and has not been replaced; strict-solo gate execution is blocked by
-continuous other-lane builds on this shared host (monitor logs
-`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 69 GiB free.
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `db4aeb430`
+(driver/seed/frontend/host/stdlib/web synced; hashes above). Kryptos-side
+verification is green at that HEAD: kernel `make verify` 45/45, KASH 20/20,
+kapp sandbox 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index
+14/0. Remaining external items are not in this lane's edited files: the
+mail lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split
+remains in the working tree and was not edited; the 3 Socam fake-server
+fixture tests need `PORT=<fake server>`; strict-solo `check_macos_native`
+execution is blocked by continuous other-lane builds on this shared host
+(monitor logs `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`,
+`/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`). Disk floor: 69 GiB free.
