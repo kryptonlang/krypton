@@ -312,6 +312,21 @@ Disk: 57 GiB free, above the 20 GiB floor.
    reported to owning lane. No movement in Krypton (`e436f690` docs /
    `e52cf6f1` code), KApp (`c6d2d32`), Thompson-Kernel (`57cbb7d`), signwalk
    (`6bb0ff4`), or krypton-transmute (`aeaf72a`). Disk: 57 GiB free.
+
+   Superseding sweep: Socam advanced to
+   `be7d14c35f4d48ced105f3b58492240645884a07` (`socam imap: loop partial
+   sends and propagate send failures`; changed `src/socam/imap.k` and
+   `tests/test_imap_client.k`). Clean-HEAD snapshot `test_imap_client.k`
+   rc=0 **49 PASS / 0 FAIL** (build log `/tmp/updW_imap_build.log` sha256
+   `886012784353325924bed3cb1df898600e1baeb5fd62324cb4deee21e8d2576c`;
+   run log `/tmp/updW_imap_run.log` sha256
+   `542a084b96a5a310ec38c56cf6d74ecf42b8084b940cadc815b71dadaad58206`).
+   Clean-HEAD `tests/run_tests.sh` completed rc=0 **4 passed / 0 failed**
+   in 23s (log `/tmp/updW_socam_run_tests.log`, sha256
+   `151482971e558b32c0651c66aefec9beedf20cfa7798af954a4cbb3985ae01e0`),
+   after the SMTP hang had reproduced at prior docs-only HEAD `f94c0e82`
+   (rc=124 at `smtp-client`); SMTP timing/hang behavior remains owned by the
+   mail lane and was not modified here. Disk: 57 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -547,9 +562,10 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `f94c0e82a5f882ee31617231ccb00ce95eeac009` (code `b78008b1`;
-clean-HEAD snapshot `test_imap_client.k` 45/0; `tests/run_tests.sh` rc=124
-timeout at `smtp-client`, logs `/tmp/updV_socam_run_tests.log` and
+socam HEAD is `be7d14c35f4d48ced105f3b58492240645884a07` (clean-HEAD snapshot
+`test_imap_client.k` 49/0; `tests/run_tests.sh` rc=0 4/0 in 23s, log
+`/tmp/updW_socam_run_tests.log`; prior docs-only HEAD `f94c0e82` reproduced
+SMTP hang rc=124 at `smtp-client`, logs `/tmp/updV_socam_run_tests.log` and
 `/tmp/updU_socam_run_tests{,2,3}.log`) and signwalk is a separate repo,
 neither consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture
 tests need `PORT=<fake server>`; strict-solo `check_macos_native` execution is
