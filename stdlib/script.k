@@ -1212,16 +1212,17 @@ func scUuid() {
         if seed == 0 { seed = 7 }
         seed = seed % 2147483
         if seed < 0 { seed = 0 - seed }
-        let out = ""
+        let hexb = sbNew()
         let i = 0
         while i < 32 {
             seed = (seed * 48271 + 12345) % 1000000007
             let d = seed % 16
             if i == 12 { d = 4 }
             if i == 16 { d = 8 + (d % 4) }
-            out = out + _scHexDigit(d)
+            hexb = sbAppend(hexb, _scHexDigit(d))
             i += 1
         }
+        let out = sbToString(hexb)
         emit substring(out, 0, 8) + "-" + substring(out, 8, 12) + "-" + substring(out, 12, 16) + "-" + substring(out, 16, 20) + "-" + substring(out, 20, 32)
     }
     let raw = exec("od -An -tx1 -N16 /dev/urandom 2>/dev/null")
