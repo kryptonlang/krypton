@@ -215,19 +215,18 @@ func _scWinTranslate(cmd) {
 func _scWinRunRaw(envLine, cmd) {
     let CRLF = fromCharCode(13) + fromCharCode(10)
     let BS = fromCharCode(92)
-    let dir = scTmpDir() + "/ksrun-" + _scWinToken()
-    mkdirp(dir)
-    let wdir = _scWinPath(dir)
-    let innerPath = dir + "/inner.cmd"
-    let outerPath = dir + "/outer.cmd"
+    let tmpd = environ("TEMP")
+    if tmpd == "" { tmpd = scTmpDir() }
+    let wdir = _scWinPath(tmpd)
+    let innerPath = tmpd + "/kr_ksrun_inner.cmd"
+    let outerPath = tmpd + "/kr_ksrun_outer.cmd"
     let inner = "@echo off" + CRLF
     if envLine != "" { inner = inner + envLine + CRLF }
     inner = inner + _scWinTranslate(cmd) + CRLF
     writeFile(innerPath, inner)
-    let outer = "@echo off" + CRLF + "call \"" + wdir + BS + "inner.cmd\"" + CRLF + "@echo __KR_RC__=%ERRORLEVEL%" + CRLF
+    let outer = "@echo off" + CRLF + "call \"" + wdir + BS + "kr_ksrun_inner.cmd\"" + CRLF + "@echo __KR_RC__=%ERRORLEVEL%" + CRLF
     writeFile(outerPath, outer)
-    let raw = exec("call \"" + wdir + BS + "outer.cmd\"")
-    rmrf(dir)
+    let raw = exec("call \"" + wdir + BS + "kr_ksrun_outer.cmd\"")
     let res = structNew()
     let marker = "__KR_RC__="
     let at = _scLastIndexOf(raw, marker)

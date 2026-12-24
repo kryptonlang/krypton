@@ -118,11 +118,8 @@ func rm(p) {
 func rmrf(p) {
     if _isWin() == "1" {
         let wp = _wpath(p)
-        if _wisdir(p) == "1" {
-            _wrun("rmdir /s /q " + _q(wp))
-        } else {
-            _wrun("del /f /q " + _q(wp))
-        }
+        let bs = fromCharCode(92)
+        _wrun("if exist " + _q(wp + bs) + " (rmdir /s /q " + _q(wp) + ") else (del /f /q " + _q(wp) + ")")
         emit ""
     }
     exec("rm -rf " + _q(p))     emit ""
