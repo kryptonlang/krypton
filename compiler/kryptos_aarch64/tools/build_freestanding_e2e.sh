@@ -61,9 +61,9 @@ check_e2e() {
     return
   fi
   ok "$name file(): aarch64 executable"
-  if python3 - "$elf" "$kir" "$DIR" <<'PYEOF'
+  if python3 - "$elf" "$kir" "$DIR" "$FIX/$name.k" <<'PYEOF'
 import struct, sys
-elf_path, kir_path, tools_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+elf_path, kir_path, tools_dir, src_path = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 sys.path.insert(0, tools_dir)
 import freestanding_aarch64 as fs
 
@@ -78,7 +78,7 @@ assert e_phoff == 64
 p_type, p_flags, p_offset, p_vaddr = struct.unpack_from('<IIQQ', d, e_phoff)
 assert p_type == 1 and p_vaddr == 0x7F000000, 'PT_LOAD/vaddr bad'
 
-funcs = fs.parse_fixture(kir_path.replace('.kir', '.k'))
+funcs = fs.parse_fixture(src_path)
 text = fs.kir_text(funcs)
 assert text == open(kir_path).read()
 assert fs.check_freestanding_ir(text)

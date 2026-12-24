@@ -3728,8 +3728,32 @@ func isAsmHexWord(w) {
     emit "1"
 }
 
-// Validate an ASM operand and return its raw hex bytes (word8 concatenated).
-// Fails closed with a named error on a malformed word.
+// A hex digit char (validated by isAsmHexWord) -> uppercase hex char.
+func fsHexUp(ch) {
+    let HEX = "0123456789ABCDEF"
+    let c = toInt(charCode(ch))
+    if c >= 87 { emit HEX[c - 87] }
+    if c >= 65 { emit HEX[c - 55] }
+    emit HEX[c - 48]
+}
+
+// 8 hex chars (word LE byte order) -> elf.k byte-string encoding "xHH" x4
+// (uppercase pairs, 12 chars; writeBytes decodes only xHH triples).
+func asmWordBytes(w) {
+    let out = sbNew()
+    let p = 0
+    while p < 8 {
+        out = sbAppend(out, "x")
+        out = sbAppend(out, fsHexUp(w[p]))
+        out = sbAppend(out, fsHexUp(w[p + 1]))
+        p = p + 2
+    }
+    emit sbToString(out)
+}
+
+// Validate an ASM operand and return its "xHH"-encoded bytes (12 chars/word,
+// 3 chars per byte — matching the code builder + writeBytes decoder). Fails
+// closed with a named error on a malformed word.
 func asmWordsHex(rest) {
     let out = sbNew()
     let p = 0
@@ -3744,7 +3768,7 @@ func asmWordsHex(rest) {
                 printErr("elf: error: bad ASM word '" + w + "' (expected 8 hex chars)\n")
                 exit("1")
             }
-            out = sbAppend(out, w)
+            out = sbAppend(out, asmWordBytes(w))
         }
     }
     emit sbToString(out)
@@ -3788,9 +3812,9 @@ func fsMatBytes(v) {
     if c0 == 0 { emit 4 }
     emit 8
 }
-func fsLdrb(rt, rn) { emit wordHL(14656 + rn, rt) }         // ldrb Wt,[Xn]
-func fsLdrh(rt, rn) { emit wordHL(31040 + rn, rt) }         // ldrh Wt,[Xn]
-func fsLdrw(rt, rn) { emit wordHL(47424 + rn, rt) }         // ldr  Wt,[Xn]
+func fsLdrb(rt, rn) { emit wordHL(14656, rn * 32 + rt) }    // ldrb Wt,[Xn]
+func fsLdrh(rt, rn) { emit wordHL(31040, rn * 32 + rt) }    // ldrh Wt,[Xn]
+func fsLdrw(rt, rn) { emit wordHL(47424, rn * 32 + rt) }    // ldr  Wt,[Xn]
 func fsLdrx(rt, rn) { emit wordHL(63808, rn * 32 + rt) }    // ldr  Xt,[Xn]
 func fsStrb(rt, rn) { emit wordHL(14592, rn * 32 + rt) }    // strb Wt,[Xn]
 func fsStrh(rt, rn) { emit wordHL(30976, rn * 32 + rt) }    // strh Wt,[Xn]
@@ -3965,7 +3989,7 @@ func emitFreestanding(ir, outFile) {
         if op == "ASM" {
             let ws = asmWordsHex(operand(ln))
             code = sbAppend(code, ws)
-            off = off + len(ws) / 2
+            off = off + len(ws) / 3        // "xHH" triples: 3 chars per byte
         }
         if op == "RETURN" {
             code = sbAppend(code, e_addi(31, 31, frame) + e_ldr0(19, 31) + e_ldr8(30, 31, 1) + e_addi(31, 31, 16) + e_ret())
@@ -3987,7 +4011,7 @@ func emitFreestanding(ir, outFile) {
         if fsOpSize(ln) > 0 {
             let fsWords = fsOpEmit(ln)
             code = sbAppend(code, fsWords)
-            off = off + len(fsWords) / 2
+            off = off + len(fsWords) / 3    // "xHH" triples: 3 chars per byte
         }
         i = i + 1
     }

@@ -1,9 +1,13 @@
 # Gate 2 Slice B — bounded inline `asm` (freestanding subset)
 
-Status: **source implementation only** (2.5.0 minimal tier, aarch64 first).
-Full build verification is deferred until free disk returns to the 20 GiB
-floor; the `kcc`/`elf.k` freestanding emission hook that consumes the words
-produced here lands with that build pass.
+Status: **rebuilt + end-to-end verified 2026-12-24** (2.5.0 minimal tier,
+aarch64 first; disk floor restored at 69 GiB). `build-kryptos.sh` rc=0;
+`build_inline_asm_e2e.sh` 9/9 PASS (valid_currentel / valid_context_switch /
+valid_msr_barrier: ELF header + exact ASM words + capstone disassembly);
+`test_inline_asm.sh` 40/0 PASS.
+elf.k converts each 8-hex IR token to its internal `"xHH"` x4 byte encoding
+(12 chars/word, uppercase; `writeBytes` decodes only `xHH` triples) — fixed
+during the rebuild pass.
 
 ## Syntax
 

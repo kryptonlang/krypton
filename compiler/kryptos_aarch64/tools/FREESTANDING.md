@@ -1,7 +1,12 @@
 # Gate 2 Slice C — freestanding MMIO + barrier intrinsics
 
-Status: **source implementation only** (2.5.0 minimal tier, aarch64 first).
-Build verification is deferred until free disk returns to the 20 GiB floor.
+Status: **rebuilt + end-to-end verified 2026-12-24** (2.5.0 minimal tier,
+aarch64 first; disk floor restored at 69 GiB). `build-kryptos.sh` rc=0;
+`build_freestanding_e2e.sh` 9/9 PASS (pl011_write / mmio_widths / barriers:
+ELF header + exact payload words vs reference encoder + exactly one BL, no
+runtime/GC helper references, no trailing data); `test_freestanding.sh`
+27/0 PASS. Fixed during the rebuild pass: ldrb/ldrh/ldr-w register fields
+(`wordHL(hi, rn*32+rt)`) and `"xHH"` byte accounting (`len/3`).
 
 ## Intrinsics
 

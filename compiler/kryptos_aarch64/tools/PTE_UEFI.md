@@ -1,8 +1,11 @@
 # Gate 2 Slice D — page-table + UEFI types, PE/EFI entry shim
 
-Status: **source implementation only** (2.5.0 minimal tier, aarch64 first).
-`elf_host_kryptos_macos` rebuild verification is deferred until free disk
-returns to the 20 GiB floor.
+Status: **rebuilt + end-to-end verified 2026-12-24** (2.5.0 minimal tier,
+aarch64 first; disk floor restored at 69 GiB). `build-kryptos.sh` rc=0;
+`build_pe_wrap_e2e.sh` rc=0 (rebuilt freestanding payload wrapped as PE32+
+AArch64 EFI application, `--check` OK, 1024-byte image, entry shim at RVA
+0x1000); `test_pte_uefi.sh` 8/0 PASS; frontend parse of `pte.k`/`uefi.k`
+rc=0 (426 / 140 IR lines).
 
 ## Krypton freestanding libraries
 
