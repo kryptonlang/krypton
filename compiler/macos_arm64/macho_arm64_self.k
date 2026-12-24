@@ -144,8 +144,9 @@ func hexPad(n) {
 
 func hexStr(s) {
     let out = ""
+    let n = len(s)
     let i = 0
-    while i < len(s) {
+    while i < n {
         out = out + hexByte(charCode(s[i]))
         i += 1
     }
@@ -257,13 +258,13 @@ let g_STRTAB_SZ2    = 32
 // symbols sub-blob length inside chained-fixups: leading NUL + each "_sym\0".
 func foreignSymbolsBlobLen() {
     let n = 1  let i = 0
-    while i < g_NFOREIGN { n = n + len(getLine(g_FORSYMS, i)) + 1  i += 1 }
+    while i < g_NFOREIGN { n = n + len(lineAtNC(g_FORSYMS, i)) + 1  i += 1 }
     emit n
 }
 // strtab bytes: " \0__mh_execute_header\0_main\0" (28) + each "_sym\0".
 func strtabUnpadded() {
     let n = 28  let i = 0
-    while i < g_NFOREIGN { n = n + len(getLine(g_FORSYMS, i)) + 1  i += 1 }
+    while i < g_NFOREIGN { n = n + len(lineAtNC(g_FORSYMS, i)) + 1  i += 1 }
     emit n
 }
 
@@ -382,9 +383,9 @@ func foreignLibFor(name) {
 // and in vulkan.krh together.
 func _isVulkan(name) {
     let names = "vkEnumerateInstanceVersion\nvkCreateInstance\nvkDestroyInstance\nvkEnumerateInstanceExtensionProperties\nvkEnumeratePhysicalDevices\nvkGetPhysicalDeviceProperties\nvkGetPhysicalDeviceQueueFamilyProperties\nvkGetPhysicalDeviceMemoryProperties\nvkGetPhysicalDeviceFeatures\nvkCreateDevice\nvkDestroyDevice\nvkGetDeviceQueue\nvkGetDeviceProcAddr\nvkCreateMetalSurfaceEXT\nvkGetPhysicalDeviceSurfaceCapabilitiesKHR\nvkGetPhysicalDeviceSurfaceFormatsKHR\nvkGetPhysicalDeviceSurfacePresentModesKHR\nvkGetPhysicalDeviceSurfaceSupportKHR\nvkEnumerateDeviceExtensionProperties\nvkCreateSwapchainKHR\nvkDestroySwapchainKHR\nvkGetSwapchainImagesKHR\nvkAcquireNextImageKHR\nvkQueuePresentKHR\nvkQueueWaitIdle\nvkQueueSubmit\nvkCreateCommandPool\nvkDestroyCommandPool\nvkAllocateCommandBuffers\nvkBeginCommandBuffer\nvkEndCommandBuffer\nvkCmdPipelineBarrier\nvkCmdClearColorImage\nvkCreateBuffer\nvkDestroyBuffer\nvkGetBufferMemoryRequirements\nvkAllocateMemory\nvkFreeMemory\nvkBindBufferMemory\nvkMapMemory\nvkUnmapMemory\nvkCmdCopyBufferToImage\nvkCreateFence\nvkDestroyFence\nvkResetFences\nvkWaitForFences\nvkCreateSemaphore\nvkDestroySemaphore\nvkGetPhysicalDeviceDisplayPropertiesKHR\nvkCreateDebugUtilsMessengerEXT\nvkDestroyDebugUtilsMessengerEXT"
-    let i = 0
-    let n = lineCount(names)
-    while i < n { if getLine(names, i) == name { emit 1 }  i += 1 }
+    if startsWith(names, name + "\n") { emit 1 }
+    if endsWith(names, "\n" + name) { emit 1 }
+    if indexOf(names, "\n" + name + "\n") >= 0 { emit 1 }
     emit 0
 }
 // Krypton call name → the C import symbol. The objc_msgSend_N/fpret wrappers all
@@ -395,7 +396,7 @@ func foreignSymFor(name) {
 }
 func _forHas(sym) {
     let i = 0  let n = lineCount(g_FORSYMS)
-    while i < n { if getLine(g_FORSYMS, i) == sym { emit 1 }  i += 1 }
+    while i < n { if lineAtNC(g_FORSYMS, i) == sym { emit 1 }  i += 1 }
     emit 0
 }
 // arm64 SCVTF Dd, Xn — signed 64-bit int -> double (objk NSRect float args).
@@ -471,13 +472,13 @@ func cfCount(cname, argc) {
 // 0-based index of foreign symbol "_"+name in g_FORSYMS, or -1 if not foreign.
 func foreignIdx(name) {
     let sym = foreignSymFor(name)  let i = 0
-    while i < g_NFOREIGN { if getLine(g_FORSYMS, i) == sym { emit i }  i += 1 }
+    while i < g_NFOREIGN { if lineAtNC(g_FORSYMS, i) == sym { emit i }  i += 1 }
     emit 0 - 1
 }
 // find-or-add a dylib path; return its 1-based ordinal.
 func _dylibOrd(lib) {
     let i = 0  let n = lineCount(g_DYLIBS)
-    while i < n { if getLine(g_DYLIBS, i) == lib { emit i + 1 }  i += 1 }
+    while i < n { if lineAtNC(g_DYLIBS, i) == lib { emit i + 1 }  i += 1 }
     if len(g_DYLIBS) > 0 { g_DYLIBS = g_DYLIBS + "\n" }
     g_DYLIBS = g_DYLIBS + lib
     emit lineCount(g_DYLIBS)
@@ -524,7 +525,7 @@ func detectForeign(parsed) {
     // objc classes (NSString, NSWindow, ...) live in Foundation/AppKit, not libobjc.
     // Force-load them (no imported symbol) so objc_getClass finds them at runtime.
     let usesObjc = 0  let d = 0
-    while d < lineCount(g_DYLIBS) { if getLine(g_DYLIBS, d) == "/usr/lib/libobjc.A.dylib" { usesObjc = 1 }  d += 1 }
+    while d < lineCount(g_DYLIBS) { if lineAtNC(g_DYLIBS, d) == "/usr/lib/libobjc.A.dylib" { usesObjc = 1 }  d += 1 }
     if usesObjc == 1 {
         _dylibOrd("/System/Library/Frameworks/Foundation.framework/Foundation")
         if g_TARGET_PLATFORM == "ios-sim-arm64" || g_TARGET_PLATFORM == "ios-device-arm64" {
@@ -628,7 +629,7 @@ func STRX_MAIN()  { emit 22 }  // "_main"
 // strtab byte offset of foreign symbol i (names follow _main\0 at offset 28).
 func STRX_FOR(i)  {
     let off = 28  let k = 0
-    while k < i { off = off + len(getLine(g_FORSYMS, k)) + 1  k += 1 }
+    while k < i { off = off + len(lineAtNC(g_FORSYMS, k)) + 1  k += 1 }
     emit off
 }
 
@@ -818,12 +819,15 @@ func sha256_processChunk(state, chunkHex) {
     let f = toInt(getLine(state, 5))
     let g = toInt(getLine(state, 6))
     let h = toInt(getLine(state, 7))
-    // 64 rounds
+    // 64 rounds. W is immutable from here on: snapshot it once instead of
+    // calling sbToString(W) inside the loop (that copied ~600 B per round × 64
+    // per chunk — ~2.5 GB of bump-heap churn while signing a self-compile).
+    let Ws64 = sbToString(W)
     let r = 0
     while r < 64 {
         let S1 = bitXor(bitXor(u32_rotr(e, 6), u32_rotr(e, 11)), u32_rotr(e, 25))
         let ch = bitXor(bitAnd(e, f), bitAnd(bitNot(e), g))
-        let wr = toInt(getLine(sbToString(W), r))
+        let wr = toInt(getLine(Ws64, r))
         let T1 = h + S1 + ch + sha256_K(r) + wr
         let S0 = bitXor(bitXor(u32_rotr(a, 2), u32_rotr(a, 13)), u32_rotr(a, 22))
         let mj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c))
@@ -1983,7 +1987,7 @@ func emitPolyConcat(instrIdx, textVaddr, textOff) {
 func internIntoList(list, count, name) {
     let i = 0
     while i < count {
-        if getLine(list, i) == name {
+        if lineAtNC(list, i) == name {
             emit list + "|" + i
         }
         i += 1
@@ -2018,10 +2022,15 @@ func findInList(list, count, name) {
 // string table before the cstring blob is written to disk.
 func internSb(sbHandle, count, name) {
     let snap = sbToString(sbHandle)
+    let n = len(snap)
     let i = 0
+    let start = 0
     while i < count {
-        if getLine(snap, i) == name { emit i }
+        let e = start
+        while e < n && snap[e] != "\n" { e += 1 }
+        if substring(snap, start, e) == name { emit i }
         i += 1
+        start = e + 1
     }
     gcShadowPush(name)
     if count > 0 { sbAppend(sbHandle, "\n") }
@@ -2055,19 +2064,43 @@ func efEnsure(sbLocals, nLocals) {
 
 // Count newline-terminated curOps in a chunk (so nOps stays exact without
 // hand-counting the emitted ops).
+// Return the idx-th \n-separated line of s WITHOUT touching the global
+// getLine cache. Small metadata tables (function-start cache, string-offset
+// table, label/function tables) use this so their lookups don't evict the
+// cached scan position for the big parsed IR string — otherwise every
+// metadata lookup becomes a full rescan of parsed (O(n^2) compile time).
+func lineAtNC(s, idx) {
+    let n = len(s)
+    let i = 0
+    let lineStart = 0
+    let cur = 0
+    while i < n {
+        if s[i] == "\n" {
+            if cur == idx { emit substring(s, lineStart, i) }
+            cur += 1
+            lineStart = i + 1
+        }
+        i += 1
+    }
+    if cur == idx { emit substring(s, lineStart, n) }
+    emit ""
+}
+
 func efCountNL(s) {
     let c = 0
     let k = 0
-    while k < len(s) { if s[k] == "\n" { c += 1 }  k += 1 }
+    let n = len(s)
+    while k < n { if s[k] == "\n" { c += 1 }  k += 1 }
     emit c
 }
 
 func irFunctionSignatures(ir) {
     let signatures = sbNew()
+    let n = len(ir)
     let start = 0
-    while start < len(ir) {
+    while start < n {
         let end = start
-        while end < len(ir) && ir[end] != "\n" { end += 1 }
+        while end < n && ir[end] != "\n" { end += 1 }
         let line = trim(substring(ir, start, end))
         if startsWith(line, "FUNC ") {
             sbAppend(signatures, line)
@@ -2080,13 +2113,19 @@ func irFunctionSignatures(ir) {
 
 func irFunctionArity(ir, name) {
     let prefix = "FUNC " + name + " "
-    let start = 0
-    while start < len(ir) {
-        let end = start
-        while end < len(ir) && ir[end] != "\n" { end += 1 }
-        let line = trim(substring(ir, start, end))
-        if startsWith(line, prefix) { emit toInt(substring(line, len(prefix), len(line))) }
-        start = end + 1
+    let plen = len(prefix)
+    let n = len(ir)
+    if startsWith(ir, prefix) {
+        let e = plen
+        while e < n && ir[e] != "\n" { e += 1 }
+        emit toInt(substring(ir, plen, e))
+    }
+    let at = indexOf(ir, "\n" + prefix)
+    if at >= 0 {
+        let s = at + 1 + plen
+        let e = s
+        while e < n && ir[e] != "\n" { e += 1 }
+        emit toInt(substring(ir, s, e))
     }
     emit 0 - 1
 }
@@ -2096,7 +2135,7 @@ func padEnsure(sbLocals, nLocals) {
     let n = nLocals
     let i = 0
     while i < 6 {
-        let name = getLine(names, i)
+        let name = lineAtNC(names, i)
         if findInList(sbToString(sbLocals), n, name) < 0 {
             if n > 0 { sbAppend(sbLocals, "\n") }
             sbAppend(sbLocals, name)
@@ -2110,19 +2149,30 @@ func padEnsure(sbLocals, nLocals) {
 // Append a function block (header + params + locals + ops) to a sb.
 func appendFunc(sb, name, params, nParams, locals, nLocals, opsStr, nOps) {
     sb = sbAppend(sb, name + "\t" + nParams + "\t" + nLocals + "\t" + nOps + "\n")
+    let pn = len(params)
     let pi = 0
+    let pStart = 0
     while pi < nParams {
-        sb = sbAppend(sb, getLine(params, pi) + "\n")
+        let pe = pStart
+        while pe < pn && params[pe] != "\n" { pe += 1 }
+        sb = sbAppend(sb, substring(params, pStart, pe) + "\n")
         pi += 1
+        pStart = pe + 1
     }
+    let ln = len(locals)
     let li = 0
+    let lStart = 0
     while li < nLocals {
-        sb = sbAppend(sb, getLine(locals, li) + "\n")
+        let le = lStart
+        while le < ln && locals[le] != "\n" { le += 1 }
+        sb = sbAppend(sb, substring(locals, lStart, le) + "\n")
         li += 1
+        lStart = le + 1
     }
     sb = sbAppend(sb, opsStr)
-    if len(opsStr) > 0 {
-        if opsStr[len(opsStr) - 1] != "\n" { sb = sbAppend(sb, "\n") }
+    let ol = len(opsStr)
+    if ol > 0 {
+        if opsStr[ol - 1] != "\n" { sb = sbAppend(sb, "\n") }
     }
     emit sb
 }
@@ -2313,9 +2363,10 @@ func parseFullIR(ir) {
                             //   \0           → skipped (null escape)
                             // Any other \X falls through as a literal backslash.
                             let contentSb = sbNew()
+                            let rlen = len(rest)
                             let k = 1
-                            while k < len(rest) && rest[k] != "\"" {
-                                if rest[k] == "\\" && (k + 1) < len(rest) {
+                            while k < rlen && rest[k] != "\"" {
+                                if rest[k] == "\\" && (k + 1) < rlen {
                                     let nxt = rest[k + 1]
                                     if nxt == "n"       { contentSb = sbAppend(contentSb, "\n"); k += 2 }
                                     else if nxt == "t"  { contentSb = sbAppend(contentSb, "\t"); k += 2 }
@@ -2345,7 +2396,8 @@ func parseFullIR(ir) {
                             // (3.14, .5, 3.). Materialized at runtime as M/scale.
                             let hasDot = 0
                             let di = 0
-                            while di < len(rest) { if rest[di] == "." { hasDot = 1 }  di += 1 }
+                            let rlen2 = len(rest)
+                            while di < rlen2 { if rest[di] == "." { hasDot = 1 }  di += 1 }
                             if hasDot == 1 {
                                 curOps = sbAppend(curOps, "PUSH_FLOAT " + rest + "\n")
                             } else {
@@ -3079,14 +3131,21 @@ func emitCStringFromIR(parsed) {
 // ── per-function accessors ─────────────────────────────────────────────────
 
 // Convert a function header "name\tnP\tnL\tnO" into a 4-line sub-string.
-func parseFuncHeader(h) {
-    let out = ""
+func headerField(h, fieldIdx) {
+    let n = len(h)
     let i = 0
-    while i < len(h) {
-        if h[i] == "\t" { out = out + "\n" } else { out = out + h[i] }
+    let f = 0
+    let start = 0
+    while i < n {
+        if h[i] == "\t" {
+            if f == fieldIdx { emit substring(h, start, i) }
+            f += 1
+            start = i + 1
+        }
         i += 1
     }
-    emit out
+    if f == fieldIdx { emit substring(h, start, n) }
+    emit ""
 }
 
 func funcCount(parsed) { emit toInt(getLine(parsed, 0)) }
@@ -3094,8 +3153,8 @@ func funcCount(parsed) { emit toInt(getLine(parsed, 0)) }
 // Return the line number in `parsed` of the header for function fIdx.
 // Uses g_funcStartCache when populated (set by buildFuncStartCache).
 func funcStartLine(parsed, fIdx) {
-    if len(g_funcStartCache) > 0 {
-        emit toInt(getLine(g_funcStartCache, fIdx))
+    if g_funcStartCache != "" {
+        emit toInt(lineAtNC(g_funcStartCache, fIdx))
     }
     // Cold path (no cache): linear walk.
     let nStrings = toInt(getLine(parsed, 1))
@@ -3103,10 +3162,9 @@ func funcStartLine(parsed, fIdx) {
     let i = 0
     while i < fIdx {
         let h = getLine(parsed, pos)
-        let parts = parseFuncHeader(h)
-        let nP = toInt(getLine(parts, 1))
-        let nL = toInt(getLine(parts, 2))
-        let nO = toInt(getLine(parts, 3))
+        let nP = toInt(headerField(h, 1))
+        let nL = toInt(headerField(h, 2))
+        let nO = toInt(headerField(h, 3))
         pos = pos + 1 + nP + nL + nO
         i += 1
     }
@@ -3124,10 +3182,9 @@ func buildFuncStartCache(parsed) {
         if i > 0 { sbAppend(sb, "\n") }
         sbAppend(sb, "" + pos)
         let h = getLine(parsed, pos)
-        let parts = parseFuncHeader(h)
-        let nP = toInt(getLine(parts, 1))
-        let nL = toInt(getLine(parts, 2))
-        let nO = toInt(getLine(parts, 3))
+        let nP = toInt(headerField(h, 1))
+        let nL = toInt(headerField(h, 2))
+        let nO = toInt(headerField(h, 3))
         pos = pos + 1 + nP + nL + nO
         i += 1
     }
@@ -3136,26 +3193,28 @@ func buildFuncStartCache(parsed) {
 
 func funcName(parsed, fIdx) {
     let h = getLine(parsed, funcStartLine(parsed, fIdx))
+    let n = len(h)
     let i = 0
-    while i < len(h) && h[i] != "\t" { i += 1 }
+    while i < n && h[i] != "\t" { i += 1 }
     emit substring(h, 0, i)
 }
 func funcNParams(parsed, fIdx) {
-    let parts = parseFuncHeader(getLine(parsed, funcStartLine(parsed, fIdx)))
-    emit toInt(getLine(parts, 1))
+    let h = getLine(parsed, funcStartLine(parsed, fIdx))
+    emit toInt(headerField(h, 1))
 }
 func funcNLocals(parsed, fIdx) {
-    let parts = parseFuncHeader(getLine(parsed, funcStartLine(parsed, fIdx)))
-    emit toInt(getLine(parts, 2))
+    let h = getLine(parsed, funcStartLine(parsed, fIdx))
+    emit toInt(headerField(h, 2))
 }
 func funcNOps(parsed, fIdx) {
-    let parts = parseFuncHeader(getLine(parsed, funcStartLine(parsed, fIdx)))
-    emit toInt(getLine(parts, 3))
+    let h = getLine(parsed, funcStartLine(parsed, fIdx))
+    emit toInt(headerField(h, 3))
 }
 func funcOp(parsed, fIdx, oIdx) {
     let s = funcStartLine(parsed, fIdx)
-    let nP = funcNParams(parsed, fIdx)
-    let nL = funcNLocals(parsed, fIdx)
+    let h = getLine(parsed, s)
+    let nP = toInt(headerField(h, 1))
+    let nL = toInt(headerField(h, 2))
     emit getLine(parsed, s + 1 + nP + nL + oIdx)
 }
 
@@ -3304,7 +3363,7 @@ func opInstrCount(opTok) {
     if opTok == "BUILTIN_FROMCHARCODE" { emit 26 }
     if opTok == "BUILTIN_TOSTR"        { emit 54 }
     if opTok == "BUILTIN_READLINE"     { emit 46 }
-    if opTok == "BUILTIN_SHELLRUN"     { emit 84 }
+    if opTok == "BUILTIN_SHELLRUN"     { emit 85 }
     if opTok == "BUILTIN_EXEC"         { emit 98 }
     if opTok == "BUILTIN_MAPHAS"       { emit 32 }
     if opTok == "BUILTIN_MAPGET"       { emit 93 }
@@ -3337,18 +3396,24 @@ func opInstrCount(opTok) {
 
 // Look up a "name=value" entry in a newline-separated table. Returns value
 // (parsed as int) or -1 if not found. Used for both label tables and the
-// function table.
+// function table. Scans with the native indexOf builtin instead of getLine:
+// table lookups happen per jump/call in emitOneFunction, and getLine here
+// would evict the cached scan position for the big parsed IR string.
 func findLabel(table, name) {
-    let nl = lineCount(table)
-    let i = 0
-    while i < nl {
-        let line = getLine(table, i)
-        let eq = 0
-        while eq < len(line) && line[eq] != "=" { eq += 1 }
-        if substring(line, 0, eq) == name {
-            emit toInt(substring(line, eq + 1, len(line)))
-        }
-        i += 1
+    let needle = name + "="
+    let nn = len(needle)
+    let n = len(table)
+    if startsWith(table, needle) {
+        let vEnd = nn
+        while vEnd < n && table[vEnd] != "\n" { vEnd += 1 }
+        emit toInt(substring(table, nn, vEnd))
+    }
+    let at = indexOf(table, "\n" + needle)
+    if at >= 0 {
+        let vStart = at + 1 + nn
+        let vEnd = vStart
+        while vEnd < n && table[vEnd] != "\n" { vEnd += 1 }
+        emit toInt(substring(table, vStart, vEnd))
     }
     emit 0 - 1
 }
@@ -3357,24 +3422,28 @@ func findLabel(table, name) {
 func computeFunctionInstrs(parsed, fIdx) {
     let frame = computeFrameSizeF(parsed, fIdx)
     let nP = funcNParams(parsed, fIdx)
+    let nL = funcNLocals(parsed, fIdx)
     let nO = funcNOps(parsed, fIdx)
+    let fname = funcName(parsed, fIdx)
+    let opBase = funcStartLine(parsed, fIdx) + 1 + nP + nL
     let n = 2                      // prologue: stp + mov fp sp
     if frame > 0 { n = n + 1 }     // sub sp
     n = n + nP                     // save each param
     // __main__ also saves argc/argv to fixed cells (4 instr)
-    if funcName(parsed, fIdx) == "__main__" { n = n + 26 }  // 5 argc/argv/envp + 14 mmap-heap seed + 7 stack-base/heap-min capture
-    if g_KBI == "1" && funcName(parsed, fIdx) == "__main__" { n = n + 1 }  // rBUMP seed
+    if fname == "__main__" { n = n + 26 }  // 5 argc/argv/envp + 14 mmap-heap seed + 7 stack-base/heap-min capture
+    if g_KBI == "1" && fname == "__main__" { n = n + 1 }  // rBUMP seed
     let oi = 0
     while oi < nO {
-        let opLine = funcOp(parsed, fIdx, oi)
+        let opLine = getLine(parsed, opBase + oi)
+        let opLen = len(opLine)
         let sp = 0
-        while sp < len(opLine) && opLine[sp] != " " { sp += 1 }
+        while sp < opLen && opLine[sp] != " " { sp += 1 }
         let tok = substring(opLine, 0, sp)
         if tok == "CALL_FUNC" {
             let s2 = sp + 1
-            while s2 < len(opLine) && opLine[s2] != " " { s2 += 1 }
+            while s2 < opLen && opLine[s2] != " " { s2 += 1 }
             let argc = 0
-            if s2 < len(opLine) { argc = toInt(trim(substring(opLine, s2 + 1, len(opLine)))) }
+            if s2 < opLen { argc = toInt(trim(substring(opLine, s2 + 1, opLen))) }
             n = n + cfCount(substring(opLine, sp + 1, s2), argc)
         } else if tok == "RETURN" {
             n = n + 3
@@ -3383,11 +3452,11 @@ func computeFunctionInstrs(parsed, fIdx) {
             n = n + 3
             if frame > 0 { n = n + 1 }
         } else if tok == "LOAD_SLOT" {
-            let slotNum = toInt(trim(substring(opLine, sp + 1, len(opLine))))
+            let slotNum = toInt(trim(substring(opLine, sp + 1, opLen)))
             let slotOff = 0 - (8 + slotNum * 8)
             if slotOff < (0 - 256) { n = n + 3 } else { n = n + 2 }
         } else if tok == "STORE_SLOT" {
-            let slotNum = toInt(trim(substring(opLine, sp + 1, len(opLine))))
+            let slotNum = toInt(trim(substring(opLine, sp + 1, opLen)))
             let slotOff = 0 - (8 + slotNum * 8)
             if slotOff < (0 - 256) { n = n + 3 } else { n = n + 2 }
         } else {
@@ -3403,31 +3472,34 @@ func computeFunctionInstrs(parsed, fIdx) {
 func buildFunctionLabelTable(parsed, fIdx, funcStartInstr) {
     let frame = computeFrameSizeF(parsed, fIdx)
     let nP = funcNParams(parsed, fIdx)
+    let nL = funcNLocals(parsed, fIdx)
     let nO = funcNOps(parsed, fIdx)
+    let fname = funcName(parsed, fIdx)
     let tableSb = sbNew()
     let nTable = 0
     let n = funcStartInstr + 2
     if frame > 0 { n = n + 1 }
     n = n + nP
-    if funcName(parsed, fIdx) == "__main__" { n = n + 26 }  // 5 argc/argv/envp + 14 mmap-heap seed + 7 stack-base/heap-min capture
-    if g_KBI == "1" && funcName(parsed, fIdx) == "__main__" { n = n + 1 }  // rBUMP seed
-    let opBase = funcStartLine(parsed, fIdx) + 1 + nP + funcNLocals(parsed, fIdx)
+    if fname == "__main__" { n = n + 26 }  // 5 argc/argv/envp + 14 mmap-heap seed + 7 stack-base/heap-min capture
+    if g_KBI == "1" && fname == "__main__" { n = n + 1 }  // rBUMP seed
+    let opBase = funcStartLine(parsed, fIdx) + 1 + nP + nL
     let oi = 0
     while oi < nO {
         let opLine = getLine(parsed, opBase + oi)
+        let opLen = len(opLine)
         let sp = 0
-        while sp < len(opLine) && opLine[sp] != " " { sp += 1 }
+        while sp < opLen && opLine[sp] != " " { sp += 1 }
         let tok = substring(opLine, 0, sp)
         if tok == "LABEL" {
-            let name = trim(substring(opLine, sp + 1, len(opLine)))
+            let name = trim(substring(opLine, sp + 1, opLen))
             if nTable > 0 { tableSb = sbAppend(tableSb, "\n") }
             tableSb = sbAppend(tableSb, name + "=" + ("" + n))
             nTable = nTable + 1
         } else if tok == "CALL_FUNC" {
             let s2 = sp + 1
-            while s2 < len(opLine) && opLine[s2] != " " { s2 += 1 }
+            while s2 < opLen && opLine[s2] != " " { s2 += 1 }
             let argc = 0
-            if s2 < len(opLine) { argc = toInt(trim(substring(opLine, s2 + 1, len(opLine)))) }
+            if s2 < opLen { argc = toInt(trim(substring(opLine, s2 + 1, opLen))) }
             n = n + cfCount(substring(opLine, sp + 1, s2), argc)
         } else if tok == "RETURN" {
             n = n + 3
@@ -3436,11 +3508,11 @@ func buildFunctionLabelTable(parsed, fIdx, funcStartInstr) {
             n = n + 3
             if frame > 0 { n = n + 1 }
         } else if tok == "LOAD_SLOT" {
-            let slotNum = toInt(trim(substring(opLine, sp + 1, len(opLine))))
+            let slotNum = toInt(trim(substring(opLine, sp + 1, opLen)))
             let slotOff = 0 - (8 + slotNum * 8)
             if slotOff < (0 - 256) { n = n + 3 } else { n = n + 2 }
         } else if tok == "STORE_SLOT" {
-            let slotNum = toInt(trim(substring(opLine, sp + 1, len(opLine))))
+            let slotNum = toInt(trim(substring(opLine, sp + 1, opLen)))
             let slotOff = 0 - (8 + slotNum * 8)
             if slotOff < (0 - 256) { n = n + 3 } else { n = n + 2 }
         } else {
@@ -3489,7 +3561,7 @@ func buildFunctionTable(parsed) {
     let cur = 0
     let oi = 0
     while oi < nF {
-        let fIdx = toInt(getLine(order, oi))
+        let fIdx = toInt(lineAtNC(order, oi))
         if oi > 0 { r = r + "\n" }
         r = r + funcName(parsed, fIdx) + "=" + ("" + cur)
         cur = cur + computeFunctionInstrs(parsed, fIdx)
@@ -3627,15 +3699,16 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
     let oi = 0
     while oi < nO {
         let opLine = getLine(parsed, opBase + oi)
+        let opLen = len(opLine)
         let spIdx = 0
-        while spIdx < len(opLine) && opLine[spIdx] != " " { spIdx += 1 }
+        while spIdx < opLen && opLine[spIdx] != " " { spIdx += 1 }
         let opTok = substring(opLine, 0, spIdx)
         let restTok = ""
-        if spIdx < len(opLine) { restTok = trim(substring(opLine, spIdx + 1, len(opLine))) }
+        if spIdx < opLen { restTok = trim(substring(opLine, spIdx + 1, opLen)) }
 
         if opTok == "PUSH_STR" {
             let strIdx = toInt(restTok)
-            let strOff = toInt(getLine(strOffsets, strIdx))
+            let strOff = toInt(lineAtNC(strOffsets, strIdx))
             let strOffInText = cstringOff + strOff
             let imm21 = strOffInText / 4096 - (textOff + instrIdx * 4) / 4096
             s = sbAppend(s, arm64_adrp(0, imm21))
@@ -5932,7 +6005,10 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_push(20))  // 45: DONE
             instrIdx = instrIdx + 46
         } else if opTok == "BUILTIN_SHELLRUN" {
-            // shellRun(cmd): fork+execve /bin/sh -c cmd, wait, return real exit code. 84 instrs.
+            // shellRun(cmd): fork+execve /bin/sh -c cmd, wait, return real exit code. 85 instrs.
+            // Status decode returns (WEXITSTATUS | (status & 0x7f)): a normal exit gives its
+            // exit code (low 7 bits are 0), a signal-killed child gives the signal bit
+            // pattern (nonzero) instead of the false WEXITSTATUS=0 from `(status>>8)&0xff`.
             s = sbAppend(s, arm64_pop(3))  // 0: cmd
             s = sbAppend(s, arm64_sub_sp(64))  // 1
             s = sbAppend(s, arm64_movz_x_imm(0, 0x622f))  // 2: "/bin/sh\0" low
@@ -5961,7 +6037,7 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_add_xxx(5, 7, 6))  // 22: envp in x5
             s = sbAppend(s, arm64_movz_x_imm(16, 2))  // 23: SYS_fork
             s = sbAppend(s, arm64_svc(0x80))  // 24
-            s = sbAppend(s, arm64_cbnz(1, 51))  // 25: → CHILD@76
+            s = sbAppend(s, arm64_cbnz(1, 52))  // 25: → CHILD@77
             // PARENT: wait4 with status capture, then itoa exit code
             s = sbAppend(s, arm64_add_imm(1, 31, 48))  // 26: x1=&status@[sp+48]
             s = sbAppend(s, arm64_movz_x_imm(2, 0))  // 27: options=0
@@ -5969,42 +6045,43 @@ func emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz
             s = sbAppend(s, arm64_movz_x_imm(16, 7))  // 29: SYS_wait4
             s = sbAppend(s, arm64_svc(0x80))  // 30
             s = sbAppend(s, arm64_ldr_imm(8, 31, 6))  // 31: x8=status@[sp+48]
-            s = sbAppend(s, hexDword((0xd348 * 0x10000 + 0xfd08)))  // 32: lsr x8,x8,#8
-            s = sbAppend(s, hexDword(0x12001d08))  // 33: and w8,w8,#0xff (WEXITSTATUS)
-            s = sbAppend(s, arm64_add_sp(64))  // 34: clean stack
-            s = sbAppend(s, emitAllocN(4, instrIdx + 35, textVaddr, textOff))  // 35-55: heap buf→x0
-            s = sbAppend(s, arm64_mov_xx(4, 0))  // 56: x4=buf
-            s = sbAppend(s, arm64_strb_imm(31, 4, 3))  // 57: buf[3]='\0'
-            s = sbAppend(s, arm64_movz_x_imm(9, 10))  // 58: divisor=10
-            s = sbAppend(s, arm64_udiv_xxx(10, 8, 9))  // 59: x10=x8/10
-            s = sbAppend(s, arm64_msub_xxxx(11, 10, 9, 8))  // 60: x11=ones digit
-            s = sbAppend(s, arm64_add_imm(11, 11, 0x30))  // 61: +'0'
-            s = sbAppend(s, arm64_strb_imm(11, 4, 2))  // 62: buf[2]=ones
-            s = sbAppend(s, arm64_add_imm(5, 4, 2))  // 63: start=buf+2
-            s = sbAppend(s, arm64_cbz(10, 10))  // 64: x10==0 → PUSH@74
-            s = sbAppend(s, arm64_udiv_xxx(8, 10, 9))  // 65: x8=hundreds
-            s = sbAppend(s, arm64_msub_xxxx(12, 8, 9, 10))  // 66: x12=tens digit
-            s = sbAppend(s, arm64_add_imm(12, 12, 0x30))  // 67: +'0'
-            s = sbAppend(s, arm64_strb_imm(12, 4, 1))  // 68: buf[1]=tens
-            s = sbAppend(s, arm64_add_imm(5, 4, 1))  // 69: start=buf+1
-            s = sbAppend(s, arm64_cbz(8, 4))  // 70: x8==0 → PUSH@74
-            s = sbAppend(s, arm64_add_imm(8, 8, 0x30))  // 71: hundreds+'0'
-            s = sbAppend(s, arm64_strb_imm(8, 4, 0))  // 72: buf[0]=hundreds
-            s = sbAppend(s, arm64_mov_xx(5, 4))  // 73: start=buf+0
-            // PUSH@74:
-            s = sbAppend(s, arm64_push(5))  // 74: push result string
-            s = sbAppend(s, arm64_b(9))  // 75: → SHELLRUN_DONE@84
-            // CHILD path (76-83):
-            s = sbAppend(s, arm64_add_imm(0, 31, 0))  // 76: x0=sp="/bin/sh"
-            s = sbAppend(s, arm64_add_imm(1, 31, 16))  // 77: x1=argv@sp+16
-            s = sbAppend(s, arm64_mov_xx(2, 5))  // 78: x2=envp (x5 from fork)
-            s = sbAppend(s, arm64_movz_x_imm(16, 59))  // 79: SYS_execve
-            s = sbAppend(s, arm64_svc(0x80))  // 80
-            s = sbAppend(s, arm64_movz_x_imm(0, 1))  // 81: exit(1) if execve fails
-            s = sbAppend(s, arm64_movz_x_imm(16, 1))  // 82: SYS_exit
-            s = sbAppend(s, arm64_svc(0x80))  // 83
-            // SHELLRUN_DONE@84
-            instrIdx = instrIdx + 84
+            s = sbAppend(s, hexDword(0x12001909))  // 32: and w9,w8,#0x7f (signal bits; 0 when exited)
+            s = sbAppend(s, hexDword(0x53087d08))  // 33: lsr w8,w8,#8 (WEXITSTATUS)
+            s = sbAppend(s, arm64_orr_www(8, 8, 9))  // 34: orr w8,w8,w9 = exit|signal (nonzero when killed)
+            s = sbAppend(s, arm64_add_sp(64))  // 35: clean stack
+            s = sbAppend(s, emitAllocN(4, instrIdx + 36, textVaddr, textOff))  // 36-56: heap buf→x0
+            s = sbAppend(s, arm64_mov_xx(4, 0))  // 57: x4=buf
+            s = sbAppend(s, arm64_strb_imm(31, 4, 3))  // 58: buf[3]='\0'
+            s = sbAppend(s, arm64_movz_x_imm(9, 10))  // 59: divisor=10
+            s = sbAppend(s, arm64_udiv_xxx(10, 8, 9))  // 60: x10=x8/10
+            s = sbAppend(s, arm64_msub_xxxx(11, 10, 9, 8))  // 61: x11=ones digit
+            s = sbAppend(s, arm64_add_imm(11, 11, 0x30))  // 62: +'0'
+            s = sbAppend(s, arm64_strb_imm(11, 4, 2))  // 63: buf[2]=ones
+            s = sbAppend(s, arm64_add_imm(5, 4, 2))  // 64: start=buf+2
+            s = sbAppend(s, arm64_cbz(10, 10))  // 65: x10==0 → PUSH@75
+            s = sbAppend(s, arm64_udiv_xxx(8, 10, 9))  // 66: x8=hundreds
+            s = sbAppend(s, arm64_msub_xxxx(12, 8, 9, 10))  // 67: x12=tens digit
+            s = sbAppend(s, arm64_add_imm(12, 12, 0x30))  // 68: +'0'
+            s = sbAppend(s, arm64_strb_imm(12, 4, 1))  // 69: buf[1]=tens
+            s = sbAppend(s, arm64_add_imm(5, 4, 1))  // 70: start=buf+1
+            s = sbAppend(s, arm64_cbz(8, 4))  // 71: x8==0 → PUSH@75
+            s = sbAppend(s, arm64_add_imm(8, 8, 0x30))  // 72: hundreds+'0'
+            s = sbAppend(s, arm64_strb_imm(8, 4, 0))  // 73: buf[0]=hundreds
+            s = sbAppend(s, arm64_mov_xx(5, 4))  // 74: start=buf+0
+            // PUSH@75:
+            s = sbAppend(s, arm64_push(5))  // 75: push result string
+            s = sbAppend(s, arm64_b(9))  // 76: → SHELLRUN_DONE@85
+            // CHILD path (77-84):
+            s = sbAppend(s, arm64_add_imm(0, 31, 0))  // 77: x0=sp="/bin/sh"
+            s = sbAppend(s, arm64_add_imm(1, 31, 16))  // 78: x1=argv@sp+16
+            s = sbAppend(s, arm64_mov_xx(2, 5))  // 79: x2=envp (x5 from fork)
+            s = sbAppend(s, arm64_movz_x_imm(16, 59))  // 80: SYS_execve
+            s = sbAppend(s, arm64_svc(0x80))  // 81
+            s = sbAppend(s, arm64_movz_x_imm(0, 1))  // 82: exit(1) if execve fails
+            s = sbAppend(s, arm64_movz_x_imm(16, 1))  // 83: SYS_exit
+            s = sbAppend(s, arm64_svc(0x80))  // 84
+            // SHELLRUN_DONE@85
+            instrIdx = instrIdx + 85
         } else if opTok == "BUILTIN_MAPHAS" {
             // mapHas(map, key): scan flat "k1,v1,..." pairs. Return 1 if found, 0 if not. 32 instrs.
             s = sbAppend(s, arm64_pop(6))  // 0: key
@@ -7480,7 +7557,7 @@ func emitTextFromIR(parsed, strOffsets, textSz) {
     let s = sbNew()
     let oi = 0
     while oi < nF {
-        let fIdx = toInt(getLine(order, oi))
+        let fIdx = toInt(lineAtNC(order, oi))
         let funcStartInstr = findLabel(funcTable, funcName(parsed, fIdx))
         let fcode = emitOneFunction(parsed, fIdx, funcStartInstr, funcTable, strOffsets, textSz)
         s = sbAppend(s, fcode)
@@ -8100,8 +8177,9 @@ func emitHeader(ncmds, sizeofcmds) {
 // Encode an ASCII string as a hex-encoded byte sequence.
 func asciiToHex(s) {
     let out = ""
+    let n = len(s)
     let i = 0
-    while i < len(s) {
+    while i < n {
         out = out + hexByte(charCode(s[i]))
         i += 1
     }

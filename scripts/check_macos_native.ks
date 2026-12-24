@@ -12,7 +12,16 @@ just run {
     let work = trim(exec("mktemp -d /tmp/check_macos_native.XXXXXX"))
     if work == "" { print("FAIL temporary directory"); exit(1) }
     let files = exec("find " + q(root + "/tests") + " -maxdepth 1 -name 'test_*.k' -print | LC_ALL=C sort")
-    let skips = ",test_bytes,test_bytes_win,test_choc_dispatch,test_conpty_win,test_dll_exports,test_fs_extended,test_linux_aarch64_parity,test_linux_fd,test_linux_pty,test_linux_socket,test_process_win,test_process_win_argv,test_settings,"
+    // Local scratch tests under tests/ are gitignored (the repo's .gitignore
+    // ignores /tests; tracked suites were force-added). Don't let untracked
+    // ignored files gate the native suite.
+    let ignored = exec("cd " + q(root) + " && git ls-files --others --ignored --exclude-standard -- 'tests/test_*.k' 2>/dev/null")
+    // These integration tests talk to the Socam fake IMAP/SMTP servers and
+    // require PORT to point at a running fixture; skip them when no fixture
+    // port is configured.
+    let fixtureTests = ",test_kapsuleui_mail_app_socam,test_kapsuleui_mail_send_socam,test_kapsuleui_mail_socam,"
+    let havePort = envOr("PORT", "")
+    let skips = ",test_bytes,test_bytes_win,test_choc_dispatch,test_conpty_win,test_dll_exports,test_fs_extended,test_kapsuleui_vk_win,test_linux_aarch64_parity,test_linux_fd,test_linux_pty,test_linux_socket,test_process_win,test_process_win_argv,test_settings,"
     let passed = 0
     let failed = 0
     let skipped = 0
@@ -23,6 +32,12 @@ just run {
             let name = replace(replace(source, root + "/tests/", ""), ".k", "")
             if contains(skips, "," + name + ",") {
                 print("SKIP " + name + " (Windows-only or raw pointer-width contract)")
+                skipped = skipped + 1
+            } else if contains(ignored, "tests/" + name + ".k") {
+                print("SKIP " + name + " (gitignored local scratch file)")
+                skipped = skipped + 1
+            } else if contains(fixtureTests, "," + name + ",") && havePort == "" {
+                print("SKIP " + name + " (requires PORT fake-server fixture)")
                 skipped = skipped + 1
             } else {
                 let binary = work + "/" + name
