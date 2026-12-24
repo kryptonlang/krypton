@@ -66,6 +66,15 @@ func feFileExists(p) {
     emit "0"
 }
 
+// hasPrefix: portable prefix test. Never use `startsWith(s,p) == "1"` for
+// token/type checks: on the Mach-O-built frontend startsWith yields int 1 and
+// `1 == "1"` is false, which silently disables the Phase C struct/type scans.
+func hasPrefix(s, p) {
+    if len(s) < len(p) { emit "0" }
+    if substring(s, 0, len(p)) == p { emit "1" }
+    emit "0"
+}
+
 // === Lexer helpers ===
 
 func isDigit(c) {
@@ -1842,7 +1851,7 @@ func irPostfix(tokens, pos, ntoks, lc, types) {
                 deferredType = ""
                 accumOff = 0
             }
-            if startsWith(deferredType, "*") == "1" {
+            if hasPrefix(deferredType, "*") == "1" {
                 let sname = substring(deferredType, 1, len(deferredType))
                 let info = irTypeOf(types, sname + "." + field)
                 if len(info) > 0 {
@@ -1850,7 +1859,7 @@ func irPostfix(tokens, pos, ntoks, lc, types) {
                     let offStr = substring(info, 0, pipe1)
                     let ftype  = substring(info, pipe1 + 1, len(info))
                     let fOff = toInt(offStr)
-                    if startsWith(ftype, "*") == "1" {
+                    if hasPrefix(ftype, "*") == "1" {
                         // Nested struct field — defer further; just
                         // accumulate the offset and re-tag the type.
                         accumOff = accumOff + fOff
@@ -2709,7 +2718,7 @@ func irStmt(tokens, pos, ntoks, lc, inFunc, types) {
                     let objName = tokVal(tok)
                     let objType = irTypeOf(types, objName)
                     let didTypedWrite = 0
-                    if startsWith(objType, "*") == "1" && len(objType) > 1 {
+                    if hasPrefix(objType, "*") == "1" && len(objType) > 1 {
                         // Walk fields, accumulate offset, find leaf type.
                         let curType = objType    // "*Outer"
                         let acc = 0
@@ -2729,7 +2738,7 @@ func irStmt(tokens, pos, ntoks, lc, inFunc, types) {
                                 if fpos == chainEnd {
                                     leafType = ft
                                 } else {
-                                    if startsWith(ft, "*") == "1" {
+                                    if hasPrefix(ft, "*") == "1" {
                                         curType = ft
                                     } else {
                                         // Tried to chain through a primitive — bail.
@@ -2994,7 +3003,7 @@ func irStructSizeOf(types, sname) {
     let totalSize = 0
     while i < n {
         let line = getLine(types, i)
-        if startsWith(line, prefix) == "1" {
+        if hasPrefix(line, prefix) == "1" {
             let pipe1 = indexOf(line, "|")
             let rest  = substring(line, pipe1 + 1, len(line))
             let pipe2 = indexOf(rest, "|")
@@ -3077,7 +3086,7 @@ func irLetIR(tokens, pos, ntoks, lc, inFunc, types) {
     if name == "local" {
         let typeTk = tokAt(tokens, pos + 1)
         let varTk  = tokAt(tokens, pos + 2)
-        if startsWith(typeTk, "ID:") == "1" && startsWith(varTk, "ID:") == "1" {
+        if hasPrefix(typeTk, "ID:") == "1" && hasPrefix(varTk, "ID:") == "1" {
             let typeName = substring(typeTk, 3, len(typeTk))
             let varName  = substring(varTk, 3, len(varTk))
             let structSize = irStructSizeOf(types, typeName)
@@ -3097,7 +3106,7 @@ func irLetIR(tokens, pos, ntoks, lc, inFunc, types) {
                 let di = 0
                 while di < dn {
                     let dline = getLine(types, di)
-                    if startsWith(dline, dpfx) == "1" {
+                    if hasPrefix(dline, dpfx) == "1" {
                         let dpipe = indexOf(dline, "|")
                         let dfname = substring(dline, len(dpfx), dpipe)
                         let dval = substring(dline, dpipe + 1, len(dline))
@@ -4026,7 +4035,7 @@ func irScanStructTypesOnce(tokens, ntoks, sizeHints) {
         let tk = tokAt(tokens, i)
         if tk == "KW:struct" || tk == "KW:class" || tk == "KW:type" {
             let snameTk = tokAt(tokens, i + 1)
-            if startsWith(snameTk, "ID:") == "1" && tokAt(tokens, i + 2) == "LBRACE" {
+            if hasPrefix(snameTk, "ID:") == "1" && tokAt(tokens, i + 2) == "LBRACE" {
                 let sname = substring(snameTk, 3, len(snameTk))
                 let p = i + 3
                 let off = 0
@@ -4034,7 +4043,7 @@ func irScanStructTypesOnce(tokens, ntoks, sizeHints) {
                 while p < ntoks && tokAt(tokens, p) != "RBRACE" {
                     if tokAt(tokens, p) == "KW:let" {
                         let fnameTk = tokAt(tokens, p + 1)
-                        if startsWith(fnameTk, "ID:") == "1" {
+                        if hasPrefix(fnameTk, "ID:") == "1" {
                             let fname = substring(fnameTk, 3, len(fnameTk))
                             let ftype = "u32"      // default if no annotation
                             let fsize = 4
@@ -4216,10 +4225,10 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
                     sb = sbAppend(sb, substring(nameTk, 3, len(nameTk)) + "|fp\n")
                 }
             }
-            if startsWith(nameTk, "ID:") == "1" {
+            if hasPrefix(nameTk, "ID:") == "1" {
                 let nameStr = substring(nameTk, 3, len(nameTk))
                 let initTk = tokAt(tokens, p + 3)
-                if startsWith(initTk, "INT:") == "1" {
+                if hasPrefix(initTk, "INT:") == "1" {
                     let initNum = substring(initTk, 4, len(initTk))
                     if indexOf(initNum, ".") >= 0 { sb = sbAppend(sb, nameStr + "|f64\n") }
                 }
@@ -4227,7 +4236,7 @@ func irScanFuncTypes(tokens, bodyStart, ntoks) {
                 if nameStr == "local" {
                     let typeTk = tokAt(tokens, p + 2)
                     let varTk  = tokAt(tokens, p + 3)
-                    if startsWith(typeTk, "ID:") == "1" && startsWith(varTk, "ID:") == "1" {
+                    if hasPrefix(typeTk, "ID:") == "1" && hasPrefix(varTk, "ID:") == "1" {
                         let typeName = substring(typeTk, 3, len(typeTk))
                         let varName  = substring(varTk, 3, len(varTk))
                         sb = sbAppend(sb, varName + "|*" + typeName + "\n")
@@ -4441,7 +4450,7 @@ func irFuncIR(tokens, pos, ntoks, structTypes, enumTypes) {
     let pli = 0
     while pli < plnCount {
         let pln = getLine(params, pli)
-        if startsWith(pln, "PARAM ") == "1" {
+        if hasPrefix(pln, "PARAM ") == "1" {
             let pn = substring(pln, 6, len(pln))
             paramPushes = paramPushes + ""
         }
@@ -4509,7 +4518,7 @@ func emitPortWarnings(tokens, ntoks, fname) {
         if pt == "RBRACE" { ppDepth = ppDepth - 1 }
         if ppDepth == 0 && (pt == "KW:let" || pt == "KW:const") {
             let nameTk = tokAt(tokens, pp + 1)
-            if startsWith(nameTk, "ID:") == "1" {
+            if hasPrefix(nameTk, "ID:") == "1" {
                 let nm = substring(nameTk, 3, len(nameTk))
                 if len(topLevelLets) > 0 { topLevelLets = topLevelLets + "," }
                 topLevelLets = topLevelLets + nm
