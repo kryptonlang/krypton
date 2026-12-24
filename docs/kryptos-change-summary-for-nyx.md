@@ -1,16 +1,15 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `431e934f2` (code/matrix docs; latest code
-`2a40e9833`, 2026-12-24); updated toolchain propagated to Kryptos
-`/usr/local/krypton` at `1413c2074` and all consumed paths match HEAD
-`431e934f2`. macOS native gate rerun 2026-12-24: **86 passed / 0 failed /
-19 skipped** (rc=0; latest logs `/tmp/check_macos_native.dxwBYT`, `zmzbs9`,
-`zHFouC`, `I49SCG`, `P65sxy`).
+Source state: `main` @ `0b3121271` (latest code `dd1b230b`, 2026-12-24);
+updated toolchain propagated to Kryptos `/usr/local/krypton` and all consumed
+paths match HEAD `0b3121271`. macOS native gate rerun 2026-12-24:
+**86 passed / 0 failed / 19 skipped** (rc=0; latest logs
+`/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
 All 6 previously failing kapsuleui mail tests now pass; the frontend
 transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 57 GiB free, above the 20 GiB floor.
+Disk: 53 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -161,6 +160,21 @@ Disk: 57 GiB free, above the 20 GiB floor.
    9/0, 9/0, PE-wrap rc=0, 40/0, 27/0, 8/0; kernel `make verify` 45/45;
    KASH 20/20; sandbox 30/0; wak 38/0; fsck 102/0; rollback 32/0;
    studio-index 14/0; all rc=0. Disk: 57 GiB free.
+
+   Frontend propagation 2026-12-24: commit `dd1b230b3` (`frontend: portable
+   hasPrefix fixes Phase C nested-struct/type scans`) changed
+   `compiler/compile.k` (`40276be28bd0282a7b0347c98f5409334b602af1b388ee04a9d2cec189e38819`)
+   and rebuilt `compiler/macos_arm64/kcc-arm64` /
+   `bootstrap/kcc_seed_macos_aarch64` (`38cc5ce2789444d7096fe79dabcac370d1a2ce8cc609f7163ca58599166cb382`),
+   followed by docs commit `0b3121271`. Propagated compile.k/kcc-arm64/seed
+   into `/usr/local/krypton` (all consumed paths match HEAD; driver stays
+   `d538f466…`, host `ec74271e…`, stdlib `script.k` `bc541d6b…`/`fsx.k`
+   `6f17fca2…`). Rebuilt `elf_host_kryptos_macos` (sha256
+   `ff7525a84888ed14a4b3667f647ed498f14a4221372d89e6785f0267a230296a`)
+   and re-ran the full verification set at `0b3121271`: build-kryptos rc=0,
+   Gate 2 9/0, 9/0, PE-wrap rc=0, 40/0, 27/0, 8/0; kernel `make verify`
+   45/45; KASH 20/20; sandbox 30/0; wak 38/0; fsck 102/0; rollback 32/0;
+   studio-index 14/0; all rc=0. Disk: 53 GiB free.
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -370,16 +384,17 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `431e934f2`
-(language code `2a40e9833`; driver/seed/frontend/host/stdlib/web synced;
-`stdlib/script.k` `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above).
-Kryptos-side verification is green at that HEAD: kernel `make verify` 45/45,
-KASH 20/20, kapp sandbox 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0,
-studio-index 14/0. Remaining external items are not in this lane's edited
-files: the mail lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k`
-split remains in the working tree and was not edited or propagated; the 3
-Socam fake-server fixture tests need `PORT=<fake server>`; strict-solo
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `0b3121271`
+(latest code `dd1b230b`; driver/seed/frontend/host/stdlib/web synced;
+`compile.k` `40276be2…`, seed/kcc-arm64 `38cc5ce2…`, `stdlib/script.k`
+`bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above). Kryptos-side verification
+is green at that HEAD: kernel `make verify` 45/45, KASH 20/20, kapp sandbox
+30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index 14/0.
+Remaining external items are not in this lane's edited files: the mail
+lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split remains
+in the working tree and was not edited or propagated; the 3 Socam
+fake-server fixture tests need `PORT=<fake server>`; strict-solo
 `check_macos_native` execution is blocked by continuous other-lane builds on
 this shared host (monitor logs `/tmp/solo5_monitor.log`,
 `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`).
-Disk floor: 57 GiB free.
+Disk floor: 53 GiB free.
