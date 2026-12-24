@@ -259,9 +259,13 @@ Disk: 57 GiB free, above the 20 GiB floor.
    `e48eb63f` (imapLogout closes fd), `7cf8163b` (audit Update 10 docs), and
    `b779ae7a` (TLS secure state + `imapSecure`); clean-HEAD snapshot tests:
    `tests/run_tests.sh` rc=0 **4 passed / 0 failed**, targeted
-   `test_imap_client.k` rc=0 **38 PASS / 0 FAIL**. Other repos unchanged:
-   Thompson-Kernel `57cbb7d`, kapp `c6d2d32`, signwalk `6bb0ff4` (Forgejo
-   remote HEAD also `6bb0ff4`). Disk: 57 GiB free.
+   `test_imap_client.k` rc=0 **38 PASS / 0 FAIL**. Post-commit sweep saw a
+   docs-only Socam commit `72b1f0e3` (`docs: socam mail audit Update 11`,
+   six audit docs, +1583 lines); Socam HEAD is now
+   `72b1f0e3635b12475c3599c0321a0ff1827a7fb2` with code unchanged at
+   `b779ae7a`. Other repos unchanged: Thompson-Kernel `57cbb7d`, kapp
+   `c6d2d32`, signwalk `6bb0ff4` (Forgejo remote HEAD also `6bb0ff4`).
+   Disk: 57 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -496,9 +500,10 @@ lane (HEAD's intact; clean-HEAD native gate 86/0/17 rc=0, working tree
 80/6/20 rc=1); macOS closure slice fails (`closure_two_arg` rc=139,
 `closures` rc=139, `lambda_higher`/`lambda_native` rc=138) and is reported to
 the owning lane; socam HEAD is
-`b779ae7a41bf5f64bbfe0c9e8679a11b17e78b68` (clean-HEAD snapshot IMAP/SMTP
-suite 4/0 and imap-client 38/0) and signwalk is a separate repo, neither
-consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
+`72b1f0e3635b12475c3599c0321a0ff1827a7fb2` (code `b779ae7a`; clean-HEAD
+snapshot IMAP/SMTP suite 4/0 and imap-client 38/0) and signwalk is a separate
+repo, neither consumed by `/usr/local/krypton`; the 3 Socam fake-server
+fixture tests need
 `PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
 by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
