@@ -3168,7 +3168,7 @@ func runIR(inFile, outFile) {
                 code = sbAppend(code, pc)
                 off = off + len(pc) / 3
             }
-            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl((RVA_TEXT + 80) - (off + 12)))  off = off + 16 }
+            if startsWith(b, "exit") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_bl((RVA_TEXT + 80) - (off + 12)))  off = off + 16 }
             if startsWith(b, "bufNew ") { code = sbAppend(code, c_pop0() + e_asrImm1(0, 0) + e_bl(sAlloc - (off + 12)) + c_push())  off = off + 24 }
             if startsWith(b, "bufSetQwordAt ") {
                 code = sbAppend(code, e_ldr0(2, 20) + e_addi(20, 20, 16) + e_ldr0(1, 20) + e_addi(20, 20, 16) + e_ldr0(0, 20) + e_addi(20, 20, 16) + e_asrImm1(1, 1))
@@ -3503,7 +3503,7 @@ func runIR(inFile, outFile) {
     stub = stub + e_loadAbs(10, RVA_TEXT + 52, gcSlotRva) + e_str0(9, 10)
     stub = stub + e_bl(sWinArgvInit - (RVA_TEXT + 64))
     if mainRVA > 0 {
-        stub = stub + e_bl(mainRVA - (RVA_TEXT + 68)) + e_ldrw0(0, 20)
+        stub = stub + e_bl(mainRVA - (RVA_TEXT + 68)) + e_movz(0, 0)
     } else {
         stub = stub + e_movz(0, 0) + e_nop()
     }
