@@ -4892,11 +4892,13 @@ just run {
 	                    // Pull direct imports of imported modules too. This lets facade
 	                    // modules (for example k:objk) hide their lower layers without
 	                    // forcing app code to import k:cocoa/k:objc/head:* by hand.
+	                    let scanToks = iToks
+	                    let scanNtoks = iNtoks
 	                    let depScan = 0
-	                    while depScan < iNtoks {
-	                        let depTok = tokAt(iToks, depScan)
+	                    while depScan < scanNtoks {
+	                        let depTok = tokAt(scanToks, depScan)
 	                        if depTok == "KW:import" {
-	                            let depPath = tokVal(tokAt(iToks, depScan + 1))
+	                            let depPath = tokVal(tokAt(scanToks, depScan + 1))
 	                            let depFull = depPath
 	                            let depColon = indexOf(depPath, ":")
 	                            if depColon > 0 && depColon < 8 {
@@ -4941,8 +4943,11 @@ just run {
 	                                if len(depSrc) > 0 {
 	                                    let depToks = tokenize(depSrc)
 	                                    let depNtoks = lineCount(depToks)
-	                                iToks = iToks + depToks
-	                                iNtoks = lineCount(iToks)
+	                                    // Append dep tokens to the scan-only worklist so depScan
+	                                    // resolves transitive imports, WITHOUT polluting iToks (which
+	                                    // the later emit loop uses to emit this module exactly once).
+	                                    scanToks = scanToks + depToks
+	                                    scanNtoks = lineCount(scanToks)
 	                                    validateTokens(depToks, depNtoks, depFull)
 	                                    let depFtable = scanFunctions(depToks, depNtoks)
 	                                    let depJ = 0
