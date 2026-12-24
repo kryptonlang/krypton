@@ -1,10 +1,11 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `0bb47a514` (2026-12-24). Toolchain rebuilt and macOS
-native gate rerun 2026-12-24: **80 passed / 6 failed / 19 skipped** (rc=1);
-all 6 failures are the kapsuleui mail tests blocked on the other lane's
-uncommitted `stdlib/kapsuleui/mail.k` split (undefined `smtpNew`).
+Source state: `main` @ `4b6b21ee1` (2026-12-24). Toolchain rebuilt and macOS
+native gate rerun 2026-12-24: **86 passed / 0 failed / 19 skipped** (rc=0;
+logs `/tmp/check_macos_native.qwcba1`). All 6 previously failing kapsuleui
+mail tests now pass; the frontend transitive-import duplicate-emission bug
+was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
 Disk: 69 GiB free, above the 20 GiB floor.
 
@@ -45,6 +46,28 @@ Disk: 69 GiB free, above the 20 GiB floor.
    scratch files, 3 Socam fake-server fixture tests skipped when `PORT` is
    unset. `test_kweb_cli.k` and `test_threads_slice12.k` are gitignored
    local scratch files (invalid single-quote syntax / reverted thread API).
+
+   Second follow-up 2026-12-24 (commit `4b6b21ee1`): fixed the frontend
+   transitive-import worklist so dependency tokens are no longer appended to
+   the module token stream (previously imported dependency globals/functions
+   were emitted twice and module initializers reset to 0; this broke
+   `tests/macos/test_imported_globals.k` / `scripts/check_objk_runtime_macos.ks`).
+   Rebuilt `compiler/macos_arm64/kcc-arm64` and
+   `bootstrap/kcc_seed_macos_aarch64` (sha256 `198d5db4…`; driver unchanged).
+   Fixed `scripts/check_headers.sh` to use the repo frontend instead of the
+   missing `./kcc-x64` (`PASS=25 FAIL=0`). Native gate after the fix:
+   **86 passed / 0 failed / 19 skipped**, rc=0, ~183–189 s, logs
+   `/tmp/check_macos_native.qwcba1` (all six mail tests pass: `mail` 165 PASS,
+   `mail_app` 58, `mail_swipe` 79, `mail_slice2` 159,
+   `mail_source_interface` 68, `mail_group_virtual` 34). The working tree
+   `mail.k` remains modified by the other lane and was not committed here.
+   Verified green after the fix: `check_objk_runtime_macos.ks`, `check_ios.ks`,
+   `check_okui.ks`, `check_headers.sh`, `check_macos_driver.ks`,
+   `check_import_resolution.ks`, `check_enum_exhaustive.ks`,
+   `build-kryptos.sh` (elf_host byte-identical), Gate 2 e2e/tests
+   (9/9, 9/9, 40/0, 27/0, 8/0, PE-wrap rc=0), Thompson-Kernel `make verify`
+   (45/45), and kapp `test_sandbox.sh` / `test_wak.sh` / `test_fsck_drift.sh`
+   / `test_rollback.sh` / `test_studio_index.sh` (all PASS with repo toolchain).
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -254,11 +277,10 @@ Other repos:
 
 ## 7. Exact next step
 
-Toolchain rebuild + deferred suites are done (frontend/seed/host/driver at
-`0bb47a514`; Gate 2 e2e, inline-asm, freestanding, PTE/UEFI, KASH, threads,
-Thompson-Kernel verified). Remaining before a clean macOS native gate:
-other lane must restore `smtp.k` wiring in `stdlib/kapsuleui/mail.k` (or have
-tests import the new `mail_send.k`) so the 6 kapsuleui mail tests stop
-failing on `smtpNew`; optionally reinstall `/usr/local/krypton` from repo
-`bootstrap/` and run the 3 Socam fixture tests with `PORT=<fake server>`.
-Disk floor: 69 GiB free.
+macOS toolchain rebuilds and suites are green at `4b6b21ee1` (native gate
+86/0/19 rc=0; frontend/seed rebuilt; host/driver current). Remaining
+external items: the other lane's uncommitted `stdlib/kapsuleui/mail.k` /
+`mail_send.k` changes are still in the working tree (the 6 mail tests pass
+with both the current working tree and HEAD's mail.k); the 3 Socam
+fake-server fixture tests need `PORT=<fake server>`; `/usr/local/krypton` is
+a separate install and has not been replaced. Disk floor: 69 GiB free.
