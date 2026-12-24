@@ -290,6 +290,7 @@ func e_blr(rm) { emit wordHL(54847, rm * 32) }
 func e_cbz(rt, dsp)  { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + rt  emit wordHL(46080 + p / 65536, p % 65536) }
 func e_cbnz(rt, dsp) { let q = dsp / 4  if q < 0 { q = q + 524288 }  let p = q * 32 + rt  emit wordHL(46336 + p / 65536, p % 65536) }
 func e_ldrw0(rt, rn) { emit wordHL(47424, rn * 32 + rt) }   // ldr Wt,[Xn] (imm0)
+func e_ldrwI(rt, rn, off) { let p = (off / 4) * 1024 + rn * 32 + rt  emit wordHL(47424 + p / 65536, p % 65536) } // ldr Wt,[Xn,#off]
 func e_ldrbO(wt, xn, xm) { let p = 26624 + xn * 32 + wt  emit wordHL(14432 + xm + p / 65536, p % 65536) } // ldrb Wt,[Xn,Xm]
 
 // adrp Rd, page(target) from instruction at RVA insnOff (image-relative offs).
@@ -644,7 +645,7 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
     if op == "LT" || op == "GT" || op == "LTE" || op == "GTE" || op == "NEQ" { emit "44" }
     if op == "EQ" { emit "36" }
     if op == "NOT" { emit "36" }
-    if op == "NEG" { emit "24" }
+    if op == "NEG" { emit "48" }
     if op == "STRUCTNEW" { emit "12" }
     if op == "SETFIELD" { emit "36" }
     if op == "GETFIELD" { emit "28" }
@@ -1277,7 +1278,7 @@ func emitFFormat(allocOff, thisOff) {
     s = s + e_movz(5, 10) + e_udiv(9, 16, 5) + e_msub(10, 9, 5, 16) + e_addi(10, 10, 48)
     s = s + e_strb(10, 6) + e_subi(6, 6, 1) + e_movr(16, 9) + e_cbnz(16, 0 - 24)
     s = s + e_cbz(13, 16) + e_movz(7, 45) + e_strb(7, 6) + e_subi(6, 6, 1)
-    s = s + e_addi(0, 6, 1) + e_movr(30, 25) + e_ret()
+    s = s + e_addi(0, 6, 1) + "x1Fx00x40xF2x40x01x00x54xE5x03x00xAAx06x04x00xD1xA2x00x40x39xC2x00x00x39x82x00x00x34xA5x04x00x91xC6x04x00x91xFBxFFxFFx17x00x04x00xD1" + e_movr(30, 25) + e_ret()
     emit s
 }
 
@@ -1419,8 +1420,8 @@ func emitRepeat(allocOff, thisOff) {
 }
 // emitRange: x1=start, x0=end (raw ints) -> fresh comma-string
 // "start,...,end-1" (empty string when end <= start). Ported from the
-// Linux aarch64 backend; uses sAlloc + sStrInt. 156 bytes.
-func emitRange(allocOff, strIntOff, thisOff) { emit "xFAx03x1ExAAxF9x03x01xAAxEBx03x00xAAx02x00x01xCBx5Fx00x00xF1xADx03x00x54x83x01x80xD2x40x7Cx03x9Bx00x08x00x91x77xE6xFFx97xECx03x00xAAxEDx03x00xAAx3Fx03x0BxEBx2Ax02x00x54xE0x03x19xAAxF1xE6xFFx97x04x00x40x39xA4x00x00xB4xA4x01x00x39x00x04x00x91xADx05x00x91xFBxFFxFFx17x25x07x00x91xBFx00x0BxEBx8Ax00x00x54x84x05x80xD2xA4x01x00x39xADx05x00x91x39x07x00x91xEFxFFxFFx17xBFx01x00x39xE0x03x0CxAAxFEx03x1AxAAxC0x03x5FxD6x20x00x80xD2x5DxE6xFFx97x1Fx00x00x39xFEx03x1AxAAxC0x03x5FxD6" }
+// Linux aarch64 backend; uses sAlloc + sStrInt. 164 bytes.
+func emitRange(allocOff, strIntOff, thisOff) { emit "xFAx03x1ExAAxF9x03x01xAAxEBx03x00xAAx02x00x01xCBx5Fx00x00xF1xEDx03x00x54x83x01x80xD2x40x7Cx03x9Bx00x08x00x91x77xE6xFFx97xECx03x00xAAxEDx03x00xAAx3Fx03x0BxEBx6Ax02x00x54xE0x03x19xAAx20xFBx7FxD3x00x00x40xB2xEFxE6xFFx97x04x00x40x39xA4x00x00xB4xA4x01x00x39x00x04x00x91xADx05x00x91xFBxFFxFFx17x25x07x00x91xBFx00x0BxEBx8Ax00x00x54x84x05x80xD2xA4x01x00x39xADx05x00x91x39x07x00x91xEDxFFxFFx17xBFx01x00x39xE0x03x0CxAAxFEx03x1AxAAxC0x03x5FxD6x20x00x80xD2x5BxE6xFFx97x1Fx00x00x39xFEx03x1AxAAxC0x03x5FxD6" }
 // emitMkDirA: x0 = tagged path string -> CreateDirectoryA(path, NULL),
 // result tagged as BOOL. CreateDirectoryA thunk = import idx 19.
 func emitMkDirA(thisOff, thunkOff) {
@@ -1684,8 +1685,8 @@ func emitExec(allocOff, concatOff, thisOff, cpRva, cpaRva, wfsoRva, rfRva, chRva
     c = c + e_movz(5, 28003) + e_movk16(5, 11876) + e_movk32(5, 30821) + e_movk48(5, 8293)
     c = c + e_str8(5, 31, 23)
     c = c + e_movz(5, 25391) + e_addi(6, 31, 192) + e_strw0(5, 6)
-    c = c + e_addi(6, 31, 194) + e_strb(31, 6)
-    c = c + e_addi(1, 31, 184) + e_ldr8(0, 31, 25) + e_bl(concatOff - (thisOff + 192))
+    c = c + e_movz(5, 32) + e_strbO(5, 6, 2)
+    c = c + e_ldr8(1, 31, 25) + e_addi(0, 31, 184) + e_bl(concatOff - (thisOff + 192))
     c = c + e_str8(0, 31, 25)
     c = c + e_movz(0, 0) + e_ldr8(1, 31, 25) + e_movz(2, 0) + e_movz(3, 0)
     c = c + e_movz(4, 1) + e_movz(5, 0) + e_movz(6, 0) + e_movz(7, 0)
@@ -1697,7 +1698,7 @@ func emitExec(allocOff, concatOff, thisOff, cpRva, cpaRva, wfsoRva, rfRva, chRva
     // .loop@73
     c = c + e_ldr8(0, 31, 3) + e_movr(1, 24) + e_movr(2, 25) + e_addi(3, 31, 176) + e_movz(4, 0)
     c = c + e_bl(rfRva - (thisOff + 316))
-    c = c + e_cbz(0, 20) + e_ldr8(9, 31, 22) + e_cbz(9, 12) + e_addr(24, 24, 9) + e_b(0 - 40)
+    c = c + e_cbz(0, 20) + e_ldrwI(9, 31, 176) + e_cbz(9, 12) + e_addr(24, 24, 9) + e_b(0 - 40)
     c = c + e_strb(31, 24) + e_ldr8(0, 31, 3) + e_bl(chRva - (thisOff + 348))
     c = c + e_ldr8(0, 31, 18) + e_movz(1, 65535) + e_movk16(1, 65535) + e_bl(wfsoRva - (thisOff + 364))
     c = c + e_ldr8(0, 31, 18) + e_bl(chRva - (thisOff + 372))
@@ -2880,7 +2881,15 @@ func runIR(inFile, outFile) {
         if op == "EQ"  { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sEq - (off + 16)) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
         if op == "NEQ" { code = sbAppend(code, c_pop1() + c_pop0() + e_bl(sEq - (off + 16)) + e_cmpi0(0) + e_cset(0, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 44 }
         if op == "NOT" { code = sbAppend(code, c_pop0() + e_bl(sIsTruthy - (off + 8)) + e_movz(1, 1) + e_eor(0, 0, 1) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 36 }
-        if op == "NEG" { code = sbAppend(code, c_pop0() + e_subr(0, 31, 0) + e_addi(0, 0, 2) + c_push())  off = off + 24 }
+        if op == "NEG" {
+            let kc = sbNew()
+            kc = sbAppend(kc, c_pop0() + e_tst1(0) + e_beq(16))
+            kc = sbAppend(kc, e_subr(0, 31, 0) + e_addi(0, 0, 2) + e_b(16))
+            kc = sbAppend(kc, e_bl(sFLoad1 - (off + 28)) + e_fneg(0, 0) + e_bl(sFBox - (off + 36)))
+            kc = sbAppend(kc, c_push())
+            code = sbAppend(code, sbToString(kc))
+            off = off + 48
+        }
         if op == "INDEX" { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_bl(sIndex - (off + 28)) + c_push())  off = off + 40 }
         if op == "STRUCTNEW" { code = sbAppend(code, e_movz(0, 0) + c_push())  off = off + 12 }
         if op == "SETFIELD" {
