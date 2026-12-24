@@ -65,9 +65,21 @@ Disk: 69 GiB free, above the 20 GiB floor.
    `check_okui.ks`, `check_headers.sh`, `check_macos_driver.ks`,
    `check_import_resolution.ks`, `check_enum_exhaustive.ks`,
    `build-kryptos.sh` (elf_host byte-identical), Gate 2 e2e/tests
-   (9/9, 9/9, 40/0, 27/0, 8/0, PE-wrap rc=0), Thompson-Kernel `make verify`
-   (45/45), and kapp `test_sandbox.sh` / `test_wak.sh` / `test_fsck_drift.sh`
-   / `test_rollback.sh` / `test_studio_index.sh` (all PASS with repo toolchain).
+   (9/9, 9/9, 40/0, 27/0, 8/0, PE-wrap rc=0), Slice A
+   `build_kernel_stubs.sh` (kernel.aarch64.elf symbol/section check PASS),
+   Thompson-Kernel `make verify` (45/45), and kapp `test_sandbox.sh` /
+   `test_wak.sh` / `test_fsck_drift.sh` / `test_rollback.sh` /
+   `test_studio_index.sh` (all PASS with repo toolchain).
+   A fresh frozen-snapshot gate run on the current working tree (renamed
+   host/frontend/driver wrappers to survive other lanes' process-name cleanup
+   kills) also passed **86/0/19, rc=0** (`/tmp/check_macos_native.dxwBYT`,
+   `zmzbs9`, `zHFouC`); one unrenamed snapshot run had
+   `test_kapsuleui_mail_group_virtual rc=137` (SIGKILL from an external
+   process-name kill, not a source failure). Concurrent other-lane builds
+   were observed throughout the shared host (`stdlib/fsx.k`, `script.k`,
+   `mail.k`, `windows_arm64/arm64.k`, `socam/smtp.k` modified during runs),
+   so strict "nothing else building" could not be certified; the gate counts
+   are identical in every complete run.
 2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
    literal ceiling to 2^62 via string-domain decimal conversion. In the
    freestanding libraries committed here we therefore represent 64-bit
@@ -278,9 +290,15 @@ Other repos:
 ## 7. Exact next step
 
 macOS toolchain rebuilds and suites are green at `4b6b21ee1` (native gate
-86/0/19 rc=0; frontend/seed rebuilt; host/driver current). Remaining
-external items: the other lane's uncommitted `stdlib/kapsuleui/mail.k` /
-`mail_send.k` changes are still in the working tree (the 6 mail tests pass
-with both the current working tree and HEAD's mail.k); the 3 Socam
-fake-server fixture tests need `PORT=<fake server>`; `/usr/local/krypton` is
-a separate install and has not been replaced. Disk floor: 69 GiB free.
+86/0/19 rc=0; frontend/seed rebuilt; host/driver current; Slice A kernel stub
+build and Thompson `make verify` 45/45 green). Remaining external items: the
+other lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split and
+other working-tree edits (`stdlib/fsx.k`, `script.k`, `sh.k`, `vulkan.k`,
+`kweb/kweb.htk`, `compiler/windows_arm64/arm64.k`, `socam/src/socam/smtp.k`)
+remain uncommitted and were not edited here; the 6 kapsuleui mail tests pass
+with the current workspace and with HEAD's mail.k; the 3 Socam fake-server
+fixture tests need `PORT=<fake server>`; `/usr/local/krypton` is a separate
+install and has not been replaced; strict-solo gate execution is blocked by
+continuous other-lane builds on this shared host (monitor logs
+`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
+`/tmp/solo10_meta.txt`). Disk floor: 69 GiB free.
