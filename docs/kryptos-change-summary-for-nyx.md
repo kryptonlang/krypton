@@ -1,0 +1,232 @@
+# Kryptos-facing change summary for Nyx — 2026-12-24
+
+Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
+Source state: `main` @ `78e03aa51` (2026-12-23); sweep is read-only, no builds run.
+Audience: Nyx (Kryptos provider/gateway side).
+Disk at sweep: 69 GiB free (`df -h /System/Volumes/Data`), above the 20 GiB floor.
+
+## 1. Read these first (actionable for Kryptos)
+
+1. **Use decimal integer literals in Krypton sources for now.** The repo
+   `bootstrap/kcc_driver_macos_aarch64` and the installed `/usr/local/bin/kcc`
+   are both 2.5.0 binaries built 2026-12-12 (`a3449774c`), before the frontend
+   fixes of 2026-12-13…22. Verified against the current binaries:
+   `0x10` emits `PUSH 61`, `0xFF` emits `PUSH 138`, `0x1234` emits
+   `PUSH 047851`, `0x12345678` emits `PUSH 40962181941`; `KCC_WIDE_INT` is
+   absent from both (`strings … | grep -c KCC_WIDE_INT` → 0). Current
+   `compiler/compile.k` source has the fix; a frontend rebuild is required
+   before relying on hex or 64-bit literals (deferred build).
+2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` (source
+   only, see 2) raises the literal ceiling to 2^62 via string-domain
+   decimal conversion. In the freestanding libraries committed here we
+   therefore represent 64-bit values as four 16-bit words and use decimal
+   literals only (`stdlib/freestanding/pte.k`).
+3. **Do not add `scThreadSpawn`/`scThreadJoin`/`scChan*`/`scAtomic*`/
+   `scAWaitReadable` pass-through bindings to `stdlib/script.k`.** They
+   compile only in the Kryptos `elf.k` backend; the macOS backend
+   (`compiler/macos_arm64/macho_arm64_self.k`) lacks those ops, so any
+   fresh `kr`/`kcc` compile of a script importing `k:script` fails
+   (`unknown function 'threadSpawn' called from 'scThreadSpawn'`). They were
+   reverted in `3309146c2` and the absence is documented at
+   `stdlib/script.k` (commit `a354386d9`).
+4. **`.wak` backend fix is present in source** (`ad13811d7`); see §5.
+5. **`docs/threads-design.md` is stale** ("not built yet"): threads,
+   channels, work queue and atomics are now built in the Kryptos `elf.k`
+   backend and the KASH interpreter; they are still absent from the macOS
+   backend. Read `compiler/kryptos_aarch64/KERNEL-HANDOFF.md` for the live
+   thread ABI/syscall contract.
+
+## 2. Krypton language / frontend state (since the 2.5.0 baseline)
+
+Version: plain **2.5.0** across seed, drivers, docs (`a3449774c`, 2026-12-12).
+`CHANGELOG.md` [2.5.0] lists the release scope; `docs/RELEASE_2.5.0_DRAFT.md`
+still says **RELEASE GATE RED — do not publish**.
+
+Changes Kryptos needs to know:
+
+- **64-bit literals + hex→decimal (`95bc31e0a`, 2026-12-13).**
+  - Default ceiling remains `0x7EFFFFFF`; `KCC_WIDE_INT=1` raises it to 2^62
+    (hex ≤ 16 significant digits with first digit ≤ 3; decimal ≤
+    `4611686018427387904`).
+  - Hex literals convert via `decMul16Add` string arithmetic (the compiler
+    never materialises wide ints); verified in that commit:
+    `0x123456789ABCDEF0` → `1311768467463790320`.
+  - `compiler/compile.k:185` `decMul16Add`; `compiler/compile.k:100`
+    `environ("KCC_WIDE_INT")`.
+  - **Caveat:** the shipped frontends predate this commit (see §1.1 and
+    `bootstrap` build drift below).
+- **Import resolution fixes.**
+  - `5d2211f6f` (2026-12-14): `feFileExists` is readFile semantics (1 =
+    exists); fixed eight import-resolution sites that still compared under
+    the old 0=exists contract (was rewriting existing modules to `.ks`);
+    `callDll1` added to the builtin list.
+  - `23bdaacb1` (2026-12-14): transitive import resolution via worklist in
+    `depScan`.
+  - `be1a6caa1` (2026-12-12): `feFileExists` import fix; macOS host/seeds
+    rebuilt for float + setenv.
+  - `5d2211f6f`/`23bdaacb1` fixes are in `compiler/compile.k` source; the
+    bootstrap driver binary still dates from `a3449774c` (2026-12-12).
+- **rc=99 silent frontend crash fixed (`a5b2f8590`, 2026-12-22).**
+  - `compile.k`: precompute `kccEnums` once per token stream, thread through
+    `irFuncIR`/`irLambdaIR`; accumulate `importedIR`/`importedInit` in
+    StringBuilders (was quadratic); `funcLookup` line-oriented.
+  - All 105 `tests/test_*.k` now emit IR with rc=0 and empty stderr.
+  - Again source-only in the checked-in bootstrap/installed binaries.
+- **Unresolved calls are now errors in the Linux ELF backends** (`569cfb170`,
+  2026-12-14; replacing the earlier warning-only fix `51e82812f`).
+  Kryptos `elf.k` already errored on unresolved calls.
+- **Adjacent backend state (not Kryptos-specific, shares the frontend):**
+  `windows_arm64/arm64.k` now builds 103/103 applicable test PEs clean
+  (`7ac40dac4`, `d19ef323e`, `10ad0638f`, `11871ee63`); guest runtime
+  unverified; `test_objc_smoke`/`test_objk_full` excluded by design.
+  Linux aarch64: locals cap 255→1024, `ptyForkExec` envp slot fix, Wayland
+  data-device helpers (`eb262410d`, 2026-12-12).
+
+## 3. Kryptos backend + KASH state (compiler/kryptos_aarch64)
+
+### 3.1 Native runtime (`elf.k`, aarch64 ELF syscall-only backend)
+
+Runtime ops now present (grep counts non-zero in `elf.k`), from the Dec 14–17
+threads/concurrency series and Dec 21–23 Gate 2 series:
+
+| Area | Ops / notes |
+|---|---|
+| Threads | `threadSpawn`, `threadJoin`, `threadCtrlAlloc`, `threadSpawn2`, `threadArg`, `threadAlloc`, `threadJoinTimeout` — clone/futex; done-flag at ctrl+72; join returns result (-2 timeout, -1 invalid fail-closed); per-thread stack/arena; GC cell copy (Slice 3) |
+| Atomics | `atomicInc`, `atomicAdd`, `atomicCas`, `atomicSwap`, `atomicLoad`, `atomicStore` (ldaxr/stlxr loops) |
+| Channels | `chanNew`, `chanSend`, `chanRecv`, `chanClose`, `chanTrySend`, `chanTryRecv` (bounded MPMC, cap ≤ 1024, FIFO, close wakes all + fail -1/0) |
+| Work queue | `wqNew`, `wqStart`, `wqSubmit`, `wqClose` (bounded worker pool over Slice 1–4, close drains exactly-once) |
+| Async I/O | `aWaitReadable` (recv-peek + nanosleep: 1 ready / 2 hangup / 0 timeout / -1 invalid) |
+| Env | `setenv` (slot 113; KUDO-gated via `scSetEnv`) |
+| Helpers | slot layout through slot 113; `gcOff = allocOff + 113*512`; `aWaitReadable` slot 112 |
+
+### 3.2 KASH interpreter (`kash.k`)
+
+Aliases/ops: `cd pwd ls cat echo env export mkdir touch cp mv rm which whoami
+date head wc sleep true false ll l h j gc exit` plus concurrency:
+`bg wait poll waitall waitms awaitchan chan send recv trysend tryrecv
+incr decr cas aincr pool spawn yield join tasks`; `&` pipe; dot-chain
+`data.filter(&.active).map(&.name)`; `echo hello & upper & print`.
+
+KUDO/sandbox (default-deny, fail-closed): `/etc/shadow` and `/etc/gshadow`
+always denied (reads/writes, abs + normalized `..`), per-step `CAP_READ`
+gate on dot-chains, `CAP_EXEC` gate on pipe/exec, `KASH_CAPS` session caps
+(default `read,write,exec`), policy file support, audit records appended to
+`$TMPDIR/kash-kudo-audit.log`; `KASH_KERNEL=thompson` stub fails closed.
+
+KASH suites: `compiler/kryptos_aarch64/tests/test-kash.sh` 20/20 PASS
+(includes shadow denial + cross-process exactly-once + MPMC + pool + try ops
++ waitms + awaitchan + varstore). Threads suite
+`compiler/kryptos_aarch64/tests/test-threads.sh` rc=0 (slices 1–8 structural
+checks; ELF execution SKIP-EXEC — no qemu-aarch64 on host).
+
+### 3.3 `stdlib/script.k` (Kryptos-facing scripting surface)
+
+Present: `scSetEnv(name, value)` → `"1"` on success, `""` invalid/empty
+(KUDO-gated env setting; commits `c8408cddc`, `ffb58c12a`), pure-Krypton
+regex engine `scRegexSearch`/`scRegexFind`/`scRegexFullMatch`/`scRegexFindAll`
+(`66057ce84`), process-based async jobs `scAsyncStart`/`scAsyncDone`/
+`scAsyncResult`/`scAsyncWait`, URL/base64/UUID/hash/timer/sqlite/tar/zip
+helpers.
+
+Absent by design: `scThreadSpawn`, `scThreadJoin`, `scChan*`, `scAtomic*`,
+`scAWaitReadable`. See §1.3.
+
+### 3.4 Docs
+
+- `compiler/kryptos_aarch64/KERNEL-HANDOFF.md` — syscall numbers, thread
+  control-block ABI, KUDO interface expected from Thompson Kernel.
+- `docs/threads-design.md` — **outdated** ("not built yet"); superseded by
+  the implemented runtime in `elf.k` for Kryptos/Linux and still accurate
+  for the macOS backend gap.
+- `docs/kryptos-parity-matrix.md` — macOS vs Kryptos/Linux aarch64 seams
+  S1–S6 (editor/text, surface, input, file dialogs, theme, clipboard).
+- `docs/freestanding` docs live beside the tools:
+  `compiler/kryptos_aarch64/tools/{INLINE_ASM,FREESTANDING,PTE_UEFI}.md`.
+
+## 4. Gate 2 assembly elements (2.5.0 minimal tier, aarch64 first) — source state
+
+All four slices are source-committed; every `elf_host_kryptos_macos` rebuild /
+e2e step was deferred on the disk floor and has **not** been run yet. Disk is
+now 69 GiB, so the floor is restored.
+
+| Slice | Commit | Delivered (source) | Host tests run | Deferred (build-dependent) |
+|---|---|---|---|---|
+| A — stub integration | `778053dde` | `compiler/kryptos_aarch64/tools/asm_link_aarch64.py`, `build_kernel_stubs.sh`, `kernel_stubs_manifest.json`; builds Thompson-Kernel `arch/aarch64/{boot,context,isr}.S` + kernel IR into one static ELF with the compiler's own encoder/linker (PATH-restricted, no clang/llc/as/ld) | PATH-restricted build PASS; `file` aarch64 static ELF; symbol/section check PASS (`_start` 0x80000, `context_switch`, `yield`, `isr_handler`, `isr_dispatch`, `krypton_entry` 0x80104); Thompson `make verify` 44/44 | — (Slice A ran when disk allowed) |
+| B — bounded inline asm | `5c8be2e70` | `inline_asm_aarch64.py` (named `in`/`out` bindings, `clobber`, `{name}` placeholders, `mrs/msr/svc/eret/ret/wfi/wfe/yield/nop/sev/sevl/dsb/dmb/isb/stp/ldp/mov/add/sub/cmp/b/labels/blr/br/cbz/cbnz`), fixtures, `test_inline_asm.sh`; fixed wfe/wfi encodings in `asm_link_aarch64.py` | 40/40 PASS (pinned words + capstone round-trip + named errors) | elf_host rebuild for end-to-end compile |
+| B follow-through | `47e4a3cec` | `elf.k` FREESTANDING mode (`emitFreestanding`), `inline_asm_aarch64.py --kir` → `FREESTANDING / FUNC / ASM <LE-hex> / END`; 3 `.kir` fixtures (forced-add; `*.kir` gitignored); `build_inline_asm_e2e.sh` (refuses stale elf_host, exit 2 `DEFERRED`) | frontend syntax check rc=0; 40/40 host tests; e2e `DEFERRED` | `build_inline_asm_e2e.sh` |
+| C — MMIO + barriers | `27dee299d` | `freestanding_aarch64.py` (`mmioLoad8/16/32/64`, `mmioStore8/16/32/64`, `dsb/dmb/isb/wfi`), `elf.k` `MMIOLD*`/`MMIOST*`/`DSB`/`DMB`/`ISB`/`WFI` emission in `emitFreestanding` + non-freestanding fail-closed guard, fixtures, `test_freestanding.sh`, `build_freestanding_e2e.sh` | 27/27 PASS; frontend parse of `elf.k` rc=0 | `build_freestanding_e2e.sh` |
+| D — PTE + UEFI + PE/EFI shim | `f7bf21840` | `stdlib/freestanding/pte.k` (16-bit-word PTE builders/extractors), `stdlib/freestanding/uefi.k` (UEFI layouts/accessors), `pte_aarch64.py` (64-bit mirror + 4-level walker), `uefi_aarch64.py` (PE32+ EFI image builder/validator, 24-byte EFI entry shim), `test_pte_uefi.sh`, `build_pe_wrap_e2e.sh` | 8/8 PASS (PTE values, walk, UEFI offsets, PE header fields, tamper rejects, shim disasm, CLI); frontend parse rc=0 for `pte.k`/`uefi.k` | `build_pe_wrap_e2e.sh`; codegen integration of `pte.k`/`uefi.k` |
+
+Smallest-tier bounds to keep in mind: freestanding <= `0x7EFFFFFF` immediates;
+`asm` blocks and `MMIO*`/`DSB`/`DMB`/`ISB`/`WFI` IR ops are rejected outside
+`FREESTANDING` mode; EFI shim uses `x0`=ImageHandle, `x1`=SystemTable pass
+through, entry RVA 0x1000, ImageBase 0x400000, Subsystem 10.
+
+## 5. `.wak` backend fix — verified present in source
+
+**Verdict: present** (both lines), commit `ad13811d70c5889c6f6c7fbfcb3c4d67b70b52c4`
+("kryptos: fix macho_arm64_self environ null-path crash (cbz target + x4 seed)",
+2026-12-17 00:53:05 -0500), ancestor of HEAD `78e03aa51`.
+
+Source evidence — `compiler/macos_arm64/macho_arm64_self.k`:
+
+- `4886` `BUILTIN_ENVIRON`: `pop x0` (name) → `bl getenv` →
+  - `4892`: `arm64_cbz(0, 2)` — NULL jumps 2 instrs to `@4` (was `cbz(0, 3)`
+    which jumped over the seed slot to `@5`)
+  - `4893`: `arm64_b(24)` — non-NULL skips alloc to PUSH
+  - `4894`: `arm64_movz_x_imm(4, 1)` — seeds `x4 = 1` (alloc size for `""`;
+    was `arm64_nop()` pad)
+  - `4895–4915`: `emitAllocVar` → `strb wzr,[x0]` → `push x0`.
+- `git blame -L 4892,4894` attributes 4892 and 4894 to `ad13811d7`.
+- Why the leftover matters: `BUILTIN_WRITEFILE` (`5627–5630`) walks the
+  string with `x4 = x10` (`arm64_mov_xx(4, 10)`), `ldrb post` until NUL, so
+  `x4` ends as a text pointer; `emitAllocVar` (`1345–1364`) passes **x4 as
+  the alloc size** to `__rt_alloc`, which adds it to the bump cell. With the
+  old `cbz(0,3)` + nop pad, a NULL `getenv` (e.g. `environ("HOME")` under a
+  scrubbed env) reached `__rt_alloc` with that pointer as the size.
+- Artifact note: `/usr/local/krypton/compiler/macos_arm64/macho_host` has
+  mtime 2026-12-22 00:46 (post-fix, 4,137,200 bytes); repo
+  `compiler/macos_arm64/macho_host` has mtime 2026-12-16 22:11 and
+  `bootstrap/macho_host_macos_aarch64` 2026-12-12 18:47 (both timestamped
+  before the fix commit). Source verification is authoritative; rebuild repo
+  host if it must be current.
+- `.wak` context: `.wak` = Web App Kapsule; tests live in
+  `kryptoslinux/kapp/tests/test_wak.sh` + `wak_fixture_main.k`
+  (`environ("HOME")`, `environ("KLAUNCH_KEYRING")`, `environ("OS")`,
+  `environ("KAPSULE_WEB_RUNTIME")`); no `.wak` files exist in
+  `Thompson-Kernel`.
+
+## 6. Files examined
+
+Krypton repo (`/Users/t3m3d/Documents/GitHub/kryptonlang/krypton`):
+- `CHANGELOG.md`, `docs/RELEASE_2.5.0_DRAFT.md`, `docs/kryptos-parity-matrix.md`,
+  `docs/threads-design.md`
+- `compiler/compile.k` (grep: `KCC_WIDE_INT`, `decMul16Add`, `kccEnums`,
+  `feFileExists`; hex-probe IR emits)
+- `compiler/kryptos_aarch64/elf.k`, `compiler/kryptos_aarch64/kash.k`
+- `compiler/kryptos_aarch64/KERNEL-HANDOFF.md` (prior read; referenced)
+- `compiler/kryptos_aarch64/tools/*` (Slice A–D tools, fixtures, docs)
+- `compiler/macos_arm64/macho_arm64_self.k` (lines 4886–4898, 5628–5636,
+  1345–1364), `compiler/macos_arm64/macho_host`, `bootstrap/*` timestamps
+- `stdlib/script.k`, `stdlib/freestanding/pte.k`, `stdlib/freestanding/uefi.k`
+- `bootstrap/kcc_driver_macos_aarch64` (IR hex probe), `/usr/local/bin/kcc`
+  (`--version`, `--ir` hex probe), `/usr/local/krypton/compiler/macos_arm64/macho_host`
+- `git log` (2026-12-01 → 2026-12-24), `git show`/`blame` for the commits above
+
+Other repos:
+- `kryptoslinux/kapp/tests/test_wak.sh`, `wak_fixture_main.k`
+- `kryptoslinux/noble-ai-model/{README.md,nyx-gateway.ks,seam-spec.md}`
+- `Thompson-Kernel/docs/{KRYPTOS-COMPILER-HANDOFF.md,ASM-ELEMENTS-2.5.0-PACKET.md}`
+  (referenced)
+
+## 7. Exact next step
+
+Disk floor is restored (69 GiB). Next: rebuild the toolchain from current
+source — `bash compiler/kryptos_aarch64/build-kryptos.sh` (rebuilds
+`elf_host_kryptos_macos` from `elf.k`), then run the three deferred guarded
+e2e scripts (`build_inline_asm_e2e.sh`, `build_freestanding_e2e.sh`,
+`build_pe_wrap_e2e.sh`) and rebuild the macOS frontend/seed from current
+`compiler/compile.k` (fixes hex/64-bit literals, import resolution, rc=99),
+then rerun `test_inline_asm.sh` (40), `test_freestanding.sh` (27),
+`test_pte_uefi.sh` (8), `test-kash.sh` (20/20), `test-threads.sh` (rc=0),
+Thompson-Kernel `make verify` (44/44) and the kapp `.wak`/sandbox suites.
