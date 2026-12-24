@@ -7,20 +7,28 @@ Disk at sweep: 69 GiB free (`df -h /System/Volumes/Data`), above the 20 GiB floo
 
 ## 1. Read these first (actionable for Kryptos)
 
-1. **Use decimal integer literals in Krypton sources for now.** The repo
-   `bootstrap/kcc_driver_macos_aarch64` and the installed `/usr/local/bin/kcc`
-   are both 2.5.0 binaries built 2026-12-12 (`a3449774c`), before the frontend
-   fixes of 2026-12-13…22. Verified against the current binaries:
-   `0x10` emits `PUSH 61`, `0xFF` emits `PUSH 138`, `0x1234` emits
-   `PUSH 047851`, `0x12345678` emits `PUSH 40962181941`; `KCC_WIDE_INT` is
-   absent from both (`strings … | grep -c KCC_WIDE_INT` → 0). Current
-   `compiler/compile.k` source has the fix; a frontend rebuild is required
-   before relying on hex or 64-bit literals (deferred build).
-2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` (source
-   only, see 2) raises the literal ceiling to 2^62 via string-domain
-   decimal conversion. In the freestanding libraries committed here we
-   therefore represent 64-bit values as four 16-bit words and use decimal
-   literals only (`stdlib/freestanding/pte.k`).
+1. **Frontend/seed/host/driver rebuilt 2026-12-24 (commit `068a3155d`).**
+   The repo `compiler/macos_arm64/kcc-arm64`, `bootstrap/kcc_seed_macos_aarch64`,
+   `bootstrap/macho_host_macos_aarch64`, `bootstrap/kcc_driver_macos_aarch64`
+   and `compiler/macos_arm64/macho_host` are now built from current
+   `compiler/compile.k` + `macho_arm64_self.k`. Hex literals now emit correct
+   values (`0x10`→16, `0xFF`→255, `0x1234`→4660, `0x12345678`→305419896) and
+   `KCC_WIDE_INT=1` gives `0x123456789ABCDEF0`→`1311768467463790320`.
+   Three fixes were needed during the rebuild: (a) added the missing
+   `reverse`/`strReverse` builtin to the macOS backend (it was a silent
+   no-op, garbling `decMul16Add`'s digit reversal); (b) `BUILTIN_READFILE`
+   now checks the macOS carry flag on `open` (ENOENT=2 was treated as fd 2
+   and `close(2)`'d stderr, so later `printErr` diagnostics silently
+   vanished); (c) `feFileExists` is a true existence probe
+   (`shellRun("test -f …")` / Windows `if exist`) so an existing empty
+   module reports `unresolvable or empty import` instead of `unresolvable
+   import`. The installed `/usr/local/bin/kcc` copy is separate and may
+   still be the 2026-12-12 build until reinstalled.
+2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
+   literal ceiling to 2^62 via string-domain decimal conversion. In the
+   freestanding libraries committed here we therefore represent 64-bit
+   values as four 16-bit words and use decimal literals only
+   (`stdlib/freestanding/pte.k`).
 3. **Do not add `scThreadSpawn`/`scThreadJoin`/`scChan*`/`scAtomic*`/
    `scAWaitReadable` pass-through bindings to `stdlib/script.k`.** They
    compile only in the Kryptos `elf.k` backend; the macOS backend
