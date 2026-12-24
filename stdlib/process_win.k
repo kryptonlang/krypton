@@ -65,8 +65,8 @@ func processSpawn(executable, args, environment, cwd, options) {
 
     // SECURITY_ATTRIBUTES: 24 bytes on Win64.
     let sa = bufNew(24)
+    bytesZero(sa, 0, 24)
     bufSetDwordAt(sa, 0, 24)
-    bufSetQwordAt(sa, 8, 0)
     bufSetDwordAt(sa, 16, 1)
 
     let outReadPtr = bufNew(8)
@@ -112,12 +112,14 @@ func processSpawn(executable, args, environment, cwd, options) {
     }
 
     let si = bufNew(104)
+    bytesZero(si, 0, 104)
     bufSetDwordAt(si, 0, 104)
     bufSetDwordAt(si, 60, 256)
     bufSetQwordAt(si, 80, inRead)
     bufSetQwordAt(si, 88, outWrite)
     bufSetQwordAt(si, 96, errWrite)
     let pi = bufNew(24)
+    bytesZero(pi, 0, 24)
 
     let commandLine = utf16leEncode(processCommandLine(executable, args), 1)
     let appName = utf16leEncode(executable, 1)

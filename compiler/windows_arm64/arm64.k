@@ -651,8 +651,8 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
     if op == "INDEX" { emit "40" }
     if op == "JUMP" { emit "4" }
     if op == "JUMPIF" || op == "JUMPIFNOT" { emit "16" }
-    if op == "RETURN" { let ex = 0  if scope == "__main__" { ex = 12 }  emit (16 + curChunks * 4 + ex) + "" }
-    if op == "END" { let ex = 0  if scope == "__main__" { ex = 12 }  emit (28 + curChunks * 4 + ex) + "" }
+    if op == "RETURN" { emit (16 + curChunks * 4) + "" }
+    if op == "END" { emit (28 + curChunks * 4) + "" }
     if op == "TRY" { emit "60" }
     if op == "ENDTRY" { emit "24" }
     if op == "THROW" { emit "96" }
@@ -692,18 +692,19 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
             let argc = toInt(callArgc(ln))
             emit ((argc * 8 + 12) + "")
         } else if indexOf("\n" + impList + "\n", "\n" + cn + "\n") >= 0 {
-            // Win32 import call: pop args into x0.., bl thunk, tag 0/1, push.
-            // argc>8: extra args go on the stack at [sp+0] (no home space).
+            // Win32 import call: convert int args, pop into x0.., bl thunk,
+            // tag numeric returns, push. argc>8: stack args at [sp+0].
             let argc = toInt(callArgc(ln))
             let nstack = argc - 8
             if nstack < 0 { nstack = 0 }
             let stkExtra = 0
             if nstack > 0 { stkExtra = 8 + nstack * 4 }
-            if cn == "GetFileAttributesA" {
-                emit ((argc * 8 + 24 + stkExtra) + "")
-            } else {
-                emit ((argc * 8 + 32 + stkExtra) + "")
-            }
+            let conv = 0
+            let ia = win32IntArgs(cn)
+            if ia != "" { conv = lineCount(ia) * 12 }
+            let res = 20
+            if cn == "GetFileAttributesA" { res = 24 } else { if win32RawReturn(cn) == "1" { res = 12 } }
+            emit ((argc * 8 + res + conv + stkExtra) + "")
         }
         if indexOf(allFuncs, "\n" + cn + " ") < 0 {
             // indirect closure call: env insert + fp extract + blr
@@ -1036,9 +1037,11 @@ func emitStrInt(allocOff, thisOff) {
     emit c
 }
 func emitAtoi() {
-    // Value -> raw int. Tagged int untags; string parses (leading '-' ok).
+    // Value -> raw int. Tagged int untags; small raw handles/ints stay raw;
+    // string parses (leading '-' ok).
     let c = e_tst1(0) + e_beq(12) + e_asrImm1(0, 0) + e_ret()
-    c = c + e_cbz(0, 92) + e_movr(1, 0) + e_ldrb0(2, 1)
+    c = c + e_cbz(0, 108) + e_movzHi(5, 16384) + e_cmp(0, 5) + e_bhs(8) + e_ret()
+    c = c + e_movr(1, 0) + e_ldrb0(2, 1)
     c = c + e_subi(3, 2, 45) + e_cmpi0(3) + e_cset(6, 1)
     c = c + e_cbz(6, 8) + e_addi(1, 1, 1)
     c = c + e_movz(0, 0) + e_movz(4, 10)
@@ -1051,8 +1054,9 @@ func emitAtoi() {
     emit c
 }
 func emitIsnum() {
-    // Value -> raw 0/1. Tagged ints are never numeric strings; null is not.
-    let c = e_tst1(0) + e_bne(80) + e_cbz(0, 68)
+    // Value -> raw 0/1. Tagged ints are not numeric strings; null/small raw
+    // integer or handle values (< 1 GiB) are numeric.
+    let c = e_tst1(0) + e_bne(100) + e_cbz(0, 88) + e_movzHi(9, 16384) + e_cmp(0, 9) + e_bhs(12) + e_movz(0, 1) + e_ret()
     c = c + e_movr(2, 0) + e_ldrb0(3, 2) + e_cbz(3, 64)
     c = c + e_subi(3, 3, 45) + e_cbnz(3, 16)
     c = c + e_addi(2, 2, 1) + e_ldrb0(3, 2) + e_cbz(3, 44)
@@ -1416,23 +1420,7 @@ func emitRepeat(allocOff, thisOff) {
 // emitRange: x1=start, x0=end (raw ints) -> fresh comma-string
 // "start,...,end-1" (empty string when end <= start). Ported from the
 // Linux aarch64 backend; uses sAlloc + sStrInt. 156 bytes.
-func emitRange(allocOff, strIntOff, thisOff) {
-    let c = e_movr(26, 30) + e_movr(25, 1) + e_movr(11, 0)        // [0] lr; v=start; end
-    c = c + e_subr(2, 0, 1) + e_cmpi0(2) + e_ble(116)             // [12] count=end-start; <=0 -> .empty (136)
-    c = c + e_movz(3, 12) + e_mul(0, 2, 3) + e_addi(0, 0, 2)      // [24] x0 = count*12 + 2
-    c = c + e_bl(allocOff - (thisOff + 36))                       // [36] x0=buf
-    c = c + e_movr(12, 0) + e_movr(13, 0)                         // [40] buf base; cursor
-    c = c + e_cmp(25, 11) + e_bge(68)                             // [48] .loop: v>=end -> .done (120)
-    c = c + e_movr(0, 25) + e_bl(strIntOff - (thisOff + 60))      // [56] x0 = str(v)
-    c = c + e_ldrb0(4, 0) + e_cbz(4, 20)                          // [64] .cp: c=*istr; ==0 -> .cpdone (88)
-    c = c + e_strb(4, 13) + e_addi(0, 0, 1) + e_addi(13, 13, 1) + e_b(0 - 20)  // [72] *cursor=c; istr++; cursor++; -> .cp (64)
-    c = c + e_addi(5, 25, 1) + e_cmp(5, 11) + e_bge(16)           // [88] .cpdone: v+1>=end -> .skipcomma (112)
-    c = c + e_movz(4, 44) + e_strb(4, 13) + e_addi(13, 13, 1)     // [100] *cursor=','; cursor++
-    c = c + e_addi(25, 25, 1) + e_b(0 - 68)                       // [112] .skipcomma: v++; -> .loop (48)
-    c = c + e_strb(31, 13) + e_movr(0, 12) + e_movr(30, 26) + e_ret()  // [120] .done: *cursor=0; return buf
-    c = c + e_movz(0, 1) + e_bl(allocOff - (thisOff + 140)) + e_strb(31, 0) + e_movr(30, 26) + e_ret()  // [136] .empty: ""
-    emit c
-}
+func emitRange(allocOff, strIntOff, thisOff) { emit "xFAx03x1ExAAxF9x03x01xAAxEBx03x00xAAx02x00x01xCBx5Fx00x00xF1xADx03x00x54x83x01x80xD2x40x7Cx03x9Bx00x08x00x91x77xE6xFFx97xECx03x00xAAxEDx03x00xAAx3Fx03x0BxEBx2Ax02x00x54xE0x03x19xAAxF1xE6xFFx97x04x00x40x39xA4x00x00xB4xA4x01x00x39x00x04x00x91xADx05x00x91xFBxFFxFFx17x25x07x00x91xBFx00x0BxEBx8Ax00x00x54x84x05x80xD2xA4x01x00x39xADx05x00x91x39x07x00x91xEFxFFxFFx17xBFx01x00x39xE0x03x0CxAAxFEx03x1AxAAxC0x03x5FxD6x20x00x80xD2x5DxE6xFFx97x1Fx00x00x39xFEx03x1AxAAxC0x03x5FxD6" }
 // emitMkDirA: x0 = tagged path string -> CreateDirectoryA(path, NULL),
 // result tagged as BOOL. CreateDirectoryA thunk = import idx 19.
 func emitMkDirA(thisOff, thunkOff) {
@@ -1795,8 +1783,8 @@ func emitWriteFileWin(thisOff, cfRva, wfRva, chRva) {
     c = c + e_ldrbO(3, 27, 29) + e_cbz(3, 12) + e_addi(29, 29, 1) + e_b(0 - 12)                                      // [16..28] strlen
     c = c + e_movr(0, 28) + e_movzHi(1, 16384) + e_movz(2, 0) + e_movz(3, 0) + e_movz(4, 2) + e_movz(5, 128) + e_movz(6, 0) // [32..52] CreateFileA args
     c = c + e_bl(cfRva - (thisOff + 60)) + e_addi(9, 0, 1) + e_cbz(9, 48)                                            // [60,64,68] handle; INVALID -> .done (116)
-    c = c + e_movr(15, 0) + e_movr(0, 15) + e_movr(1, 27) + e_movr(2, 29) + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0) + e_bl(wfRva - (thisOff + 100)) + e_addi(31, 31, 16) // [68..100] WriteFile
-    c = c + e_movr(0, 15) + e_bl(chRva - (thisOff + 112))                                                            // [104,108] CloseHandle
+    c = c + e_movr(24, 0) + e_movr(0, 24) + e_movr(1, 27) + e_movr(2, 29) + e_subi(31, 31, 16) + e_movr(3, 31) + e_movz(4, 0) + e_bl(wfRva - (thisOff + 100)) + e_addi(31, 31, 16) // [68..100] WriteFile
+    c = c + e_movr(0, 24) + e_bl(chRva - (thisOff + 112))                                                            // [104,108] CloseHandle
     c = c + e_movz(0, 0) + e_movr(30, 26) + e_ret()                                                                  // [112..120] .done: return 0
     emit c
 }
@@ -1873,27 +1861,7 @@ func emitPadRight(allocOff, thisOff) {
     c = c + e_movr(0, 10) + e_movr(30, 26) + e_ret()
     emit c
 }
-func emitHex(allocOff, thisOff) {
-    let c = e_movr(24, 30) + e_movr(10, 0) + e_movz(0, 24)
-    c = c + e_bl(allocOff - (thisOff + 12))
-    c = c + e_addi(1, 0, 23) + e_movr(0, 10) + e_movz(4, 16) + e_strb(31, 1)
-    c = c + e_movz(6, 0) + e_cmpi0(0) + e_bge(12) + e_subr(0, 31, 0) + e_movz(6, 1)
-    c = c + e_cbz(0, 52)
-    c = c + e_udiv(3, 0, 4) + e_msub(5, 3, 4, 0) + e_addi(5, 5, 48)
-    c = c + e_subi(7, 5, 58) + e_cmpi0(7) + e_blt(8) + e_addi(5, 5, 39)
-    c = c + e_subi(1, 1, 1) + e_strb(5, 1) + e_movr(0, 3) + e_cbnz(0, 0 - 40)
-    c = c + e_b(16)
-    c = c + e_subi(1, 1, 1) + e_movz(2, 48) + e_strb(2, 1)
-    c = c + e_cbz(6, 16)
-    c = c + e_subi(1, 1, 1) + e_movz(2, 45) + e_strb(2, 1)
-    c = c + e_tst1(1) + e_beq(40)
-    c = c + e_movr(5, 1) + e_subi(6, 1, 1)
-    c = c + e_ldrb0(2, 5) + e_strb(2, 6) + e_cbz(2, 16)
-    c = c + e_addi(5, 5, 1) + e_addi(6, 6, 1) + e_b(0 - 20)
-    c = c + e_subi(1, 1, 1)
-    c = c + e_movr(0, 1) + e_movr(30, 24) + e_ret()
-    emit c
-}
+func emitHex(allocOff, thisOff) { emit "xF8x03x1ExAAxEAx03x00xAAx00x03x80xD2xFDxE4xFFx97x01x5Cx00x91xE0x03x0AxAAx04x02x80xD2x3Fx00x00x39x06x00x80xD2x1Fx00x00xF1x6Ax00x00x54xE0x03x00xCBx26x00x80xD2xA0x01x00xB4x03x08xC4x9Ax65x80x04x9BxA5xC0x00x91xA7xE8x00xD1xFFx00x00xF1x4Bx00x00x54xA5x9Cx00x91x21x04x00xD1x25x00x00x39xE0x03x03xAAxC0xFExFFxB5x04x00x00x14x21x04x00xD1x02x06x80xD2x22x00x00x39x86x00x00xB4x21x04x00xD1xA2x05x80xD2x22x00x00x39x3Fx00x40xF2x40x01x00x54xE5x03x01xAAx26x04x00xD1xA2x00x40x39xC2x00x00x39x82x00x00xB4xA5x04x00x91xC6x04x00x91xFBxFFxFFx17x21x04x00xD1xE0x03x01xAAxFEx03x18xAAxC0x03x5FxD6" }
 func emitRandom() {
     let c = e_movr(10, 0)
     c = c + wordHL(54587, 57408)
@@ -2389,6 +2357,26 @@ func emitVkCall(argc, nameRva, slotRva, off, resRva) {
     emit sbToString(c)
 }
 
+// Safe Win32 arg converter helper (placed after sAtoi in its 512B slot).
+func emitWinArg() {
+    emit "xECx03x1ExAAx1Fx00x40xF2xC1x01x00x54xE0x01x00xB4x09x00xA8xD2x1Fx00x09xEBx42x00x00x54x0Bx00x00x14xEAx03x00xAAx47x00x00x94x80x00x00xB4xE0x03x0AxAAxC4xFFxFFx97x05x00x00x14xE0x03x0AxAAx03x00x00x14x00xFCx41x93x01x00x00x14xFEx03x0CxAAxC0x03x5FxD6"
+}
+func win32IntArgs(name) {
+    let t = "|Sleep|0|ExitProcess|0|GetStdHandle|0|WriteFile|0,2,4|CreateFileA|1,2,3,4,5,6|GetFileSizeEx|0|ReadFile|0,2,4|CloseHandle|0|GetEnvironmentVariableA|2|CreatePipe|2,3|CreateProcessA|2,3,4,5,6|WaitForSingleObject|0,1|GetConsoleMode|0|GetTempPathA|0|SetConsoleMode|0,1|GetCurrentDirectoryA|0|CopyFileA|2|FindNextFileA|0|FindClose|0|CreateProcessW|0,1,2,3,4,5,6,7|GetExitCodeProcess|0|AssignProcessToJobObject|0,1|CreateJobObjectW|0,1|PeekNamedPipe|0,2|ResumeThread|0|TerminateJobObject|0,1|TerminateProcess|0,1|SetHandleInformation|0,1,2|CreatePseudoConsole|0,1,2,3|DeleteProcThreadAttributeList|0|InitializeProcThreadAttributeList|0,1,2|ResizePseudoConsole|1|UpdateProcThreadAttribute|0,1,2,4,5,6|"
+    let k = "|" + name + "|"
+    let p = indexOf(t, k)
+    if p < 0 { emit "" }
+    let r = substring(t, p + len(k), len(t))
+    let e = indexOf(r, "|")
+    if e < 0 { emit "" }
+    emit replace(substring(r, 0, e), ",", "\n")
+}
+func win32RawReturn(name) {
+    if name == "GetEnvironmentStringsW" { emit "1" }
+    if name == "LoadLibraryA" { emit "1" }
+    if name == "GetProcAddress" { emit "1" }
+    emit "0"
+}
 func isLinuxPtyBuiltin(b) {
     let key = "," + b + ","
     if indexOf(",ptyMaster 1,ptySlaveName 1,ptySetSize 3,ioctl 3,ptyForkExec 2,waitChild 1,procAlive 1,", key) >= 0 { emit "1" }
@@ -2595,6 +2583,7 @@ func runIR(inFile, outFile) {
     let sStrInt = helperBaseRVA + 512
     let sPlus = helperBaseRVA + 1024
     let sAtoi = helperBaseRVA + 1536
+    let sWinArg = sAtoi + 192
     let sIsnum = helperBaseRVA + 2048
     let sEq = helperBaseRVA + 2560
     let sCmp = helperBaseRVA + 3072
@@ -3036,6 +3025,19 @@ func runIR(inFile, outFile) {
                     kk = kk + 1
                 }
                 let kc = sbNew()
+                let ia = win32IntArgs(cn)
+                if ia != "" {
+                    let aj = 0
+                    while aj < argc {
+                        if indexOf("\n" + ia + "\n", "\n" + (aj + "") + "\n") >= 0 {
+                            let slot = argc - 1 - aj
+                            kc = sbAppend(kc, e_ldrIdx(0, 20, slot))
+                            kc = sbAppend(kc, e_bl(sWinArg - (off + len(sbToString(kc)) / 3)))
+                            kc = sbAppend(kc, e_strIdx(0, 20, slot))
+                        }
+                        aj = aj + 1
+                    }
+                }
                 let stkBytes = 0
                 if nstack > 0 {
                     stkBytes = nstack * 8
@@ -3058,20 +3060,18 @@ func runIR(inFile, outFile) {
                 if cn == "GetFileAttributesA" {
                     kc = sbAppend(kc, e_lsl1(0, 0) + e_orrImm1(0, 0))
                     kc = sbAppend(kc, e_bl(sStrInt - (off + len(sbToString(kc)) / 3)))
-                } else {
-                    // BOOL/NULL convention: 0/1 become tagged ints; real handles
-                    // stay raw (skip BOTH lsl1 and orr1 when value >= 2).
-                    kc = sbAppend(kc, e_movz(9, 2) + e_cmp(0, 9) + e_bhs(8) + e_lsl1(0, 0) + e_orrImm1(0, 0))
+                } else if win32RawReturn(cn) == "0" {
+                    kc = sbAppend(kc, e_lsl1(0, 0) + e_orrImm1(0, 0))
                 }
                 kc = sbAppend(kc, e_subi(20, 20, 16) + e_str0(0, 20))
                 code = sbAppend(code, sbToString(kc))
                 let extra = 0
                 if nstack > 0 { extra = 8 + nstack * 4 }
-                if cn == "GetFileAttributesA" {
-                    off = off + argc * 8 + 24 + extra
-                } else {
-                    off = off + argc * 8 + 32 + extra
-                }
+                let conv = 0
+                if ia != "" { conv = lineCount(ia) * 12 }
+                let res = 20
+                if cn == "GetFileAttributesA" { res = 24 } else { if win32RawReturn(cn) == "1" { res = 12 } }
+                off = off + argc * 8 + res + conv + extra
             }
             else if tabHas(funcTab, cn) == "0" {
                 if tabHas(curSlots, cn) == "0" { printErr("windows_arm64: CALL to unknown function (M1): " + cn + "\n")  exit(1) }
@@ -3132,7 +3132,7 @@ func runIR(inFile, outFile) {
             if startsWith(b, "handleOut") { code = sbAppend(code, e_movz(0, 8) + e_bl(sAlloc - (off + 4)) + c_push())  off = off + 16 }
             if startsWith(b, "handleGet") { code = sbAppend(code, c_pop0() + e_ldr0(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "handleInt") { code = sbAppend(code, c_pop0() + e_lsl1(0, 0) + e_orrImm1(0, 0) + e_bl(sStrInt - (off + 16)) + c_push())  off = off + 28 }
-            if startsWith(b, "toHandle") { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + c_push())  off = off + 20 }
+            if startsWith(b, "toHandle") { code = sbAppend(code, c_pop0() + e_bl(sWinArg - (off + 8)) + c_push())  off = off + 20 }
             if startsWith(b, "ptrDeref") { code = sbAppend(code, c_pop0() + e_ldr0(0, 0) + c_push())  off = off + 20 }
             if startsWith(b, "ptrIndex") { code = sbAppend(code, c_pop0() + c_pop1() + e_movr(11, 1) + e_bl(sAtoi - (off + 20)) + e_movr(1, 11) + e_movz(2, 3) + e_lslv(0, 0, 2) + e_addr(0, 1, 0) + c_push())  off = off + 48 }
             if startsWith(b, "gcCheckpoint") { code = sbAppend(code, e_loadAbs(10, off, RVA_DATA) + e_ldr8(0, 10, 5) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 28 }
@@ -3461,9 +3461,6 @@ func runIR(inFile, outFile) {
         }
         if op == "RETURN" || op == "END" {
             if op == "END" { code = sbAppend(code, e_movz(0, 1) + c_push()) }
-            if curFName == "__main__" {
-                code = sbAppend(code, e_ldr0(0, 20) + e_asrImm1(0, 0) + e_str0(0, 20))
-            }
             if frame == 0 {
                 code = sbAppend(code, e_addi(31, 31, 0))
             } else {
@@ -3478,9 +3475,7 @@ func runIR(inFile, outFile) {
             code = sbAppend(code, e_ldr0(19, 31) + e_ldr8(30, 31, 1) + e_addi(31, 31, 16) + e_ret())
             let fch2 = (frame + 4079) / 4080
             if fch2 < 1 { fch2 = 1 }
-            let ex2 = 0
-            if curFName == "__main__" { ex2 = 12 }
-            if op == "RETURN" { off = off + 16 + fch2 * 4 + ex2 } else { off = off + 28 + fch2 * 4 + ex2 }
+            if op == "RETURN" { off = off + 16 + fch2 * 4 } else { off = off + 28 + fch2 * 4 }
         }
         i = i + 1
     }
@@ -3519,7 +3514,7 @@ func runIR(inFile, outFile) {
     let helpersHx = padTo(emitAlloc(gcRva + 128, sAlloc), 512)
     helpersHx = helpersHx + padTo(emitStrInt(sAlloc, sStrInt), 512)
     helpersHx = helpersHx + padTo(emitPlus(sStrInt, sAlloc, sAtoi, sIsnum, sPlus), 512)
-    helpersHx = helpersHx + padTo(emitAtoi(), 512)
+    helpersHx = helpersHx + padTo(emitAtoi() + zeros(60) + emitWinArg(), 512)
     helpersHx = helpersHx + padTo(emitIsnum(), 512)
     helpersHx = helpersHx + padTo(emitEq(sAtoi, sIsnum, sEq), 512)
     helpersHx = helpersHx + padTo(emitCmp(sAtoi, sIsnum, sCmp), 512)

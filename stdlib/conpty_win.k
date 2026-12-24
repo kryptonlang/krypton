@@ -89,7 +89,9 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     }
 
     let pseudoInReadPtr = bufNew(8)
+    bytesZero(pseudoInReadPtr, 0, 8)
     let parentInWritePtr = bufNew(8)
+    bytesZero(parentInWritePtr, 0, 8)
     if CreatePipe(pseudoInReadPtr, parentInWritePtr, 0, 65536) == "0" {
         _conptySetError(session, GetLastError())
         emit session
@@ -98,7 +100,9 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     let parentInWrite = bufGetQword(parentInWritePtr)
 
     let parentOutReadPtr = bufNew(8)
+    bytesZero(parentOutReadPtr, 0, 8)
     let pseudoOutWritePtr = bufNew(8)
+    bytesZero(pseudoOutWritePtr, 0, 8)
     if CreatePipe(parentOutReadPtr, pseudoOutWritePtr, 0, 65536) == "0" {
         let errorCode = GetLastError()
         _conptyCloseHandle(pseudoInRead)
@@ -110,6 +114,7 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     let pseudoOutWrite = bufGetQword(pseudoOutWritePtr)
 
     let pseudoConsolePtr = bufNew(8)
+    bytesZero(pseudoConsolePtr, 0, 8)
     let createPseudo = CreatePseudoConsole(
         _conptyCoord(columns, rows),
         pseudoInRead,
@@ -120,11 +125,9 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     let pseudoConsole = "0"
     if createPseudo == "0" { pseudoConsole = bufGetQword(pseudoConsolePtr) }
 
-    // ConPTY owns duplicated pipe ends after successful creation.
-    _conptyCloseHandle(pseudoInRead)
-    _conptyCloseHandle(pseudoOutWrite)
-
     if createPseudo != "0" {
+        _conptyCloseHandle(pseudoInRead)
+        _conptyCloseHandle(pseudoOutWrite)
         _conptyCloseHandle(parentInWrite)
         _conptyCloseHandle(parentOutRead)
         _conptySetError(session, createPseudo)
@@ -132,10 +135,13 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     }
 
     let attributeBytesPtr = bufNew(8)
+    bytesZero(attributeBytesPtr, 0, 8)
     InitializeProcThreadAttributeList(0, 1, 0, attributeBytesPtr)
     let attributeBytes = toInt(bufGetQword(attributeBytesPtr))
     if attributeBytes <= 0 {
         let errorCode = GetLastError()
+        _conptyCloseHandle(pseudoInRead)
+        _conptyCloseHandle(pseudoOutWrite)
         ClosePseudoConsole(pseudoConsole)
         _conptyCloseHandle(parentInWrite)
         _conptyCloseHandle(parentOutRead)
@@ -144,8 +150,11 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     }
 
     let attributes = bufNew(attributeBytes)
+    bytesZero(attributes, 0, attributeBytes)
     if InitializeProcThreadAttributeList(ptrToInt(attributes), 1, 0, attributeBytesPtr) == "0" {
         let errorCode = GetLastError()
+        _conptyCloseHandle(pseudoInRead)
+        _conptyCloseHandle(pseudoOutWrite)
         ClosePseudoConsole(pseudoConsole)
         _conptyCloseHandle(parentInWrite)
         _conptyCloseHandle(parentOutRead)
@@ -165,6 +174,8 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     ) == "0" {
         let errorCode = GetLastError()
         DeleteProcThreadAttributeList(ptrToInt(attributes))
+        _conptyCloseHandle(pseudoInRead)
+        _conptyCloseHandle(pseudoOutWrite)
         ClosePseudoConsole(pseudoConsole)
         _conptyCloseHandle(parentInWrite)
         _conptyCloseHandle(parentOutRead)
@@ -173,9 +184,12 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     }
 
     let startup = bufNew(112)
+    bytesZero(startup, 0, 112)
     bufSetDwordAt(startup, 0, 112)
-    bufSetQwordAt(startup, 104, ptrToInt(attributes))
+    bufSetDwordAt(startup, 60, 256)
+    bufSetQwordAt(startup, 104, toHandle(ptrToInt(attributes)))
     let procInfo = bufNew(24)
+    bytesZero(procInfo, 0, 24)
 
     let commandLine = utf16leEncode(processCommandLine(executable, args), 1)
     let appName = utf16leEncode(executable, 1)
@@ -210,6 +224,8 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
         if job == "0" {
             let jobError = GetLastError()
             DeleteProcThreadAttributeList(ptrToInt(attributes))
+            _conptyCloseHandle(pseudoInRead)
+            _conptyCloseHandle(pseudoOutWrite)
             ClosePseudoConsole(pseudoConsole)
             _conptyCloseHandle(parentInWrite)
             _conptyCloseHandle(parentOutRead)
@@ -232,6 +248,8 @@ func conptySpawn(executable, args, environment, cwd, columns, rows, options) {
     )
     let createError = 0
     if created == "0" { createError = GetLastError() }
+    _conptyCloseHandle(pseudoInRead)
+    _conptyCloseHandle(pseudoOutWrite)
     DeleteProcThreadAttributeList(ptrToInt(attributes))
 
     if created == "0" {
