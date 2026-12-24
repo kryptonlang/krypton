@@ -1,15 +1,15 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `678e59c8` (code `0b3121271`, 2026-12-24);
+Source state: `main` @ `7a444549` (latest code `4fd16c81e`, 2026-12-24);
 updated toolchain propagated to Kryptos `/usr/local/krypton` and all consumed
-paths match HEAD `678e59c8`. macOS native gate rerun 2026-12-24:
+paths match HEAD `7a444549`. macOS native gate rerun 2026-12-24:
 **86 passed / 0 failed / 19 skipped** (rc=0; latest logs
 `/tmp/check_macos_native.dxwBYT`, `zmzbs9`, `zHFouC`, `I49SCG`, `P65sxy`).
 All 6 previously failing kapsuleui mail tests now pass; the frontend
 transitive-import duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 52 GiB free, above the 20 GiB floor.
+Disk: 58 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -189,11 +189,39 @@ Disk: 52 GiB free, above the 20 GiB floor.
    Verification at `678e59c8`: Gate 2 9/0, 9/0, PE-wrap rc=0, 40/0, 27/0,
    8/0; kernel `make verify` 45/45; KASH 20/20; sandbox 30/0; wak 38/0;
    fsck 102/0; rollback 32/0; studio-index 14/0; all rc=0. Disk: 52 GiB free.
-2. **Default integer ceiling is `0x7EFFFFFF`.** `KCC_WIDE_INT=1` raises the
-   literal ceiling to 2^62 via string-domain decimal conversion. In the
-   freestanding libraries committed here we therefore represent 64-bit
-   values as four 16-bit words and use decimal literals only
-   (`stdlib/freestanding/pte.k`).
+
+   Frontend propagation 2026-12-24: commit `4fd16c81e` (`frontend: default
+   64-bit tagged ints + typed u64 raw memory lowering (Windows ARM64 gate)`)
+   changed `compiler/compile.k`
+   (`a3c7082038a8a5cb13367e417f40fea67a004020284dab89c642c317c65e961c`) and
+   rebuilt `compiler/macos_arm64/kcc-arm64` /
+   `bootstrap/kcc_seed_macos_aarch64`
+   (`aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d`),
+   followed by docs commit `7a4445495`. Propagated compile.k/kcc-arm64/seed
+   into `/usr/local/krypton` (all consumed paths match HEAD; driver stays
+   `d538f466…`, host `ec74271e…`, stdlib `script.k` `bc541d6b…`/`fsx.k`
+   `6f17fca2…`). Rebuilt `elf_host_kryptos_macos` (sha256
+   `ff7525a84888ed14a4b3667f647ed498f14a4221372d89e6785f0267a230296a`,
+   byte-identical) and re-ran the full verification set at `7a4445495`:
+   build-kryptos rc=0, Gate 2 9/0, 9/0, PE-wrap rc=0, 40/0, 27/0, 8/0;
+   kernel `make verify` 45/45; KASH 20/20; sandbox 30/0; wak 38/0; fsck
+   102/0; rollback 32/0; studio-index 14/0; driver contract check rc=0; all
+   rc=0. Other-repo check: Thompson-Kernel HEAD `57cbb7d` unchanged; kapp
+   HEAD `c6d2d32` unchanged (only untracked `tests/_dbg_main.k`); socam IMAP
+   advanced to `45798f714` (plus `3c8dae5d`, `91718f5`, `9dc03de` IMAP
+   fixture/edge and spoofed-certificate rejection, not consumed by
+   `/usr/local/krypton`); signwalk advanced to `6bb0ff4` standalone. Disk:
+   58 GiB free.
+2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
+   defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
+   `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
+   backends. The literal ceiling is 2^62 via string-domain decimal
+   conversion. Typed `*u64`/`*i64` loads and stores now use raw low/high
+   dword pairs matching cross-target memory layout, while
+   `bufGetQwordAt`/`bufSetQwordAt` remain for pointer-valued
+   `__array`/`__slice`/Vulkan slots and floats. In the freestanding
+   libraries committed here we still represent 64-bit values as four 16-bit
+   words and use decimal literals only (`stdlib/freestanding/pte.k`).
 3. **Do not add `scThreadSpawn`/`scThreadJoin`/`scChan*`/`scAtomic*`/
    `scAWaitReadable` pass-through bindings to `stdlib/script.k`.** They
    compile only in the Kryptos `elf.k` backend; the macOS backend
@@ -217,17 +245,23 @@ still says **RELEASE GATE RED — do not publish**.
 
 Changes Kryptos needs to know:
 
-- **64-bit literals + hex→decimal (`95bc31e0a`, 2026-12-13).**
-  - Default ceiling remains `0x7EFFFFFF`; `KCC_WIDE_INT=1` raises it to 2^62
-    (hex ≤ 16 significant digits with first digit ≤ 3; decimal ≤
-    `4611686018427387904`).
+- **64-bit literals + hex→decimal (`95bc31e0a`, 2026-12-13; default
+  widened by `4fd16c81e`, 2026-12-24).**
+  - As of `4fd16c81e` the default is 64-bit tagged immediates (ceiling 2^62;
+    hex ≤ 16 significant digits with first digit ≤ 3; decimal ≤
+    `4611686018427387904`). `KCC_WIDE_INT=0` restores the legacy
+    `0x7EFFFFFF` ceiling for old 32-bit backends.
+  - Typed `*u64`/`*i64` raw memory loads/stores use low/high dword pairs
+    (`bufGetDwordAt`/`bufSetDwordAt`, `4294967296` split/recombine),
+    matching cross-target memory layout; `bufGetQwordAt`/`bufSetQwordAt`
+    remain for pointer-valued `__array`/`__slice`/Vulkan slots and floats.
   - Hex literals convert via `decMul16Add` string arithmetic (the compiler
     never materialises wide ints); verified in that commit:
     `0x123456789ABCDEF0` → `1311768467463790320`.
-  - `compiler/compile.k:185` `decMul16Add`; `compiler/compile.k:100`
-    `environ("KCC_WIDE_INT")`.
-  - **Caveat:** the shipped frontends predate this commit (see §1.1 and
-    `bootstrap` build drift below).
+  - `compiler/compile.k:118` `readNumber` default; `compiler/compile.k:203`
+    `decMul16Add`; `compiler/compile.k:1786` typed `*u64` lowering.
+  - **Caveat:** the macOS frontend/seed in `/usr/local/krypton` were rebuilt
+    and propagated at `4fd16c81e` (`kcc-arm64`/seed `aa7ff2ee…`).
 - **Import resolution fixes.**
   - `5d2211f6f` (2026-12-14): `feFileExists` is readFile semantics (1 =
     exists); fixed eight import-resolution sites that still compared under
@@ -330,7 +364,9 @@ now 69 GiB, so the floor is restored.
 | C — MMIO + barriers | `27dee299d` | `freestanding_aarch64.py` (`mmioLoad8/16/32/64`, `mmioStore8/16/32/64`, `dsb/dmb/isb/wfi`), `elf.k` `MMIOLD*`/`MMIOST*`/`DSB`/`DMB`/`ISB`/`WFI` emission in `emitFreestanding` + non-freestanding fail-closed guard, fixtures, `test_freestanding.sh`, `build_freestanding_e2e.sh` | 27/27 PASS; frontend parse of `elf.k` rc=0 | `build_freestanding_e2e.sh` |
 | D — PTE + UEFI + PE/EFI shim | `f7bf21840` | `stdlib/freestanding/pte.k` (16-bit-word PTE builders/extractors), `stdlib/freestanding/uefi.k` (UEFI layouts/accessors), `pte_aarch64.py` (64-bit mirror + 4-level walker), `uefi_aarch64.py` (PE32+ EFI image builder/validator, 24-byte EFI entry shim), `test_pte_uefi.sh`, `build_pe_wrap_e2e.sh` | 8/8 PASS (PTE values, walk, UEFI offsets, PE header fields, tamper rejects, shim disasm, CLI); frontend parse rc=0 for `pte.k`/`uefi.k` | `build_pe_wrap_e2e.sh`; codegen integration of `pte.k`/`uefi.k` |
 
-Smallest-tier bounds to keep in mind: freestanding <= `0x7EFFFFFF` immediates;
+Smallest-tier bounds to keep in mind: freestanding libraries keep immediates
+within `0x7EFFFFFF` and represent 64-bit values as 16-bit words even though the
+frontend default is now 64-bit (`4fd16c81e`);
 `asm` blocks and `MMIO*`/`DSB`/`DMB`/`ISB`/`WFI` IR ops are rejected outside
 `FREESTANDING` mode; EFI shim uses `x0`=ImageHandle, `x1`=SystemTable pass
 through, entry RVA 0x1000, ImageBase 0x400000, Subsystem 10.
@@ -398,18 +434,18 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `678e59c8`
-(latest code `0b3121271`; driver/seed/frontend/host/stdlib/web synced;
-`compile.k` `40276be2…`, seed/kcc-arm64 `38cc5ce2…`, `stdlib/script.k`
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `7a4445495`
+(latest code `4fd16c81e`; driver/seed/frontend/host/stdlib/web synced;
+`compile.k` `a3c70820…`, seed/kcc-arm64 `aa7ff2ee…`, `stdlib/script.k`
 `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above). Kryptos-side verification
 is green at that HEAD: kernel `make verify` 45/45, KASH 20/20, kapp sandbox
 30/0, wak 38/0, fsck-drift 102/0, rollback 32/0, studio-index 14/0.
 Remaining external items are not in this lane's edited files: the mail
-lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split and
-frontend lane's uncommitted `compiler/compile.k` wide-int/*u64 edit remain
-in the working tree and were not edited or propagated; the 3 Socam
-fake-server fixture tests need `PORT=<fake server>`; strict-solo
-`check_macos_native` execution is blocked by continuous other-lane builds on
-this shared host (monitor logs `/tmp/solo5_monitor.log`,
-`/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`).
-Disk floor: 52 GiB free.
+lane's uncommitted `stdlib/kapsuleui/mail.k` / `mail_send.k` split remains in
+the working tree and was not edited or propagated; socam IMAP commits
+through `45798f714` and signwalk are separate repos not consumed by
+`/usr/local/krypton`; the 3 Socam fake-server fixture tests need
+`PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
+by continuous other-lane builds on this shared host (monitor logs
+`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
+`/tmp/solo10_meta.txt`). Disk floor: 58 GiB free.
