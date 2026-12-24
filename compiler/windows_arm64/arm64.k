@@ -2122,6 +2122,9 @@ func emitWsNumCall(argc, numCsv, wsIdx, thisOff, wspRva, wsInitRva, atoiRva) {
     if wsIdx == 8 { c = sbAppend(c, e_movz(1, 0) + e_movz(2, 0)) }
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + wsIdx * 8) + e_ldr0(16, 16) + e_blr(16))
+    // SOCKET handles (socket/accept) stay 64-bit; int-returning APIs
+    // (listen/closesocket) return -1 zero-extended in w0 -> sign-extend.
+    if wsIdx != 1 && wsIdx != 8 { c = sbAppend(c, e_sxtw(0, 0)) }
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 64) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2135,6 +2138,7 @@ func emitWsIoCall(argc, numCsv, wsIdx, zeroFdSlot, thisOff, wspRva, wsInitRva, a
     if zeroFdSlot >= 0 {
         c = sbAppend(c, e_ldr8(11, 31, zeroFdSlot) + e_cbz(11, 8) + e_str0(31, 11))
     }
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 64) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2148,6 +2152,7 @@ func emitSockBind(thisOff, wspRva, wsInitRva, atoiRva) {
     c = sbAppend(c, e_ldr8(0, 31, 0) + e_addi(1, 31, 24) + e_movz(2, 16))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 6 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 48) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2161,6 +2166,7 @@ func emitSockRecvStr(thisOff, wspRva, wsInitRva, atoiRva, allocRva) {
     c = sbAppend(c, e_ldr8(0, 31, 0) + e_ldr8(1, 31, 1) + e_movz(2, 0) + e_movk16(2, 1) + e_movz(3, 0))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 4 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_cmpi0(0) + e_bge(8) + e_movz(0, 0))
     c = sbAppend(c, e_movr(12, 0) + e_ldr8(11, 31, 1) + e_strbR(31, 11, 12) + e_movr(0, 11))
     c = sbAppend(c, e_addi(31, 31, 32) + e_ldp(29, 30, 31, 2) + e_ret())
@@ -2179,6 +2185,7 @@ func emitSockConnect(thisOff, wspRva, wsInitRva, atoiRva) {
     c = sbAppend(c, e_ldr8(0, 31, 0) + e_addi(1, 31, 64) + e_movz(2, 16))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 2 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 96) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2274,6 +2281,7 @@ func emitFdWrite(thisOff, wspRva, wsInitRva, atoiRva, memfdRva, ptyRva) {
     c = sbAppend(c, e_movz(3, 0))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 3 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 48) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2300,6 +2308,7 @@ func emitFdReadN(thisOff, wspRva, wsInitRva, atoiRva, memfdRva) {
     c = sbAppend(c, e_movz(3, 0))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 4 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_lsl1(0, 0) + e_orrImm1(0, 0))
     c = sbAppend(c, e_addi(31, 31, 48) + e_ldp(29, 30, 31, 2) + e_ret())
     emit sbToString(c)
@@ -2350,6 +2359,7 @@ func emitFdRead(thisOff, wspRva, wsInitRva, atoiRva, allocRva, memfdRva, ptyRva)
     c = sbAppend(c, e_ldr8(0, 31, 0) + e_ldr8(1, 31, 2) + e_ldr8(2, 31, 1) + e_movz(3, 0))
     let cp = thisOff + len(sbToString(c)) / 3
     c = sbAppend(c, e_loadAbs(16, cp, wspRva + 4 * 8) + e_ldr0(16, 16) + e_blr(16))
+    c = sbAppend(c, e_sxtw(0, 0))
     c = sbAppend(c, e_cmpi0(0) + e_bge(8) + e_movz(0, 0))
     c = sbAppend(c, e_ldr8(11, 31, 2) + e_movr(12, 0) + e_strbR(31, 11, 12) + e_movr(0, 11))
     c = sbAppend(c, e_addi(31, 31, 32) + e_ldp(29, 30, 31, 2) + e_ret())
@@ -2953,7 +2963,7 @@ func runIR(inFile, outFile) {
     let VKPTR_RVA = RVA_DATA + 2560
     let VKMOD_RVA = RVA_DATA + 2624
     let PTY_RVA = RVA_DATA + 3072
-    let IDX_CACHE_RVA = RVA_DATA + 5120
+    let IDX_CACHE_RVA = RVA_DATA + 512
     let impRva = RVA_RDATA + impOff
     let emptyRva = RVA_RDATA + impOff + (nImp + 1) * 16 + 20
     let lcRva = RVA_RDATA + lcOff
