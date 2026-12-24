@@ -666,6 +666,8 @@ func opBytes1(ir, i, scope, globalTab, declared, curChunks, allFuncs, impList) {
         if cn == "bitNot" { emit "32" }
         if cn == "hex" { emit "24" }
         if cn == "rawAlloc" { emit "20" }
+        if cn == "rawFree" { emit "16" }
+        if cn == "rawRealloc" { emit "108" }
         if cn == "rawReadQword" { emit "52" }
         if cn == "rawWriteQword" { emit "72" }
         if cn == "ptrEq" { emit "40" }
@@ -2675,6 +2677,26 @@ func emitPE1(csum, textHx, rdataHx, dataHx, textVa, entryRva, rdataVa, pdataVa, 
     emit headers + textSec + rdataSec + pdataSec + relocSec + dataSec
 }
 
+// rawRealloc(ptr, n): allocate new GC-managed block via sAlloc(n), copy
+// min(old capacity, n) bytes from ptr, return new pointer. The old sAlloc
+// block remains GC-managed (rawFree is a GC-safe no-op release hook).
+// 108 bytes: pop n/ptr, derive capacity from [ptr-8] GC header, csel min,
+// bl sAlloc, byte-copy loop, push newptr.
+func emitRawReallocInline(allocOff, thisOff) {
+    let c = sbNew()
+    c = sbAppend(c, c_pop1() + c_pop0())                       // [0..15] x1=n(tagged), x0=ptr
+    c = sbAppend(c, e_movr(10, 0) + e_asrImm1(11, 1))          // [16,20] x10=oldptr; x11=n raw
+    c = sbAppend(c, e_cbz(10, 28))                             // [24] null ptr -> Lnocap at 52
+    c = sbAppend(c, e_subi(12, 10, 8) + e_ldr0(12, 12) + e_subi(12, 12, 16))  // [28..39] oldcap=[ptr-8]-16
+    c = sbAppend(c, e_cmp(11, 12) + e_csel(13, 11, 12, 11) + e_b(8))  // [40..51] x13=min(n,oldcap); -> Laftercap 56
+    c = sbAppend(c, e_movz(13, 0))                             // [52] Lnocap: len=0
+    c = sbAppend(c, e_movr(0, 11) + e_bl(allocOff - (thisOff + 60)))  // [56,60] Laftercap: x0=n raw; alloc
+    c = sbAppend(c, e_movr(14, 0) + e_movz(15, 0))             // [64,68] x14=newptr; x15=i=0
+    c = sbAppend(c, e_cmp(15, 13) + e_bge(20))                 // [72,76] Lloop: i>=len -> Ldone 96
+    c = sbAppend(c, e_ldrbO(3, 10, 15) + e_strbR(3, 14, 15) + e_addi(15, 15, 1) + e_b(0 - 20))  // [80..95] copy byte; -> Lloop 72
+    c = sbAppend(c, e_movr(0, 14) + c_push())                  // [96..107] Ldone: push newptr
+    emit sbToString(c)
+}
 func runIR(inFile, outFile) {
     let irRaw = readFile(inFile)
     let nRaw = toInt(lineCount(irRaw))
@@ -3142,6 +3164,8 @@ func runIR(inFile, outFile) {
             else if cn == "shr" { code = sbAppend(code, c_pop1() + c_pop0() + emitCoerce2(sAtoi, off + 16) + e_lsrv(0, 10, 0) + e_lsl1(0, 0) + e_orrImm1(0, 0) + c_push())  off = off + 60 }
             else if cn == "hex" { code = sbAppend(code, c_pop0() + e_bl(sAtoi - (off + 8)) + e_bl(sHex - (off + 12)) + c_push())  off = off + 24 }
             else if cn == "rawAlloc" { code = sbAppend(code, c_pop0() + e_bl(sAlloc - (off + 8)) + c_push())  off = off + 20 }
+            else if cn == "rawFree" { code = sbAppend(code, c_pop0() + c_push())  off = off + 16 }
+            else if cn == "rawRealloc" { code = sbAppend(code, emitRawReallocInline(sAlloc, off))  off = off + 108 }
             else if cn == "rawReadQword" {
                 let kc = sbNew()
                 kc = sbAppend(kc, c_pop0())
