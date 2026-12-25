@@ -528,6 +528,25 @@ Disk: 65 GiB free, above the 20 GiB floor.
    `/tmp/updAF_transmute_test.log`, sha256
    `9e28f9d1ea29d7e1fb82d82243e4b6177e8a7f21f71f801f3cf744d475c72ac3`).
    KApp `c6d2d32`, signwalk `6bb0ff4` unchanged. Disk: 65 GiB free.
+
+   Next sweep 2026-12-24: Krypton unchanged at `2db9006f` (code
+   `c7c7c1d4`; compiler/backend `e52cf6f1`), no propagation needed. Socam
+   advanced via docs-only `9db5818a237428be15b7d4044a914365da7dee10` (`docs:
+   socam mail audit Update 21 (uncommitted SMTP diff security audit)`, only
+   `docs/socam_mail_audit_and_m1_m6_reverify.md` +114 lines; code unchanged
+   at `1e743f94`). Clean-HEAD snapshot `test_imap_client.k`: build rc=0
+   (`/tmp/updAG_imap_build.log`, sha256
+   `84e2a24c939835137c044e3325915eca9e6c8d953d9a5ec08682a618f991ac1e`); run
+   rc=0 **82 PASS / 0 FAIL** (`/tmp/updAG_imap_run.log`, sha256
+   `ae8527a9068545ba33b5c64ade6f2fcb0f053a7b0ab25c3d795b409421d9ef65`).
+   Clean-HEAD `tests/run_tests.sh`: rc=0 **4 passed / 0 failed** in 19s (log
+   `/tmp/updAG_socam_run_tests.log`, sha256
+   `151482971e558b32c0651c66aefec9beedf20cfa7798af954a4cbb3985ae01e0`);
+   SMTP hang did not reproduce on this clean-HEAD run. Working-tree tracked
+   SMTP edits unchanged; audit lane added untracked
+   `tests/_audit_probe_auth_u24.k` (status hash now `c85ac08e…`). KApp
+   `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`,
+   krypton-transmute `43aa1490` unchanged. Disk: 65 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -763,11 +782,12 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `e4b70ef3b888ba4e3a7481e77bfb817bc7fe3df5` (code `1e743f94`;
-clean-HEAD snapshot `test_imap_client.k` 82/0; bounded 30s `tests/run_tests.sh`
-rc=124 at `smtp-client`, log `/tmp/updAE_socam_run_tests.log`; prior
-`1e743f94` passed 4/0 in 24s in `/tmp/updAD_socam_run_tests.log`; older runs
-are in `/tmp/updAC_socam_run_tests.log`, `/tmp/updAB_socam_run_tests.log`,
+socam HEAD is `9db5818a237428be15b7d4044a914365da7dee10` (code `1e743f94`;
+clean-HEAD snapshot `test_imap_client.k` 82/0; `tests/run_tests.sh` rc=0 4/0
+in 19s, log `/tmp/updAG_socam_run_tests.log`; prior `feb4c61b` bounded 30s
+run_tests rc=124 at `smtp-client` in `/tmp/updAC_socam_run_tests.log`;
+older runs are in `/tmp/updAE_socam_run_tests.log`,
+`/tmp/updAD_socam_run_tests.log`, `/tmp/updAB_socam_run_tests.log`,
 `/tmp/updAA_socam_run_tests.log`, `/tmp/updZ_socam_run_tests.log`,
 `/tmp/updY_socam_run_tests.log`, `/tmp/updX_socam_run_tests.log`,
 `/tmp/updW_socam_run_tests.log`, `/tmp/updV_socam_run_tests.log`,
