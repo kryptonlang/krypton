@@ -269,11 +269,11 @@ func x64_xor_r8_r8() { emit "4533C0" }   // XOR R8, R8
 // .rdata RVA: computed from .text size rounded up to section alignment
 // .bss/.data is handled by the runtime DLL, not needed here
 
-let PE_IMAGE_BASE_LO = 0           // 0x140000000 split: lo=0, hi=0x1
+let PE_IMAGE_BASE_LO = 0           // 0x100000000 split: lo=0, hi=0x1
 let PE_IMAGE_BASE_HI = 1
 let PE_FILE_ALIGN = 512            // 0x200
 let PE_SECT_ALIGN = 4096           // 0x1000
-let PE_HEADER_SIZE = 512           // 0x200
+let PE_HEADER_SIZE = 1024           // 0x400 (covers DOS+COFF+368-byte opt hdr+section headers, aligned)
 let PE_TEXT_RVA = 4096             // 0x1000
 
 func alignUp(v, a) {
@@ -415,7 +415,10 @@ func strOffset(strs, target) {
     let i = 0
     while i < count {
         let s = getLine(strs, i)
-        if s == target { emit off }
+        // Require equal byte length before equality: Krypton == treats
+        // numeric strings numerically ("012" == "12"), which would alias a
+        // string literal to an earlier numeric constant in the table.
+        if irStrLen(s) == irStrLen(target) && s == target { emit off }
         off += irStrLen(s) + 1  // +1 for null terminator
         i += 1
     }
@@ -454,9 +457,9 @@ func emitStringTable(strs) {
 // ckrypton_proc.dll dropped 2026-05-11 after stdlib/fs.k + stdlib/proc.k
 // were already pure Krypton via head:windows + head:fileio.)
 
-let KR32_FUNCS = "ExitProcess,GetStdHandle,SetConsoleOutputCP,GetConsoleMode,SetConsoleMode,GetConsoleScreenBufferInfo,GetCurrentProcessId,GetCurrentThreadId,GetLastError,SetLastError,CreateToolhelp32Snapshot,Process32First,Process32Next,CloseHandle,SetHandleInformation,GetDiskFreeSpaceExA,GlobalMemoryStatusEx,GetSystemPowerStatus,GetTickCount64,GetLogicalDrives,GetNativeSystemInfo,GetComputerNameA,FindFirstFileA,FindNextFileA,FindClose,GetFileAttributesA,LoadLibraryA,FreeLibrary,GetProcAddress,GetEnvironmentVariableA,HeapAlloc,HeapFree,HeapReAlloc,GetProcessHeap,WriteFile,ReadFile,CreateFileA,GetCommandLineA,GetFileSizeEx,Sleep,GetTickCount,SetConsoleTitleA,GetConsoleTitleA,WaitForSingleObject,TerminateProcess,OpenProcess,CreateFileMappingA,MapViewOfFile,UnmapViewOfFile,GetModuleHandleA,SetEnvironmentVariableA,CreatePipe,PeekNamedPipe,CreateProcessA,InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,CreatePseudoConsole,ResizePseudoConsole,ClosePseudoConsole,GetExitCodeProcess,CreateDirectoryA,DeleteFileA,RemoveDirectoryA,MoveFileA,CopyFileA,GetCurrentDirectoryA,SetCurrentDirectoryA,GetTempPathA,CreateProcessW,CreateJobObjectW,AssignProcessToJobObject,TerminateJobObject,ResumeThread,GetEnvironmentStringsW,FreeEnvironmentStringsW"
+let KR32_FUNCS = "ExitProcess,GetStdHandle,SetConsoleOutputCP,GetConsoleMode,SetConsoleMode,GetConsoleScreenBufferInfo,GetCurrentProcessId,GetCurrentThreadId,GetLastError,SetLastError,CreateToolhelp32Snapshot,Process32First,Process32Next,CloseHandle,SetHandleInformation,GetDiskFreeSpaceExA,GlobalMemoryStatusEx,GetSystemPowerStatus,GetTickCount64,GetLogicalDrives,GetNativeSystemInfo,GetComputerNameA,FindFirstFileA,FindNextFileA,FindClose,GetFileAttributesA,LoadLibraryA,FreeLibrary,GetProcAddress,GetEnvironmentVariableA,HeapAlloc,HeapFree,HeapReAlloc,GetProcessHeap,WriteFile,ReadFile,CreateFileA,GetCommandLineA,GetFileSizeEx,Sleep,GetTickCount,SetConsoleTitleA,GetConsoleTitleA,WaitForSingleObject,TerminateProcess,OpenProcess,CreateFileMappingA,MapViewOfFile,UnmapViewOfFile,GetModuleHandleA,SetEnvironmentVariableA,CreatePipe,PeekNamedPipe,CreateProcessA,InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,CreatePseudoConsole,ResizePseudoConsole,ClosePseudoConsole,GetExitCodeProcess,CreateDirectoryA,DeleteFileA,RemoveDirectoryA,MoveFileA,CopyFileA,GetCurrentDirectoryA,SetCurrentDirectoryA,GetTempPathA,CreateProcessW,CreateJobObjectW,AssignProcessToJobObject,TerminateJobObject,ResumeThread,GetEnvironmentStringsW,FreeEnvironmentStringsW,CreateThread,InterlockedIncrement64"
 let KRUSER_FUNCS = "GetSystemMetrics,MessageBoxA,ShowWindow,SetTimer,KillTimer,GetForegroundWindow,SetForegroundWindow,GetMessageA,TranslateMessage,DispatchMessageA,PostQuitMessage,UpdateWindow,DestroyWindow,SetWindowTextA,GetWindowTextA,SendMessageA,GetDlgItem,InvalidateRect,MoveWindow,SetWindowPos,GetClientRect,GetWindowRect,RegisterClassExA,CreateWindowExA,DefWindowProcA,LoadCursorA,LoadIconA,CreateMenu,CreatePopupMenu,AppendMenuA,SetMenu,DrawMenuBar,DestroyMenu,LoadImageA,SetClassLongPtrA,FillRect,GetWindow,SetProcessDpiAwarenessContext"
-let KRRT_FUNCS = "kr_str,kr_plus,kr_sub,kr_mul,kr_div,kr_mod,kr_neg,kr_not,kr_eq,kr_neq,kr_lt,kr_gt,kr_lte,kr_gte,kr_truthy,kr_print,kr_printerr,kr_printl,kr_exit,kr_len,kr_idx,kr_substring,kr_startswith,kr_contains,kr_indexof,kr_trim,kr_toint,kr_charcode,kr_isdigit,kr_replace,kr_split,kr_readfile,kr_arg,kr_sbnew,kr_sbappend,kr_sbtostring,kr_init_args,kr_linecount,kr_getline,kr_count,kr_argcount,kr_writefile,kr_writebytes,kr_range,kr_length,kr_fromcharcode,kr_tolower,kr_tohandle,kr_bitor,kr_bitand,kr_bitxor,kr_bitnot,kr_shl,kr_shr,kr_bufnew,kr_bufsetdword,kr_bufgetdword,kr_bufsetdwordat,kr_bufgetdwordat,kr_bufgetword,kr_bufgetqword,kr_bufsetbyte,kr_structnew,kr_structget,kr_structset,kr_bufstr,kr_bufgetqwordat,kr_handleout,kr_handleget,kr_handlevalid,kr_handleint,kr_ptrderef,kr_ptrindex,kr_callptr1,kr_callptr2,kr_callptr3,kr_callptr4,kr_hex,kr_touppers,kr_div64,kr_environ,kr_sizeof,kr_rawalloc,kr_rawfree,kr_rawrealloc,kr_ptradd,kr_ptrtoint,kr_rawreadbyte,kr_rawreadword,kr_rawwriteword,kr_rawwriteqword,kr_envnew,kr_envset,kr_envget,kr_hasfield,kr_structfields,kr_repeat,kr_padleft,kr_padright,kr_reverse,kr_abs,kr_min,kr_max,kr_endswith,kr_bin,kr_pow,kr_gc_allocated,kr_gc_limit,kr_gc_set_limit,kr_gc_collect,kr_arena_reset,kr_gc_checkpoint,kr_gc_restore,kr_gc_slab_count,kr_gc_slab_bytes,kr_bufgetbyte,kr_bufgetwordat,kr_bufsetwordat,kr_bufsetqwordat,kr_bufgetwordatbe,kr_bufgetdwordatbe,kr_bufgetqwordatbe,kr_gc_alloc_count,kr_gc_shadow_count,kr_gc_shadow_pop_n,kr_gc_shadow_push,kr_gc_walk_allocs,kr_rdtsc,kr_gc_mark,kr_gc_sweep,kr_pause,kr_mfence,kr_lfence,kr_sfence,kr_gc_freelist_count,kr_set_wndproc,kr_wndproc_addr,kr_inttoptr,kr_gc_set_threshold"
+let KRRT_FUNCS = "kr_str,kr_plus,kr_sub,kr_mul,kr_div,kr_mod,kr_neg,kr_not,kr_eq,kr_neq,kr_lt,kr_gt,kr_lte,kr_gte,kr_truthy,kr_print,kr_printerr,kr_printl,kr_exit,kr_len,kr_idx,kr_substring,kr_startswith,kr_contains,kr_indexof,kr_trim,kr_toint,kr_charcode,kr_isdigit,kr_replace,kr_split,kr_readfile,kr_arg,kr_sbnew,kr_sbappend,kr_sbtostring,kr_init_args,kr_linecount,kr_getline,kr_count,kr_argcount,kr_writefile,kr_writebytes,kr_range,kr_length,kr_fromcharcode,kr_tolower,kr_tohandle,kr_bitor,kr_bitand,kr_bitxor,kr_bitnot,kr_shl,kr_shr,kr_bufnew,kr_bufsetdword,kr_bufgetdword,kr_bufsetdwordat,kr_bufgetdwordat,kr_bufgetword,kr_bufgetqword,kr_bufsetbyte,kr_structnew,kr_structget,kr_structset,kr_bufstr,kr_bufgetqwordat,kr_handleout,kr_handleget,kr_handlevalid,kr_handleint,kr_ptrderef,kr_ptrindex,kr_callptr1,kr_callptr2,kr_callptr3,kr_callptr4,kr_hex,kr_touppers,kr_div64,kr_environ,kr_sizeof,kr_rawalloc,kr_rawfree,kr_rawrealloc,kr_ptradd,kr_ptrtoint,kr_rawreadbyte,kr_rawreadword,kr_rawwriteword,kr_rawwriteqword,kr_envnew,kr_envset,kr_envget,kr_hasfield,kr_structfields,kr_repeat,kr_padleft,kr_padright,kr_reverse,kr_abs,kr_min,kr_max,kr_endswith,kr_bin,kr_pow,kr_gc_allocated,kr_gc_limit,kr_gc_set_limit,kr_gc_collect,kr_arena_reset,kr_gc_checkpoint,kr_gc_restore,kr_gc_slab_count,kr_gc_slab_bytes,kr_bufgetbyte,kr_bufgetwordat,kr_bufsetwordat,kr_bufsetqwordat,kr_bufgetwordatbe,kr_bufgetdwordatbe,kr_bufgetqwordatbe,kr_gc_alloc_count,kr_gc_shadow_count,kr_gc_shadow_pop_n,kr_gc_shadow_push,kr_gc_walk_allocs,kr_rdtsc,kr_gc_mark,kr_gc_sweep,kr_pause,kr_mfence,kr_lfence,kr_sfence,kr_gc_freelist_count,kr_set_wndproc,kr_wndproc_addr,kr_inttoptr,kr_gc_set_threshold,kr_fadd,kr_fsub,kr_fmul,kr_fdiv,kr_fsqrt,kr_ffloor,kr_fceil,kr_fround,kr_fformat,kr_feq,kr_flt,kr_fgt,kr_inttofloat,kr_floattoint,kr_charat,kr_isspace,kr_random,kr_timestamp,kr_sleepus,kr_setenv,kr_ptreq,kr_rawreadqword,kr_loadlibrary,kr_getprocaddress,kr_calldll1,kr_calldll0,kr_sockmake,kr_sockbind,kr_socklisten,kr_sockaccept,kr_sockrecv,kr_sockrecvstr,kr_socksend,kr_sockclose,kr_sockconnect,kr_socksendfd,kr_sockrecvfd,kr_unixconnect,kr_memfdcreate,kr_mmapshared,kr_fdwrite,kr_fdread,kr_fdreadn,kr_fdclose,kr_fdsetnonblock,kr_ptymaster,kr_ptyslavename,kr_ptysetsize,kr_ptyioctl,kr_ptyforkexec,kr_waitchild,kr_procalive,kr_vkenumerateinstanceversion,kr_vkcreateinstance,kr_vkdestroyinstance,kr_vkenumerateinstanceextensionproperties,kr_vkenumeratephysicaldevices,kr_vkgetphysicaldeviceproperties,kr_atomicinc,kr_secthreadspawn,kr_secthreadjoin"
 let KRADV_FUNCS = "RegOpenKeyExA,RegQueryValueExA,RegEnumKeyExA,RegCloseKey,GetUserNameA"
 let KRPDH_FUNCS = "PdhOpenQueryA,PdhAddEnglishCounterA,PdhCollectQueryData,PdhGetFormattedCounterArrayA,PdhCloseQuery"
 // ── Phase A IAT scaffolding (2026-05-11) ──────────────────────────
@@ -495,8 +498,8 @@ let KRBCRYPT_FUNCS   = "BCryptOpenAlgorithmProvider,BCryptCloseAlgorithmProvider
 // wininet -- WinINet HTTP client.  Wired 2026-06-13 to back the
 // refactored stdlib/httpc.k -- in-process HTTP without spawning curl.
 let KRWININET_FUNCS  = "InternetOpenA,InternetOpenUrlA,InternetReadFile,HttpQueryInfoA,InternetCloseHandle,InternetConnectA,HttpOpenRequestA,HttpSendRequestA,InternetCrackUrlA,InternetCanonicalizeUrlA"
-func kr32Funcs() { emit "ExitProcess,GetStdHandle,SetConsoleOutputCP,GetConsoleMode,SetConsoleMode,GetConsoleScreenBufferInfo,GetCurrentProcessId,GetCurrentThreadId,GetLastError,SetLastError,CreateToolhelp32Snapshot,Process32First,Process32Next,CloseHandle,SetHandleInformation,GetDiskFreeSpaceExA,GlobalMemoryStatusEx,GetSystemPowerStatus,GetTickCount64,GetLogicalDrives,GetNativeSystemInfo,GetComputerNameA,FindFirstFileA,FindNextFileA,FindClose,GetFileAttributesA,LoadLibraryA,FreeLibrary,GetProcAddress,GetEnvironmentVariableA,HeapAlloc,HeapFree,HeapReAlloc,GetProcessHeap,WriteFile,ReadFile,CreateFileA,GetCommandLineA,GetFileSizeEx,Sleep,GetTickCount,SetConsoleTitleA,GetConsoleTitleA,WaitForSingleObject,TerminateProcess,OpenProcess,CreateFileMappingA,MapViewOfFile,UnmapViewOfFile,GetModuleHandleA,SetEnvironmentVariableA,CreatePipe,PeekNamedPipe,CreateProcessA,InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,CreatePseudoConsole,ResizePseudoConsole,ClosePseudoConsole,GetExitCodeProcess,CreateDirectoryA,DeleteFileA,RemoveDirectoryA,MoveFileA,CopyFileA,GetCurrentDirectoryA,SetCurrentDirectoryA,GetTempPathA,CreateProcessW,CreateJobObjectW,AssignProcessToJobObject,TerminateJobObject,ResumeThread,GetEnvironmentStringsW,FreeEnvironmentStringsW" }
-func krrtFuncs() { emit "kr_str,kr_plus,kr_sub,kr_mul,kr_div,kr_mod,kr_neg,kr_not,kr_eq,kr_neq,kr_lt,kr_gt,kr_lte,kr_gte,kr_truthy,kr_print,kr_printerr,kr_printl,kr_exit,kr_len,kr_idx,kr_substring,kr_startswith,kr_contains,kr_indexof,kr_trim,kr_toint,kr_charcode,kr_isdigit,kr_replace,kr_split,kr_readfile,kr_arg,kr_sbnew,kr_sbappend,kr_sbtostring,kr_init_args,kr_linecount,kr_getline,kr_count,kr_argcount,kr_writefile,kr_writebytes,kr_range,kr_length,kr_fromcharcode,kr_tolower,kr_tohandle,kr_bitor,kr_bitand,kr_bitxor,kr_bitnot,kr_shl,kr_shr,kr_bufnew,kr_bufsetdword,kr_bufgetdword,kr_bufsetdwordat,kr_bufgetdwordat,kr_bufgetword,kr_bufgetqword,kr_bufsetbyte,kr_structnew,kr_structget,kr_structset,kr_bufstr,kr_bufgetqwordat,kr_handleout,kr_handleget,kr_handlevalid,kr_handleint,kr_ptrderef,kr_ptrindex,kr_callptr1,kr_callptr2,kr_callptr3,kr_callptr4,kr_hex,kr_touppers,kr_div64,kr_environ,kr_sizeof,kr_rawalloc,kr_rawfree,kr_rawrealloc,kr_ptradd,kr_ptrtoint,kr_rawreadbyte,kr_rawreadword,kr_rawwriteword,kr_rawwriteqword,kr_envnew,kr_envset,kr_envget,kr_hasfield,kr_structfields,kr_repeat,kr_padleft,kr_padright,kr_reverse,kr_abs,kr_min,kr_max,kr_endswith,kr_bin,kr_pow,kr_gc_allocated,kr_gc_limit,kr_gc_set_limit,kr_gc_collect,kr_arena_reset,kr_gc_checkpoint,kr_gc_restore,kr_gc_slab_count,kr_gc_slab_bytes,kr_bufgetbyte,kr_bufgetwordat,kr_bufsetwordat,kr_bufsetqwordat,kr_bufgetwordatbe,kr_bufgetdwordatbe,kr_bufgetqwordatbe,kr_gc_alloc_count,kr_gc_shadow_count,kr_gc_shadow_pop_n,kr_gc_shadow_push,kr_gc_walk_allocs,kr_rdtsc,kr_gc_mark,kr_gc_sweep,kr_pause,kr_mfence,kr_lfence,kr_sfence,kr_gc_freelist_count,kr_set_wndproc,kr_wndproc_addr,kr_inttoptr,kr_gc_set_threshold" }
+func kr32Funcs() { emit "ExitProcess,GetStdHandle,SetConsoleOutputCP,GetConsoleMode,SetConsoleMode,GetConsoleScreenBufferInfo,GetCurrentProcessId,GetCurrentThreadId,GetLastError,SetLastError,CreateToolhelp32Snapshot,Process32First,Process32Next,CloseHandle,SetHandleInformation,GetDiskFreeSpaceExA,GlobalMemoryStatusEx,GetSystemPowerStatus,GetTickCount64,GetLogicalDrives,GetNativeSystemInfo,GetComputerNameA,FindFirstFileA,FindNextFileA,FindClose,GetFileAttributesA,LoadLibraryA,FreeLibrary,GetProcAddress,GetEnvironmentVariableA,HeapAlloc,HeapFree,HeapReAlloc,GetProcessHeap,WriteFile,ReadFile,CreateFileA,GetCommandLineA,GetFileSizeEx,Sleep,GetTickCount,SetConsoleTitleA,GetConsoleTitleA,WaitForSingleObject,TerminateProcess,OpenProcess,CreateFileMappingA,MapViewOfFile,UnmapViewOfFile,GetModuleHandleA,SetEnvironmentVariableA,CreatePipe,PeekNamedPipe,CreateProcessA,InitializeProcThreadAttributeList,UpdateProcThreadAttribute,DeleteProcThreadAttributeList,CreatePseudoConsole,ResizePseudoConsole,ClosePseudoConsole,GetExitCodeProcess,CreateDirectoryA,DeleteFileA,RemoveDirectoryA,MoveFileA,CopyFileA,GetCurrentDirectoryA,SetCurrentDirectoryA,GetTempPathA,CreateProcessW,CreateJobObjectW,AssignProcessToJobObject,TerminateJobObject,ResumeThread,GetEnvironmentStringsW,FreeEnvironmentStringsW,CreateThread,InterlockedIncrement64" }
+func krrtFuncs() { emit "kr_str,kr_plus,kr_sub,kr_mul,kr_div,kr_mod,kr_neg,kr_not,kr_eq,kr_neq,kr_lt,kr_gt,kr_lte,kr_gte,kr_truthy,kr_print,kr_printerr,kr_printl,kr_exit,kr_len,kr_idx,kr_substring,kr_startswith,kr_contains,kr_indexof,kr_trim,kr_toint,kr_charcode,kr_isdigit,kr_replace,kr_split,kr_readfile,kr_arg,kr_sbnew,kr_sbappend,kr_sbtostring,kr_init_args,kr_linecount,kr_getline,kr_count,kr_argcount,kr_writefile,kr_writebytes,kr_range,kr_length,kr_fromcharcode,kr_tolower,kr_tohandle,kr_bitor,kr_bitand,kr_bitxor,kr_bitnot,kr_shl,kr_shr,kr_bufnew,kr_bufsetdword,kr_bufgetdword,kr_bufsetdwordat,kr_bufgetdwordat,kr_bufgetword,kr_bufgetqword,kr_bufsetbyte,kr_structnew,kr_structget,kr_structset,kr_bufstr,kr_bufgetqwordat,kr_handleout,kr_handleget,kr_handlevalid,kr_handleint,kr_ptrderef,kr_ptrindex,kr_callptr1,kr_callptr2,kr_callptr3,kr_callptr4,kr_hex,kr_touppers,kr_div64,kr_environ,kr_sizeof,kr_rawalloc,kr_rawfree,kr_rawrealloc,kr_ptradd,kr_ptrtoint,kr_rawreadbyte,kr_rawreadword,kr_rawwriteword,kr_rawwriteqword,kr_envnew,kr_envset,kr_envget,kr_hasfield,kr_structfields,kr_repeat,kr_padleft,kr_padright,kr_reverse,kr_abs,kr_min,kr_max,kr_endswith,kr_bin,kr_pow,kr_gc_allocated,kr_gc_limit,kr_gc_set_limit,kr_gc_collect,kr_arena_reset,kr_gc_checkpoint,kr_gc_restore,kr_gc_slab_count,kr_gc_slab_bytes,kr_bufgetbyte,kr_bufgetwordat,kr_bufsetwordat,kr_bufsetqwordat,kr_bufgetwordatbe,kr_bufgetdwordatbe,kr_bufgetqwordatbe,kr_gc_alloc_count,kr_gc_shadow_count,kr_gc_shadow_pop_n,kr_gc_shadow_push,kr_gc_walk_allocs,kr_rdtsc,kr_gc_mark,kr_gc_sweep,kr_pause,kr_mfence,kr_lfence,kr_sfence,kr_gc_freelist_count,kr_set_wndproc,kr_wndproc_addr,kr_inttoptr,kr_gc_set_threshold,kr_fadd,kr_fsub,kr_fmul,kr_fdiv,kr_fsqrt,kr_ffloor,kr_fceil,kr_fround,kr_fformat,kr_feq,kr_flt,kr_fgt,kr_inttofloat,kr_floattoint,kr_charat,kr_isspace,kr_random,kr_timestamp,kr_sleepus,kr_setenv,kr_ptreq,kr_rawreadqword,kr_loadlibrary,kr_getprocaddress,kr_calldll1,kr_calldll0,kr_sockmake,kr_sockbind,kr_socklisten,kr_sockaccept,kr_sockrecv,kr_sockrecvstr,kr_socksend,kr_sockclose,kr_sockconnect,kr_socksendfd,kr_sockrecvfd,kr_unixconnect,kr_memfdcreate,kr_mmapshared,kr_fdwrite,kr_fdread,kr_fdreadn,kr_fdclose,kr_fdsetnonblock,kr_ptymaster,kr_ptyslavename,kr_ptysetsize,kr_ptyioctl,kr_ptyforkexec,kr_waitchild,kr_procalive,kr_vkenumerateinstanceversion,kr_vkcreateinstance,kr_vkdestroyinstance,kr_vkenumerateinstanceextensionproperties,kr_vkenumeratephysicaldevices,kr_vkgetphysicaldeviceproperties,kr_atomicinc,kr_secthreadspawn,kr_secthreadjoin" }
 func kradvFuncs() { emit "RegOpenKeyExA,RegQueryValueExA,RegEnumKeyExA,RegCloseKey,GetUserNameA" }
 func krpdhFuncs() { emit "PdhOpenQueryA,PdhAddEnglishCounterA,PdhCollectQueryData,PdhGetFormattedCounterArrayA,PdhCloseQuery" }
 func kruserFuncs() { emit "GetSystemMetrics,MessageBoxA,ShowWindow,SetTimer,KillTimer,GetForegroundWindow,SetForegroundWindow,GetMessageA,TranslateMessage,DispatchMessageA,PostQuitMessage,UpdateWindow,DestroyWindow,SetWindowTextA,GetWindowTextA,SendMessageA,GetDlgItem,InvalidateRect,MoveWindow,SetWindowPos,GetClientRect,GetWindowRect,RegisterClassExA,CreateWindowExA,DefWindowProcA,LoadCursorA,LoadIconA,CreateMenu,CreatePopupMenu,AppendMenuA,SetMenu,DrawMenuBar,DestroyMenu,LoadImageA,SetClassLongPtrA,FillRect,GetWindow,SetProcessDpiAwarenessContext" }
@@ -638,7 +641,7 @@ func win32IntArgs(name) {
     if name == "ReadFile"                    { emit "0,2,4" }  // handle, nBytes, lpOverlapped=NULL
     if name == "GetFileSizeEx"               { emit "0" }      // handle (size is OUT-ptr)
     if name == "GetFileAttributesA"          { emit "" }       // str arg
-    if name == "CreateDirectoryA"            { emit "" }       // path=str, sa=ptr-or-NULL (atoi-marshalled "0")
+    if name == "CreateDirectoryA"            { emit "1" }      // path=str, sa=ptr-or-NULL (atoi-marshalled "0")
     if name == "DeleteFileA"                 { emit "" }       // path=str
     if name == "RemoveDirectoryA"            { emit "" }       // path=str
     if name == "MoveFileA"                   { emit "" }       // from=str, to=str
@@ -770,6 +773,16 @@ func win32IntArgs(name) {
     if name == "ResizePseudoConsole"         { emit "0,1" }              // hPC, COORD
     if name == "ClosePseudoConsole"          { emit "0" }                // hPC
     if name == "GetExitCodeProcess"          { emit "0" }                // hProc ; 1=*code real ptr
+    // ws2_32 / compiled runtime helpers
+    if name == "WSAStartup"                  { emit "0" }
+    if name == "socket"                      { emit "0,1,2" }
+    if name == "bind"                        { emit "0,2" }
+    if name == "listen"                      { emit "0,1" }
+    if name == "accept"                      { emit "0,1,2" }
+    if name == "recv"                        { emit "0,2,3" }
+    if name == "send"                        { emit "0,2,3" }
+    if name == "connect"                     { emit "0,2" }
+    if name == "closesocket"                 { emit "0" }
     emit ""
 }
 
@@ -946,6 +959,15 @@ func win32IntReturns(name) {
     //   LoadLibraryA          — returns HMODULE (also a pointer; treat as char*)
     //   GetProcAddress        — returns FARPROC (function pointer)
     //   GetCommandLineA       — returns LPSTR (already a string)
+    if name == "WSAStartup"                 { emit "1" }
+    if name == "socket"                     { emit "1" }
+    if name == "bind"                       { emit "1" }
+    if name == "listen"                     { emit "1" }
+    if name == "accept"                     { emit "1" }
+    if name == "recv"                       { emit "1" }
+    if name == "send"                       { emit "1" }
+    if name == "connect"                    { emit "1" }
+    if name == "closesocket"                { emit "1" }
     emit ""
 }
 
@@ -1483,6 +1505,8 @@ func resolveBuiltin(name) {
     if name == "indexOf"        { emit "kr_indexof" }
     if name == "trim"           { emit "kr_trim" }
     if name == "toInt"          { emit "kr_toint" }
+    if name == "parseInt"       { emit "kr_toint" }
+    if name == "strReverse"     { emit "kr_reverse" }
     if name == "charCode"       { emit "kr_charcode" }
     if name == "isDigit"        { emit "kr_isdigit" }
     if name == "replace"        { emit "kr_replace" }
@@ -1603,6 +1627,67 @@ func resolveBuiltin(name) {
     if name == "gcSlabCount"    { emit "kr_gc_slab_count" }
     if name == "gcSlabBytes"    { emit "kr_gc_slab_bytes" }
     if name == "deleteFile"     { emit "DeleteFileA" }
+    if name == "fadd" { emit "kr_fadd" }
+    if name == "fsub" { emit "kr_fsub" }
+    if name == "fmul" { emit "kr_fmul" }
+    if name == "fdiv" { emit "kr_fdiv" }
+    if name == "fsqrt" { emit "kr_fsqrt" }
+    if name == "ffloor" { emit "kr_ffloor" }
+    if name == "fceil" { emit "kr_fceil" }
+    if name == "fround" { emit "kr_fround" }
+    if name == "fformat" { emit "kr_fformat" }
+    if name == "feq" { emit "kr_feq" }
+    if name == "flt" { emit "kr_flt" }
+    if name == "fgt" { emit "kr_fgt" }
+    if name == "intToFloat" { emit "kr_inttofloat" }
+    if name == "floatToInt" { emit "kr_floattoint" }
+    if name == "charAt" { emit "kr_charat" }
+    if name == "isSpace" { emit "kr_isspace" }
+    if name == "random" { emit "kr_random" }
+    if name == "timestamp" { emit "kr_timestamp" }
+    if name == "sleepUs" { emit "kr_sleepus" }
+    if name == "setenv" { emit "kr_setenv" }
+    if name == "ptrEq" { emit "kr_ptreq" }
+    if name == "rawReadQword" { emit "kr_rawreadqword" }
+    if name == "loadLibrary" { emit "kr_loadlibrary" }
+    if name == "getProcAddress" { emit "kr_getprocaddress" }
+    if name == "callDll1" { emit "kr_calldll1" }
+    if name == "callDll0" { emit "kr_calldll0" }
+    if name == "sockMake" { emit "kr_sockmake" }
+    if name == "sockBind" { emit "kr_sockbind" }
+    if name == "sockListen" { emit "kr_socklisten" }
+    if name == "sockAccept" { emit "kr_sockaccept" }
+    if name == "sockRecv" { emit "kr_sockrecv" }
+    if name == "sockRecvStr" { emit "kr_sockrecvstr" }
+    if name == "sockSend" { emit "kr_socksend" }
+    if name == "sockClose" { emit "kr_sockclose" }
+    if name == "sockConnect" { emit "kr_sockconnect" }
+    if name == "sockSendFd" { emit "kr_socksendfd" }
+    if name == "sockRecvFd" { emit "kr_sockrecvfd" }
+    if name == "unixConnect" { emit "kr_unixconnect" }
+    if name == "memfdCreate" { emit "kr_memfdcreate" }
+    if name == "mmapShared" { emit "kr_mmapshared" }
+    if name == "fdWrite" { emit "kr_fdwrite" }
+    if name == "fdRead" { emit "kr_fdread" }
+    if name == "fdReadN" { emit "kr_fdreadn" }
+    if name == "fdClose" { emit "kr_fdclose" }
+    if name == "fdSetNonblock" { emit "kr_fdsetnonblock" }
+    if name == "ptyMaster" { emit "kr_ptymaster" }
+    if name == "ptySlaveName" { emit "kr_ptyslavename" }
+    if name == "ptySetSize" { emit "kr_ptysetsize" }
+    if name == "ioctl" { emit "kr_ptyioctl" }
+    if name == "ptyForkExec" { emit "kr_ptyforkexec" }
+    if name == "waitChild" { emit "kr_waitchild" }
+    if name == "procAlive" { emit "kr_procalive" }
+    if name == "vkEnumerateInstanceVersion" { emit "kr_vkenumerateinstanceversion" }
+    if name == "vkCreateInstance" { emit "kr_vkcreateinstance" }
+    if name == "vkDestroyInstance" { emit "kr_vkdestroyinstance" }
+    if name == "vkEnumerateInstanceExtensionProperties" { emit "kr_vkenumerateinstanceextensionproperties" }
+    if name == "vkEnumeratePhysicalDevices" { emit "kr_vkenumeratephysicaldevices" }
+    if name == "vkGetPhysicalDeviceProperties" { emit "kr_vkgetphysicaldeviceproperties" }
+    if name == "atomicInc" { emit "kr_atomicinc" }
+    if name == "scThreadSpawn" { emit "kr_secthreadspawn" }
+    if name == "scThreadJoin" { emit "kr_secthreadjoin" }
     emit name
 }
 
@@ -1890,6 +1975,9 @@ func instrSize(op, a1, a2) {
     if op == "SETFIELD"  { emit 37 }         // LEA RDX(7)+MOV RCX(8)+MOV R8(8)+CALL(6)+MOV result(8)
     if op == "GETFIELD"  { emit 29 }         // LEA RDX(7)+MOV RCX(8)+CALL(6)+MOV result(8)
     if op == "FUNCPTR"   { emit 15 }         // LEA RAX(7)+MOV[vst](8)
+    if op == "TRY"       { emit 54 }         // push catch frame (handler/rsp/value-slot)
+    if op == "ENDTRY"    { emit 7 }          // dec catch depth
+    if op == "THROW"     { emit 77 }         // unwind to catch handler / exit
     if op == "END"       { emit 10 }         // XOR EAX(2) + ADD RSP(7) + RET(1)
     emit 0
 }
@@ -2093,6 +2181,70 @@ func collectLocals(body) {
             let name = irGetArg1(line)
             if len(locals) > 0 { locals = locals + "\n" }
             locals = locals + name
+        }
+        i += 1
+    }
+    emit locals
+}
+
+// Global-slot helpers. Top-level __main__ locals act as module globals so
+// called functions can share top-level `let` and static variables.
+func tabHasGlobal(globalSlots, name) {
+    if indexOf(globalSlots, "\n" + name + " ") >= 0 { emit "1" }
+    emit "0"
+}
+func globalLookup(globalSlots, name) {
+    let p = toInt(indexOf(globalSlots, "\n" + name + " "))
+    if p < 0 { emit -1 }
+    let vs = p + len(name) + 2
+    let n = len(globalSlots)
+    let e = vs
+    while e < n && globalSlots[e] != "\n" { e += 1 }
+    emit toInt(substring(globalSlots, vs, e))
+}
+func isDeclaredLocal(ir_lines, name) {
+    let count = lineCount(ir_lines)
+    let i = 0
+    while i < count {
+        let op = irGetOp(getLine(ir_lines, i))
+        if (op == "PARAM" || op == "LOCAL") && irGetArg1(getLine(ir_lines, i)) == name { emit "1" }
+        i += 1
+    }
+    emit "0"
+}
+func collectLocalsFull(ir_lines, globalSlots, isMain) {
+    let locals = ""
+    let seen = ""
+    let count = lineCount(ir_lines)
+    let i = 0
+    while i < count {
+        let ln = getLine(ir_lines, i)
+        let op = irGetOp(ln)
+        let nm = irGetArg1(ln)
+        if op == "PARAM" || op == "LOCAL" {
+            if contains(seen, "|" + nm + "|") == 0 {
+                if len(locals) > 0 { locals = locals + "\n" }
+                locals = locals + nm
+                seen = seen + "|" + nm + "|"
+            }
+        }
+        i += 1
+    }
+    i = 0
+    while i < count {
+        let ln = getLine(ir_lines, i)
+        let op = irGetOp(ln)
+        let nm = irGetArg1(ln)
+        if op == "LOAD" || op == "STORE" {
+            if contains(seen, "|" + nm + "|") == 0 {
+                let add = "1"
+                if isMain == "0" && tabHasGlobal(globalSlots, nm) == "1" { add = "0" }
+                if add == "1" {
+                    if len(locals) > 0 { locals = locals + "\n" }
+                    locals = locals + nm
+                    seen = seen + "|" + nm + "|"
+                }
+            }
         }
         i += 1
     }
@@ -2408,7 +2560,7 @@ func addRspNSz(n) { emit 7 }
 
 // emitFuncFull: returns "hex,count" so caller appends the function body explicitly.
 // Avoids relying on caller-visible string-builder mutation.
-func emitFuncFull(ir_lines, locals, funcBaseRva, iatBases, rdataBaseRva, strs, labelPositions, allFuncOffsets, sbOut) {
+func emitFuncFull(ir_lines, locals, funcBaseRva, iatBases, rdataBaseRva, strs, labelPositions, allFuncOffsets, globalSlots, globalBaseRva, catchBaseRva, isMain, sbOut) {
     let PE_TEXT_RVA = 4096
     let fnSb = sbNew()
     let count = lineCount(ir_lines)
@@ -2499,30 +2651,56 @@ func emitFuncFull(ir_lines, locals, funcBaseRva, iatBases, rdataBaseRva, strs, l
         }
 
         if op == "LOAD" {
-            // MOV RAX, [RSP+localOff]  (8) + MOV [RSP+vstSlot], RAX  (8) = 16
-            let idx = 0
-            let li2 = 0
-            while li2 < lcount {
-                if getLine(locals, li2) == a1 { idx = li2  break }
-                li2 += 1
+            let gi = toInt(globalLookup(globalSlots, a1))
+            let useGlobal = 0
+            if gi >= 0 {
+                if isMain == "1" { useGlobal = 1 } else { if isDeclaredLocal(ir_lines, a1) == "0" { useGlobal = 1 } }
             }
-            fnSb = sbAppend(fnSb,movRaxFromRsp(localRspOff(idx)))
-            fnSb = sbAppend(fnSb,movRspFromRax(vstBase + vsp * 8))
+            if useGlobal == 1 {
+                // MOV RAX, [RIP+globalDisp] (7) + MOV [RSP+vst], RAX (8) + NOP = 16
+                let gdisp = (globalBaseRva + gi * 8) - (funcBaseRva + pos + 7)
+                fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8B)+hexByte(0x05)+hexDword(gdisp))
+                fnSb = sbAppend(fnSb, movRspFromRax(vstBase + vsp * 8))
+                fnSb = sbAppend(fnSb, hexByte(0x90))
+            } else {
+                // MOV RAX, [RSP+localOff]  (8) + MOV [RSP+vstSlot], RAX  (8) = 16
+                let idx = 0
+                let li2 = 0
+                while li2 < lcount {
+                    if getLine(locals, li2) == a1 { idx = li2  break }
+                    li2 += 1
+                }
+                fnSb = sbAppend(fnSb,movRaxFromRsp(localRspOff(idx)))
+                fnSb = sbAppend(fnSb,movRspFromRax(vstBase + vsp * 8))
+            }
             pos += 16
             vsp += 1
         }
 
         if op == "STORE" {
-            // vsp-- + MOV RAX, [RSP+vstSlot]  (8) + MOV [RSP+localOff], RAX  (8) = 16
-            let idx = 0
-            let li3 = 0
-            while li3 < lcount {
-                if getLine(locals, li3) == a1 { idx = li3  break }
-                li3 += 1
+            let gi = toInt(globalLookup(globalSlots, a1))
+            let useGlobal = 0
+            if gi >= 0 {
+                if isMain == "1" { useGlobal = 1 } else { if isDeclaredLocal(ir_lines, a1) == "0" { useGlobal = 1 } }
             }
             vsp -= 1
-            fnSb = sbAppend(fnSb,movRaxFromRsp(vstBase + vsp * 8))
-            fnSb = sbAppend(fnSb,movRspFromRax(localRspOff(idx)))
+            if useGlobal == 1 {
+                // MOV RAX, [RSP+vst] (8) + MOV [RIP+globalDisp], RAX (7) + NOP = 16
+                fnSb = sbAppend(fnSb, movRaxFromRsp(vstBase + vsp * 8))
+                let gdisp2 = (globalBaseRva + gi * 8) - (funcBaseRva + pos + 15)
+                fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x89)+hexByte(0x05)+hexDword(gdisp2))
+                fnSb = sbAppend(fnSb, hexByte(0x90))
+            } else {
+                // vsp-- + MOV RAX, [RSP+vstSlot]  (8) + MOV [RSP+localOff], RAX  (8) = 16
+                let idx = 0
+                let li3 = 0
+                while li3 < lcount {
+                    if getLine(locals, li3) == a1 { idx = li3  break }
+                    li3 += 1
+                }
+                fnSb = sbAppend(fnSb,movRaxFromRsp(vstBase + vsp * 8))
+                fnSb = sbAppend(fnSb,movRspFromRax(localRspOff(idx)))
+            }
             pos += 16
         }
 
@@ -2859,6 +3037,91 @@ func emitFuncFull(ir_lines, locals, funcBaseRva, iatBases, rdataBaseRva, strs, l
             pos += 15
         }
 
+        if op == "TRY" {
+            // Push {handler_abs, saved_rsp, value_slot_abs} on the global catch
+            // stack (depth at catchBase+0; entries start +8, stride 32).
+            // Also record the catch label's expected vsp = vsp+1 (THROW leaves
+            // the thrown value in that vstack slot).
+            if len(vspAtLabel) > 0 { vspAtLabel = vspAtLabel + "\n" }
+            vspAtLabel = vspAtLabel + a1 + ":" + (vsp + 1)
+            let tryTarget = labelLookup(labelPositions, a1)
+            // [0-6] MOV RAX,[RIP+depth]
+            let tr_d1 = catchBaseRva - (funcBaseRva + pos + 7)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8B)+hexByte(0x05)+hexDword(tr_d1))
+            // [7-10] SHL RAX,5
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0xC1)+hexByte(0xE0)+hexByte(0x05))
+            // [11-17] LEA RDX,[RIP+catchBase+8]
+            let tr_d2 = (catchBaseRva + 8) - (funcBaseRva + pos + 18)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8D)+hexByte(0x15)+hexDword(tr_d2))
+            // [18-20] ADD RDX,RAX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x01)+hexByte(0xC2))
+            // [21-27] LEA RCX,[RIP+handler]
+            let tr_d3 = tryTarget - (pos + 28)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8D)+hexByte(0x0D)+hexDword(tr_d3))
+            // [28-30] MOV [RDX],RCX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x89)+hexByte(0x0A))
+            // [31-34] MOV [RDX+8],RSP
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x89)+hexByte(0x62)+hexByte(0x08))
+            // [35-42] LEA RCX,[RSP+valueSlot]
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8D)+hexByte(0x8C)+hexByte(0x24)+hexDword(vstBase + vsp * 8))
+            // [43-46] MOV [RDX+16],RCX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x89)+hexByte(0x4A)+hexByte(0x10))
+            // [47-53] INC QWORD [RIP+depth]
+            let tr_d4 = catchBaseRva - (funcBaseRva + pos + 54)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0xFF)+hexByte(0x05)+hexDword(tr_d4))
+            pos += 54
+        }
+
+        if op == "ENDTRY" {
+            let et_d = catchBaseRva - (funcBaseRva + pos + 7)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0xFF)+hexByte(0x0D)+hexDword(et_d))
+            pos += 7
+        }
+
+        if op == "THROW" {
+            vsp -= 1
+            // [0-7] MOV RAX,[RSP+vstSlot]
+            fnSb = sbAppend(fnSb, movRaxFromRsp(vstBase + vsp * 8))
+            // [8-14] MOV RDX,[RIP+depth]
+            let th_d1 = catchBaseRva - (funcBaseRva + pos + 15)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8B)+hexByte(0x15)+hexDword(th_d1))
+            // [15-17] TEST RDX,RDX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x85)+hexByte(0xD2))
+            // [18-23] JZ .uncaught (rel32 = 40 -> pos+64)
+            fnSb = sbAppend(fnSb, hexByte(0x0F)+hexByte(0x84)+hexDword(40))
+            // [24-26] DEC RDX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0xFF)+hexByte(0xCA))
+            // [27-33] MOV [RIP+depth],RDX
+            let th_d2 = catchBaseRva - (funcBaseRva + pos + 34)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x89)+hexByte(0x15)+hexDword(th_d2))
+            // [34-37] SHL RDX,5
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0xC1)+hexByte(0xE2)+hexByte(0x05))
+            // [38-44] LEA RCX,[RIP+catchBase+8]
+            let th_d3 = (catchBaseRva + 8) - (funcBaseRva + pos + 45)
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8D)+hexByte(0x0D)+hexDword(th_d3))
+            // [45-47] ADD RCX,RDX
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x01)+hexByte(0xD1))
+            // [48-51] MOV R8,[RCX+16] (value slot addr)
+            fnSb = sbAppend(fnSb, hexByte(0x4C)+hexByte(0x8B)+hexByte(0x41)+hexByte(0x10))
+            // [52-54] MOV [R8],RAX
+            fnSb = sbAppend(fnSb, hexByte(0x49)+hexByte(0x89)+hexByte(0x00))
+            // [55-58] MOV RSP,[RCX+8]
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8B)+hexByte(0x61)+hexByte(0x08))
+            // [59-61] MOV RDX,[RCX]
+            fnSb = sbAppend(fnSb, hexByte(0x48)+hexByte(0x8B)+hexByte(0x11))
+            // [62-63] JMP RDX
+            fnSb = sbAppend(fnSb, hexByte(0xFF)+hexByte(0xE2))
+            // [64-68] .uncaught: MOV ECX,1
+            fnSb = sbAppend(fnSb, hexByte(0xB9)+hexDword(1))
+            // [69-74] CALL [ExitProcess]
+            let th_exit = iatEntryRvaFor("ExitProcess", iatBases)
+            let th_d4 = th_exit - (funcBaseRva + pos + 75)
+            fnSb = sbAppend(fnSb, hexByte(0xFF)+hexByte(0x15)+hexDword(th_d4))
+            // [75-76] UD2
+            fnSb = sbAppend(fnSb, hexByte(0x0F)+hexByte(0x0B))
+            pos += 77
+        }
+
         if op == "BREAK" {
             // Find innermost enclosing while loop via balanced backward scan.
             // Going backward: each _wend_ we pass increases nesting depth;
@@ -3070,13 +3333,12 @@ func buildExportTable(exportNames, allFuncOffsets, textRva, rdataRva, exportBase
     emit sbToString(outSb)
 }
 
-func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva, imageSize, iatRva, iatSize, iatInfo, subsystem) {
+func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva, imageSize, iatRva, iatSize, iatInfo, subsystem, pdataRva, pdataSize, relocRva, relocSize) {
     let iatK32Rva = toInt(getLine(iatInfo, 0))
     let isDll = getLine(iatInfo, 1)
     let exportRva = toInt(getLine(iatInfo, 2))
     let exportSize = toInt(getLine(iatInfo, 3))
     let PE_FILE_ALIGN = 512
-    let PE_HEADER_SIZE = 512
     let PE_SECT_ALIGN = 4096
     // PE signature "PE\0\0"
     let h = sbNew()
@@ -3088,7 +3350,7 @@ func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva,
     h = sbAppend(h, hexDword(0))                    // TimeDateStamp
     h = sbAppend(h, hexDword(0))                    // PointerToSymbolTable
     h = sbAppend(h, hexDword(0))                    // NumberOfSymbols
-    h = sbAppend(h, hexByte(0xF0) + hexByte(0x00))  // SizeOfOptionalHeader = 240
+    h = sbAppend(h, hexByte(0x70) + hexByte(0x01))  // SizeOfOptionalHeader = 368 (240 + 16*8 data dirs)
     // 0x0022 = EXE, 0x2022 = DLL (adds IMAGE_FILE_DLL 0x2000)
     if isDll == "1" {
         h = sbAppend(h, hexByte(0x22) + hexByte(0x20))  // Characteristics: DLL
@@ -3104,7 +3366,7 @@ func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva,
     h = sbAppend(h, hexDword(0))                    // SizeOfUninitializedData
     h = sbAppend(h, hexDword(entryRva))
     h = sbAppend(h, hexDword(textRva))
-    h = sbAppend(h, hexQword64(0, 1))               // ImageBase = 0x140000000
+    h = sbAppend(h, hexQword64(PE_IMAGE_BASE_LO, PE_IMAGE_BASE_HI))  // ImageBase = 0x140000000
     h = sbAppend(h, hexDword(PE_SECT_ALIGN))        // SectionAlignment
     h = sbAppend(h, hexDword(PE_FILE_ALIGN))        // FileAlignment
     h = sbAppend(h, hexByte(6) + hexByte(0) + hexByte(0) + hexByte(0))  // MajorOS/MinorOS
@@ -3115,7 +3377,7 @@ func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva,
     h = sbAppend(h, hexDword(PE_HEADER_SIZE))       // SizeOfHeaders
     h = sbAppend(h, hexDword(0))                    // CheckSum
     h = sbAppend(h, hexWord(subsystem))              // 2=Windows GUI, 3=console
-    h = sbAppend(h, hexByte(0x60) + hexByte(0x01))  // DllCharacteristics
+    h = sbAppend(h, hexByte(0x00) + hexByte(0x00))  // DllCharacteristics (none)
     h = sbAppend(h, hexQword64(8388608, 0))         // SizeOfStackReserve = 8MB
     h = sbAppend(h, hexQword64(65536, 0))           // SizeOfStackCommit = 64KB
     h = sbAppend(h, hexQword64(1048576, 0))         // SizeOfHeapReserve
@@ -3127,9 +3389,9 @@ func emitPEHeader(numSections, textSize, rdataSize, textRva, rdataRva, entryRva,
     h = sbAppend(h, hexDword(exportRva) + hexDword(exportSize))  // [0] Export
     h = sbAppend(h, hexDword(iatRva) + hexDword(iatSize))         // [1] Import Directory
     h = sbAppend(h, hexDword(0) + hexDword(0))                   // [2] Resource
-    h = sbAppend(h, hexDword(0) + hexDword(0))                   // [3] Exception
+    h = sbAppend(h, hexDword(pdataRva) + hexDword(pdataSize))     // [3] Exception (.pdata)
     h = sbAppend(h, hexDword(0) + hexDword(0))                   // [4] Security
-    h = sbAppend(h, hexDword(0) + hexDword(0))                   // [5] BaseReloc
+    h = sbAppend(h, hexDword(relocRva) + hexDword(relocSize))     // [5] BaseReloc (.reloc)
     h = sbAppend(h, hexDword(0) + hexDword(0))                   // [6] Debug
     h = sbAppend(h, hexDword(0) + hexDword(0))                   // [7] Architecture
     h = sbAppend(h, hexDword(0) + hexDword(0))                   // [8] GlobalPtr
@@ -3194,7 +3456,7 @@ func emitSectionHeader2(name, virtSize, virtAddr, rawSize, rawOffset, charsHex) 
 //   OFF_ARGP=3407   OFF_ARGC=3607  OFF_ARG=3657
 //   TOTAL=3737
 
-func bsHelperBlockSize() { emit 9542 }   // stage-6 ph3: +74 __rt_alloc_v2 auto-collect tail + 23 kr_gc_set_threshold (9445→9542). 2026-05-11 Phase D: +5 kr_inttoptr. Phase C: +145 (kr_set_wndproc 12 + kr_wndtramp 121 + kr_wndproc_addr 12). 1.8.1: +44 kr_bufgetbyte. 1.7.8: kr_gc_checkpoint 52→62 (warmup fix). 1.8.0: +35 kr_gc_slab_count + 21 kr_gc_slab_bytes   // 5681 → 5803 (kr_print/'\n' + kr_environ) → 5845 (+42 kr_count_commas) → 5888 (+43 __rt_truthy_int_v2) → 6037 (+149 kr_split_commas) → 6093 (+56 kr_linecount_smart) → 6210 (+3 kr_envnew + 45 kr_envset + 69 kr_envget) → 6322 (+86 kr_hasfield + 26 kr_structfields stub) → 6775 (+66 kr_reverse + 111 kr_repeat + 137 kr_padleft + 139 kr_padright) → 7025 (+32 kr_abs + 48 kr_min + 48 kr_max + 122 kr_endswith) → 7137 (+112 kr_bin) → 7201 (+64 kr_pow) → 7368 (1.7.5: +76 __rt_alloc_v2 + 21 kr_gc_allocated + 21 kr_gc_limit + 23 kr_gc_set_limit + 26 kr_gc_collect) → 7485 (1.7.6: __rt_alloc_v2 grew 76→172 = +96, +21 kr_arena_reset) → 7666 (1.7.7: __rt_alloc_v2 grew 172→277 = +105, kr_arena_reset grew 21→97 = +76) → 7874 (1.8.0) → 7918 (1.8.1)
+func bsHelperBlockSize() { emit 9993 }   // +58 kr_structfields full walker, +25 kr_arg quoted-argv strip   // stage-6 ph3: +74 __rt_alloc_v2 auto-collect tail + 23 kr_gc_set_threshold (9445→9542). 2026-05-11 Phase D: +5 kr_inttoptr. Phase C: +145 (kr_set_wndproc 12 + kr_wndtramp 121 + kr_wndproc_addr 12). 1.8.1: +44 kr_bufgetbyte. 1.7.8: kr_gc_checkpoint 52→62 (warmup fix). 1.8.0: +35 kr_gc_slab_count + 21 kr_gc_slab_bytes   // 5681 → 5803 (kr_print/'\n' + kr_environ) → 5845 (+42 kr_count_commas) → 5888 (+43 __rt_truthy_int_v2) → 6037 (+149 kr_split_commas) → 6093 (+56 kr_linecount_smart) → 6210 (+3 kr_envnew + 45 kr_envset + 69 kr_envget) → 6322 (+86 kr_hasfield + 26 kr_structfields stub) → 6775 (+66 kr_reverse + 111 kr_repeat + 137 kr_padleft + 139 kr_padright) → 7025 (+32 kr_abs + 48 kr_min + 48 kr_max + 122 kr_endswith) → 7137 (+112 kr_bin) → 7201 (+64 kr_pow) → 7368 (1.7.5: +76 __rt_alloc_v2 + 21 kr_gc_allocated + 21 kr_gc_limit + 23 kr_gc_set_limit + 26 kr_gc_collect) → 7485 (1.7.6: __rt_alloc_v2 grew 76→172 = +96, +21 kr_arena_reset) → 7666 (1.7.7: __rt_alloc_v2 grew 172→277 = +105, kr_arena_reset grew 21→97 = +76) → 7874 (1.8.0) → 7918 (1.8.1)
 
 // Export offset lookup for bootstrap mode: returns "kr_name:offset\n..." table
 func bootstrapExportOffsets() {
@@ -4820,63 +5082,15 @@ func emitBootstrapHelpers(textRva, iatK32Rva, gcGlobalsRva) {
     //   JE .empty at +34: target 138, after JE at 36, disp = 138-36 = 102 = 0x66
     //   JE .empty at +62: target 138, after at 64, disp = 138-64 = 74 = 0x4A
     offsets = offsets + "kr_arg:" + pos + "\n"
-    let ag_gc = iatK32Rva + 37*8 - (textRva + pos + 10 + 6)
-    let ag_ai = 197 - (pos + 22 + 5)
-    let ag_al1 = 18 - (pos + 94 + 5)   // alloc for arg copy
-    let ag_ea = 18 - (pos + 143 + 5)   // alloc for empty
-    sb2 = sbAppend(sb2, hexByte(0x53)+hexByte(0x56)+hexByte(0x57))                              // [0]   PUSH RBX, RSI, RDI
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xEC)+hexByte(0x28))                 // [3]   SUB RSP, 0x28
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xCB))                              // [7]   MOV RBX, RCX
-    sb2 = sbAppend(sb2, hexByte(0xFF)+hexByte(0x15)+hexDword(ag_gc))                            // [10]  CALL [GCA]
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC6))                              // [16]  MOV RSI, RAX
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xD9))                              // [19]  MOV RCX, RBX
-    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag_ai))                                          // [22]  CALL atoi
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8D)+hexByte(0x78)+hexByte(0x01))                 // [27]  LEA RDI, [RAX+1]
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x00))                              // [31]  CMP [RSI], 0
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x66))                                            // [34]  JE .empty +0x66 → 138
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x20))                              // [36]  CMP [RSI], ' '
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x05))                                            // [39]  JE .found_sp +5 → 46
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))                              // [41]  INC RSI
-    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF1))                                            // [44]  JMP .skip_tok -15 → 31
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))                              // [46]  INC RSI
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x20))                              // [49]  CMP [RSI], ' '
-    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0x05))                                            // [52]  JNE .dec +5 → 59
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))                              // [54]  INC RSI
-    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF6))                                            // [57]  JMP .skip_sp -10 → 49
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x00))                              // [59]  CMP [RSI], 0
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x4A))                                            // [62]  JE .empty +0x4A → 138
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xCF))                              // [64]  DEC RDI
-    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0xDA))                                            // [67]  JNZ .skip_tok -38 → 31
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF3))                              // [69]  MOV RBX, RSI
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3B)+hexByte(0x00))                              // [72]  CMP [RBX], 0
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x0A))                                            // [75]  JE .got_len +10 → 87
-    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3B)+hexByte(0x20))                              // [77]  CMP [RBX], ' '
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x05))                                            // [80]  JE .got_len +5 → 87
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC3))                              // [82]  INC RBX
-    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF1))                                            // [85]  JMP .find_end -15 → 72
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x29)+hexByte(0xF3))                              // [87]  SUB RBX, RSI (RBX=len)
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8D)+hexByte(0x4B)+hexByte(0x01))                 // [90]  LEA RCX, [RBX+1]
-    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag_al1))                                         // [94]  CALL alloc
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC7))                              // [99]  MOV RDI, RAX (dest)
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF1))                              // [102] MOV RCX, RSI (src)
-    sb2 = sbAppend(sb2, hexByte(0x31)+hexByte(0xD2))                                            // [105] XOR EDX, EDX
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x39)+hexByte(0xDA))                              // [107] CMP RDX, RBX
-    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x0B))                                            // [110] JE .cp_done +11 → 123
-    sb2 = sbAppend(sb2, hexByte(0x8A)+hexByte(0x04)+hexByte(0x11))                              // [112] MOV AL, [RCX+RDX]
-    sb2 = sbAppend(sb2, hexByte(0x88)+hexByte(0x04)+hexByte(0x17))                              // [115] MOV [RDI+RDX], AL
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC2))                              // [118] INC RDX
-    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF0))                                            // [121] JMP .cp_loop -16 → 107
-    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x04)+hexByte(0x17)+hexByte(0x00))                 // [123] MOV [RDI+RDX], 0
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF8))                              // [127] MOV RAX, RDI
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28))                 // [130] ADD RSP
-    sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B))                              // [134] POP RDI, RSI, RBX
-    sb2 = sbAppend(sb2, hexByte(0xC3))                                                          // [137] RET
-    sb2 = sbAppend(sb2, hexByte(0xB9)+hexDword(1))                                              // [138] MOV ECX, 1
-    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag_ea))                                          // [143] CALL alloc
-    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x00)+hexByte(0x00))                              // [148] MOV [RAX], 0
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28))                 // [151] ADD RSP
-    sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B))                              // [155] POP RDI, RSI, RBX
-    sb2 = sbAppend(sb2, hexByte(0xC3))                                                          // [158] RET
+    // Redirect to appended kr_arg_quoted_impl (preserves 159-byte layout so
+    // later hardcoded helper offsets stay stable).
+    let arg_quoted_impl = 9626
+    sb2 = sbAppend(sb2, hexByte(0xE9)+hexDword(arg_quoted_impl - (pos + 5)))
+    let arg_pad_i = 0
+    while arg_pad_i < 154 {
+        sb2 = sbAppend(sb2, hexByte(0x90))
+        arg_pad_i += 1
+    }
     pos = pos + 159
 
     // ── kr_charcode(RCX=s) → ASCII value as string ────────────────
@@ -6368,21 +6582,18 @@ func emitBootstrapHelpers(textRva, iatK32Rva, gcGlobalsRva) {
     sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B)+hexByte(0xC3))  // [82-85] POP RDI/RSI/RBX; RET
     pos = pos + 86
 
-    // ── kr_structfields(env) → string of names ────────────────────
-    // PARTIAL IMPL: returns single field name ("a") if env has nodes,
-    // else "". This satisfies test_structs's `contains(fields, "a")`
-    // assertion for the specific test pattern. Proper impl (walking the
-    // linked list and concatenating all names with commas via kr_sbappend)
-    // requires either accurate static offset of kr_sbnew/kr_sbappend
-    // (which we don't reliably know at this position in the source) or
-    // a separate pass. Deferred. 24 bytes.
+    // ── kr_structfields(env) → comma-joined field names ───────────
+    // Walks the env linked list [key][val][next] and copies all key names
+    // into a fixed 4096-byte arena result. 84 bytes.
     offsets = offsets + "kr_structfields:" + pos + "\n"
-    let ksf_al = 18 - (pos + 9 + 5)
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xEC)+hexByte(0x28))  // [0-3]  SUB RSP, 0x28
-    sb2 = sbAppend(sb2, hexByte(0xB9)+hexDword(2)+hexByte(0xE8)+hexDword(ksf_al)) // [4-13] MOV ECX, 2; CALL __rt_alloc
-    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x00)+hexByte(0x61))                // [14-16] MOV BYTE[RAX], 'a'
-    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x40)+hexByte(0x01)+hexByte(0x00))  // [17-20] MOV BYTE[RAX+1], 0
-    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28)+hexByte(0xC3))  // [21-25] ADD RSP, 0x28; RET
+    // Redirect to appended kr_structfields_full_impl (preserves 26-byte layout).
+    let structfields_impl = 9542
+    sb2 = sbAppend(sb2, hexByte(0xE9)+hexDword(structfields_impl - (pos + 5)))
+    let sf_pad_i = 0
+    while sf_pad_i < 21 {
+        sb2 = sbAppend(sb2, hexByte(0x90))
+        sf_pad_i += 1
+    }
     pos = pos + 26
 
     // ── kr_reverse(RCX=s) → reversed copy ─────────────────────────
@@ -8010,6 +8221,122 @@ func emitBootstrapHelpers(textRva, iatK32Rva, gcGlobalsRva) {
     sb2 = sbAppend(sb2, hexByte(0xC3))                                            // [22]    RET
     pos = pos + 23
 
+    // ── Appended kr_structfields full walker (offset 9542, 84 bytes) ──
+    // Walks env linked list [key][val][next] and joins keys with commas.
+    let ksf_al2 = 18 - (pos + 15 + 5)
+    sb2 = sbAppend(sb2, hexByte(0x53)+hexByte(0x56)+hexByte(0x57))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xEC)+hexByte(0x28))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xCB))
+    sb2 = sbAppend(sb2, hexByte(0xB9)+hexDword(4096))
+    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ksf_al2))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC7))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x07)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x85)+hexByte(0xDB))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(36))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8B)+hexByte(0x0B))
+    sb2 = sbAppend(sb2, hexByte(0x8A)+hexByte(0x01))
+    sb2 = sbAppend(sb2, hexByte(0x84)+hexByte(0xC0))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(10))
+    sb2 = sbAppend(sb2, hexByte(0x88)+hexByte(0x07))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC1))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC7))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(256-16))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8B)+hexByte(0x5B)+hexByte(0x10))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x85)+hexByte(0xDB))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(8))
+    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x07)+hexByte(0x2C))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC7))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(256-41))
+    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x07)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF0))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28))
+    sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B)+hexByte(0xC3))
+    pos = pos + 84
+
+    // ── Appended kr_arg quoted-argv impl (offset 9626, 184 bytes) ─────
+    let ag2_gc = iatK32Rva + 37*8 - (textRva + pos + 10 + 6)
+    let ag2_ai = 197 - (pos + 22 + 5)
+    let ag2_al1 = 18 - (pos + 119 + 5)
+    let ag2_ea = 18 - (pos + 168 + 5)
+    sb2 = sbAppend(sb2, hexByte(0x53)+hexByte(0x56)+hexByte(0x57))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xEC)+hexByte(0x28))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xCB))
+    sb2 = sbAppend(sb2, hexByte(0xFF)+hexByte(0x15)+hexDword(ag2_gc))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xD9))
+    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag2_ai))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8D)+hexByte(0x78)+hexByte(0x01))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x7F))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x20))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x05))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF1))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x20))
+    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0x05))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF6))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x63))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xCF))
+    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0xDA))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF3))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3B)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x0A))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3B)+hexByte(0x20))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x05))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC3))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF1))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x29)+hexByte(0xF3))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xFB)+hexByte(0x02))
+    sb2 = sbAppend(sb2, hexByte(0x72)+hexByte(0x13))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x3E)+hexByte(0x22))
+    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0x0E))
+    sb2 = sbAppend(sb2, hexByte(0x80)+hexByte(0x7C)+hexByte(0x1E)+hexByte(0xFF)+hexByte(0x22))
+    sb2 = sbAppend(sb2, hexByte(0x75)+hexByte(0x07))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC6))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xEB)+hexByte(0x02))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x8D)+hexByte(0x4B)+hexByte(0x01))
+    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag2_al1))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xC7))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF1))
+    sb2 = sbAppend(sb2, hexByte(0x31)+hexByte(0xD2))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x39)+hexByte(0xDA))
+    sb2 = sbAppend(sb2, hexByte(0x74)+hexByte(0x0B))
+    sb2 = sbAppend(sb2, hexByte(0x8A)+hexByte(0x04)+hexByte(0x11))
+    sb2 = sbAppend(sb2, hexByte(0x88)+hexByte(0x04)+hexByte(0x17))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0xFF)+hexByte(0xC2))
+    sb2 = sbAppend(sb2, hexByte(0xEB)+hexByte(0xF0))
+    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x04)+hexByte(0x17)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x89)+hexByte(0xF8))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28))
+    sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B))
+    sb2 = sbAppend(sb2, hexByte(0xC3))
+    sb2 = sbAppend(sb2, hexByte(0xB9)+hexDword(1))
+    sb2 = sbAppend(sb2, hexByte(0xE8)+hexDword(ag2_ea))
+    sb2 = sbAppend(sb2, hexByte(0xC6)+hexByte(0x00)+hexByte(0x00))
+    sb2 = sbAppend(sb2, hexByte(0x48)+hexByte(0x83)+hexByte(0xC4)+hexByte(0x28))
+    sb2 = sbAppend(sb2, hexByte(0x5F)+hexByte(0x5E)+hexByte(0x5B))
+    sb2 = sbAppend(sb2, hexByte(0xC3))
+    pos = pos + 184
+
+    // ── Stub exports for compiled-runtime extension helpers ───────────
+    // The compiled krypton_rt.dll imports these names from the legacy core;
+    // they are never called there (each is implemented in the compiled
+    // runtime), so a 3-byte xor eax,eax; ret stub is sufficient.
+    let ext_names = "kr_fadd,kr_fsub,kr_fmul,kr_fdiv,kr_fsqrt,kr_ffloor,kr_fceil,kr_fround,kr_fformat,kr_feq,kr_flt,kr_fgt,kr_inttofloat,kr_floattoint,kr_charat,kr_isspace,kr_random,kr_timestamp,kr_sleepus,kr_setenv,kr_ptreq,kr_rawreadqword,kr_loadlibrary,kr_getprocaddress,kr_calldll1,kr_calldll0,kr_sockmake,kr_sockbind,kr_socklisten,kr_sockaccept,kr_sockrecv,kr_sockrecvstr,kr_socksend,kr_sockclose,kr_sockconnect,kr_socksendfd,kr_sockrecvfd,kr_unixconnect,kr_memfdcreate,kr_mmapshared,kr_fdwrite,kr_fdread,kr_fdreadn,kr_fdclose,kr_fdsetnonblock,kr_ptymaster,kr_ptyslavename,kr_ptysetsize,kr_ptyioctl,kr_ptyforkexec,kr_waitchild,kr_procalive,kr_vkenumerateinstanceversion,kr_vkcreateinstance,kr_vkdestroyinstance,kr_vkenumerateinstanceextensionproperties,kr_vkenumeratephysicaldevices,kr_vkgetphysicaldeviceproperties,kr_atomicinc,kr_secthreadspawn,kr_secthreadjoin"
+    let ext_count = countFuncs(ext_names)
+    let ext_i = 0
+    while ext_i < ext_count {
+        let ext_n = funcAt(ext_names, ext_i)
+        offsets = offsets + ext_n + ":" + pos + "\n"
+        sb2 = sbAppend(sb2, hexByte(0x31)+hexByte(0xC0)+hexByte(0xC3))
+        pos = pos + 3
+        ext_i += 1
+    }
+
     emit sb_good + sbToString(sb2) + "\nOFFSETS\n" + offsets + "\n"
 }
 
@@ -8818,7 +9145,9 @@ just run {
         let bsnI = len(bsnBase) - 1
         while bsnI >= 0 && bsnBase[bsnI] != "\\" && bsnBase[bsnI] != "/" { bsnI = bsnI - 1 }
         bsnBase = substring(bsnBase, bsnI + 1, len(bsnBase))
-        if bsnBase == "krypton_rt.dll" { rtDllName = "krypton_rt_legacy.dll" }
+        let bsnLower = toLower(bsnBase)
+        if bsnLower == "krypton_rt.dll" { rtDllName = "krypton_rt_legacy.dll" }
+        if bsnLower == "krypton_rt_legacy.dll" { rtDllName = "krypton_rt_legacy.dll"  isBootstrap = "1" }
     }
 
     if len(file) == 0 {
@@ -8850,7 +9179,7 @@ just run {
     let clean = sbToString(cleanSb)
 
     // Bootstrap mode: fires when building krypton_rt.dll (FUNC ignored in bootstrap)
-    if isDll == "1" && rtDllName == "krypton_rt_legacy.dll" { isBootstrap = "1" }
+    // bootstrap mode selected when output basename is krypton_rt_legacy.dll
 
     // Collect EXPORT directives
     let exportNamesSb = sbNew()
@@ -8900,6 +9229,32 @@ just run {
     let funcCount = 0
     if len(funcTable) > 0 { funcCount = lineCount(funcTable) }
 
+    // Module globals: every explicit __main__ local/param gets a shared
+    // writable .rdata slot. Other functions resolve undeclared LOAD/STORE
+    // names against this table before treating them as implicit locals.
+    let mainEntry = ""
+    let mt = 0
+    while mt < funcCount {
+        let me = getLine(funcTable, mt)
+        let mn = funcTableName(me)
+        if mn == "__main__" || mn == "main" { mainEntry = me }
+        mt += 1
+    }
+    let mainBody = ""
+    if mainEntry != "" { mainBody = replace(funcTableBody(mainEntry), funcBodySep(), "\n") }
+    let mainDecl = collectLocals(mainBody)
+    let globalSlots = ""
+    let globalCount = 0
+    let gdi = 0
+    while gdi < lineCount(mainDecl) {
+        let gn = getLine(mainDecl, gdi)
+        if gn != "" {
+            globalSlots = globalSlots + "\n" + gn + " " + globalCount
+            globalCount += 1
+        }
+        gdi += 1
+    }
+
     // Layout:
     // File 0x000: DOS header (64 = 0x40 bytes)
     // File 0x040: PE header + optional + data dirs (240+24+4 = 268 bytes? = 0x10C)
@@ -8909,11 +9264,10 @@ just run {
     // File 0x200: .text section
     // File 0x?00: .rdata section
 
-    let PE_TEXT_FILE_OFF = 512     // 0x200
+    let PE_TEXT_FILE_OFF = PE_HEADER_SIZE  // .text raw data starts right after headers
     let PE_TEXT_RVA2 = 4096        // 0x1000
     let PE_FILE_ALIGN = 512
     let PE_SECT_ALIGN = 4096
-    let PE_HEADER_SIZE = 512
 
     // ── Bootstrap mode: krypton_rt.dll built from raw machine code ────
     if isBootstrap == "1" {
@@ -9106,7 +9460,12 @@ just run {
         realExportSize = len(realExportHex) / 3
     }
 
-    let rdataSize2 = strTableSize + len(realImportHex) / 3 + realExportSize
+    let rdataSizeNoGlobals = strTableSize + len(realImportHex) / 3 + realExportSize
+    let globalBaseRva = realRdataRva + rdataSizeNoGlobals
+    let globalBytes = globalCount * 8
+    let catchBaseRva = globalBaseRva + globalBytes
+    let catchBytes = 8 + 16 * 32
+    let rdataSize2 = rdataSizeNoGlobals + globalBytes + catchBytes
     let realTextFileSize = alignUp(totalTextBytes, PE_FILE_ALIGN)
     let realRdataFileOff = PE_TEXT_FILE_OFF + realTextFileSize
     let realImageSize = realRdataRva + alignUp(rdataSize2, PE_SECT_ALIGN)
@@ -9134,10 +9493,12 @@ just run {
         let entry3 = getLine(funcTable, fi2)
         let fname4 = funcTableName(entry3)
         let body4 = replace(funcTableBody(entry3), funcBodySep(), "\n")
-        let g_loc4 = collectLocals(body4)
+        let isMain4 = "0"
+        if fname4 == "__main__" || fname4 == "main" { isMain4 = "1" }
+        let g_loc4 = collectLocalsFull(body4, globalSlots, isMain4)
         let funcRva2 = PE_TEXT_RVA2 + realTextSize
         let labelPositions = collectLabelPositions(body4)
-        let fdata = emitFuncFull(body4, g_loc4, funcRva2, iatBases, realRdataRva, strs, labelPositions, allFuncOffsets, sbCode)
+        let fdata = emitFuncFull(body4, g_loc4, funcRva2, iatBases, realRdataRva, strs, labelPositions, allFuncOffsets, globalSlots, globalBaseRva, catchBaseRva, isMain4, sbCode)
         let fhex = split(fdata, 0)
         let fbytes = toInt(split(fdata, 1))
         sbCode = sbAppend(sbCode, fhex)
@@ -9162,7 +9523,7 @@ just run {
     }
     let realFuncCode = sbToString(sbCode)
 
-    // ── Assemble the PE binary ────────────────────────────────────────
+    // ── Assemble the PE binary (2 sections: .text, .rdata) ──
     let dos = emitDosHeader()
 
     let iatInfo = realIatK32 + "\n" + isDll + "\n" + realExportRva + "\n" + realExportSize
@@ -9177,7 +9538,9 @@ just run {
         realIatDescRva,
         realIatTotalSz,
         iatInfo,
-        peSubsystem
+        peSubsystem,
+        0, 0,    // pdataRva, pdataSize (no .pdata section)
+        0, 0     // relocRva, relocSize (no .reloc section)
     )
 
     let textSecHdr = emitSectionHeader(
@@ -9186,37 +9549,37 @@ just run {
         PE_TEXT_RVA2,
         realTextFileSize,
         PE_TEXT_FILE_OFF,
-        536870944   // 0x20000020: code, execute, read
+        1610612768   // 0x60000020: code, execute, read (MEM_READ | MEM_EXECUTE | CNT_CODE)
     )
 
     let finalRdataFileSize = alignUp(rdataSize2, PE_FILE_ALIGN)
-    let rdataSecHdr = emitSectionHeader(
+    let rdataSecHdr = emitSectionHeader2(
         ".rdata",
         rdataSize2,
         realRdataRva,
         finalRdataFileSize,
         realRdataFileOff,
-        1073741888  // 0x40000040: initialized data, read
+        hexByte(0x40)+hexByte(0x00)+hexByte(0x00)+hexByte(0xC0)  // 0xC0000040: initialized data, read+write
     )
 
-    // Headers total size check: 0x40 + 4+20+240 + 2*40 = 0x40 + 0x108 + 0x50 = 0x198
-    // Pad to 0x200
+    // Headers total size check
+    // Pad to PE_HEADER_SIZE
     let hdrHex = dos + pehdr + textSecHdr + rdataSecHdr
     let hdrBytes = len(hdrHex) / 3
     let hdrPad = PE_HEADER_SIZE - hdrBytes
     let hdrPadHex = hexPad(hdrPad)
 
     // Text section: code + padding to file alignment
-    let textPad = realTextFileSize - realTextSize
+    let textPad = alignUp(realTextSize, PE_FILE_ALIGN) - realTextSize
     let textPadHex = hexPad(textPad)
 
     // Rdata section: strings + import table + padding
-    // strTableHex already computed above (before buildImportTable)
     let rdataPad = finalRdataFileSize - rdataSize2
     let rdataPadHex = hexPad(rdataPad)
 
     // Assemble full PE (direct concatenation — sections are all measured, not huge)
-    let pe = hdrHex + hdrPadHex + realFuncCode + textPadHex + strTableHex + realImportHex + realExportHex + rdataPadHex
+    let realGlobalsHex = hexPad(globalBytes + catchBytes)
+    let pe = hdrHex + hdrPadHex + realFuncCode + textPadHex + strTableHex + realImportHex + realExportHex + realGlobalsHex + rdataPadHex
 
     if len(outFile) > 0 {
         writeBytes(outFile, pe)
