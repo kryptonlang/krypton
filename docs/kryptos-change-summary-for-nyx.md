@@ -11,7 +11,7 @@ because other-lane uncommitted `stdlib/kapsuleui/mail.k` is truncated (see
 §1). All 6 mail tests pass on clean HEAD; the frontend transitive-import
 duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 58 GiB free, above the 20 GiB floor.
+Disk: 57 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -346,6 +346,24 @@ Disk: 58 GiB free, above the 20 GiB floor.
    Krypton language code unchanged (`e52cf6f1`; docs HEAD `dc3dedc6`); KApp
    `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, and
    krypton-transmute `aeaf72a` unchanged. Disk: 58 GiB free.
+
+   Socam advanced again to `2277dc4f5b12e9578fac45911554d852bd194da8`
+   (`socam imap: opt-in strict TLS policy gates LOGIN on validated
+   STARTTLS`; changed `src/socam/imap.k`, `tests/fake_imap_server.py`, and
+   `tests/test_imap_client.k`: `imapNewStrict`/`require_tls` gates LOGIN
+   until validated STARTTLS sets `secure=1`). Clean-HEAD snapshot
+   `test_imap_client.k` rc=0 **61 PASS / 0 FAIL** (build log
+   `/tmp/updY_imap_build.log` sha256
+   `58bcc0f04473ecfc7fe20221604119a627f68b1f1ba8066eec698276426cf305`;
+   run log `/tmp/updY_imap_run.log` sha256
+   `813bee8bd0f6d5a6a39bb3ec9b20b1f7884f6716eb2cdace4d75a5235ead2496`).
+   Clean-HEAD `tests/run_tests.sh` completed rc=0 **4 passed / 0 failed**
+   in 23s (log `/tmp/updY_socam_run_tests.log`, sha256
+   `151482971e558b32c0651c66aefec9beedf20cfa7798af954a4cbb3985ae01e0`),
+   after the SMTP hang reproduced at prior `e20f87b0` (rc=124 at
+   `smtp-client`, log `/tmp/updX_socam_run_tests.log`, sha256
+   `89fd1c2e4fd602ab2f2db0c743e456ea812bcd8bbc869ff3f2d55590936e0fbc`);
+   SMTP timing flake remains owned by the mail lane. Disk: 57 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -581,15 +599,15 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `e20f87b04327783ea73b08ef1a375dbcec7a5c2b` (clean-HEAD snapshot
-`test_imap_client.k` 55/0; `tests/run_tests.sh` rc=124 at 60s timeout after
-`PASS imap-client`, hung at `smtp-client`, log
-`/tmp/updX_socam_run_tests.log`; prior `be7d14c3` passed 4/0 in 23s and
-`f94c0e82`/earlier attempts reproduced SMTP hangs, logs
-`/tmp/updW_socam_run_tests.log`, `/tmp/updV_socam_run_tests.log`,
-`/tmp/updU_socam_run_tests{,2,3}.log`) and signwalk is a separate repo,
-neither consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture
-tests need `PORT=<fake server>`; strict-solo `check_macos_native` execution is
-blocked by continuous other-lane builds on this shared host (monitor logs
-`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 58 GiB free.
+socam HEAD is `2277dc4f5b12e9578fac45911554d852bd194da8` (clean-HEAD snapshot
+`test_imap_client.k` 61/0; `tests/run_tests.sh` rc=0 4/0 in 23s, log
+`/tmp/updY_socam_run_tests.log`; prior `e20f87b0` reproduced SMTP hang rc=124
+at `smtp-client`, log `/tmp/updX_socam_run_tests.log`; earlier
+`be7d14c3`/`f94c0e82` runs are in `/tmp/updW_socam_run_tests.log`,
+`/tmp/updV_socam_run_tests.log`, `/tmp/updU_socam_run_tests{,2,3}.log`) and
+signwalk is a separate repo, neither consumed by `/usr/local/krypton`; the 3
+Socam fake-server fixture tests need `PORT=<fake server>`; strict-solo
+`check_macos_native` execution is blocked by continuous other-lane builds on
+this shared host (monitor logs `/tmp/solo5_monitor.log`,
+`/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`).
+Disk floor: 57 GiB free.
