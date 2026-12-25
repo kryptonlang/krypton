@@ -445,6 +445,25 @@ Disk: 64 GiB free, above the 20 GiB floor.
    SMTP hang reproduces for the mail lane. KApp `c6d2d32`, Thompson-Kernel
    `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute `aeaf72a` unchanged.
    Disk: 64 GiB free.
+
+   Next sweep 2026-12-24: Krypton unchanged at `19b3f24c` (code
+   `c7c7c1d4`; compiler/backend `e52cf6f1`), no propagation needed. Socam
+   advanced via docs-only `feb4c61b64468dc7b571c3552c2fec11f44853bf` (`docs:
+   socam mail audit Update 18 (uncommitted smtp/k test diff audit, M1-M6
+   corrections, head sweep)`, only
+   `docs/socam_mail_audit_and_m1_m6_reverify.md` +117 lines; code unchanged
+   at `19eb8c57`). Clean-HEAD snapshot `test_imap_client.k`: build rc=0
+   (`/tmp/updAC_imap_build.log`, sha256
+   `8801180998076cdbf735de25e4736569c3a877529a4f5db2f35296478f77ed00`); run
+   rc=0 **71 PASS / 0 FAIL** (`/tmp/updAC_imap_run.log`, sha256
+   `7a9906c78730107d4911cdeaefbb9c333c4444190d5b5bf120acb30a24d39ffd`).
+   Bounded 30s clean-HEAD `tests/run_tests.sh` returned rc=124 after
+   `PASS imap-client` then hung at `smtp-client` (log
+   `/tmp/updAC_socam_run_tests.log`, sha256
+   `e27a40a69928f06ed0b057089f5faa9fd04324f45a620582e1e14db17eecd449`),
+   confirming the SMTP hang for the mail lane. KApp `c6d2d32`,
+   Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
+   `aeaf72a` unchanged. Disk: 64 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -680,10 +699,11 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `19eb8c579be1604b2882214fd915ec4e18905196` (code `19eb8c57`;
-clean-HEAD snapshot `test_imap_client.k` 71/0; `tests/run_tests.sh` rc=124 at
-60s timeout after `PASS imap-client`, hung at `smtp-client`, log
-`/tmp/updAB_socam_run_tests.log`; prior `068f0b4f` passed 4/0 in 29s in
+socam HEAD is `feb4c61b64468dc7b571c3552c2fec11f44853bf` (code `19eb8c57`;
+clean-HEAD snapshot `test_imap_client.k` 71/0; bounded 30s `tests/run_tests.sh`
+rc=124 after `PASS imap-client`, hung at `smtp-client`, log
+`/tmp/updAC_socam_run_tests.log`; prior `19eb8c57` ran 60s timeout in
+`/tmp/updAB_socam_run_tests.log`, `068f0b4f` passed 4/0 in 29s in
 `/tmp/updAA_socam_run_tests.log`; older runs are in
 `/tmp/updZ_socam_run_tests.log`, `/tmp/updY_socam_run_tests.log`,
 `/tmp/updX_socam_run_tests.log`, `/tmp/updW_socam_run_tests.log`,
