@@ -11,7 +11,7 @@ because other-lane uncommitted `stdlib/kapsuleui/mail.k` is truncated (see
 §1). All 6 mail tests pass on clean HEAD; the frontend transitive-import
 duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 64 GiB free, above the 20 GiB floor.
+Disk: 65 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -565,6 +565,25 @@ Disk: 64 GiB free, above the 20 GiB floor.
    reproducing the SMTP hang for the mail lane. KApp `c6d2d32`,
    Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
    `43aa1490` unchanged. Disk: 64 GiB free.
+
+   Socam advanced through two docs-only audit commits without code changes:
+   `edd913c22011fb7f9155f74a4152108695b3827c` (`docs: socam remaining-surfaces
+   audit Update 23`, +310 lines) and
+   `e50365e83b6f143818510cec1baef7accf728ff2` (`docs: socam audit Update 24`,
+   +169 lines), both touching only `docs/socam_mail_audit_and_m1_m6_reverify.md`;
+   code remains `1e743f94`. Clean-HEAD snapshot at `e50365e8`:
+   `test_imap_client.k` build rc=0 (`/tmp/updAN_imap_build.log`, sha256
+   `ed9bae4876f195183f63bd1dae86fc1ff443de05388d619c4bd21731101d09e3`); run
+   rc=0 **82 PASS / 0 FAIL** (`/tmp/updAN_imap_run.log`, sha256
+   `ae8527a9068545ba33b5c64ade6f2fcb0f053a7b0ab25c3d795b409421d9ef65`).
+   Bounded 45s clean-HEAD `tests/run_tests.sh` returned rc=124 after `PASS
+   imap-client` then hung at `smtp-client` (log
+   `/tmp/updAN_socam_run_tests.log`, sha256
+   `c0857b4dcabc61ef9f232770c63852ed2430fc8e944e1865b9b3d02fec029d11`),
+   reproducing the SMTP hang for the mail lane (prior `edd913c2` run hung at
+   `smtp-client` too; log `/tmp/updAL_socam_run_tests.log`). KApp `c6d2d32`,
+   Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
+   `43aa1490` unchanged. Disk: 65 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -800,18 +819,19 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `a9daf5e81789cdfc0d32f41ad5f57648da8bf693` (code `1e743f94`;
-clean-HEAD snapshot `test_imap_client.k` 82/0; bounded 30s `tests/run_tests.sh`
+socam HEAD is `e50365e83b6f143818510cec1baef7accf728ff2` (code `1e743f94`;
+clean-HEAD snapshot `test_imap_client.k` 82/0; bounded 45s `tests/run_tests.sh`
 rc=124 after `PASS imap-client`, hung at `smtp-client`, log
-`/tmp/updAH_socam_run_tests.log`; prior `9db5818a` passed 4/0 in 19s in
-`/tmp/updAG_socam_run_tests.log`; older runs are in
-`/tmp/updAF_socam_worktree_run_tests.log`, `/tmp/updAE_socam_run_tests.log`,
-`/tmp/updAD_socam_run_tests.log`, `/tmp/updAB_socam_run_tests.log`,
-`/tmp/updAA_socam_run_tests.log`, `/tmp/updAC_socam_run_tests.log`,
-`/tmp/updZ_socam_run_tests.log`, `/tmp/updY_socam_run_tests.log`,
-`/tmp/updX_socam_run_tests.log`, `/tmp/updW_socam_run_tests.log`,
-`/tmp/updV_socam_run_tests.log`, `/tmp/updU_socam_run_tests{,2,3}.log`);
-krypton-transmute HEAD is
+`/tmp/updAN_socam_run_tests.log`; prior `edd913c2` bounded 45s run hung at
+`smtp-client` in `/tmp/updAL_socam_run_tests.log`; `a9daf5e8` run hung at
+`smtp-client` in `/tmp/updAH_socam_run_tests.log`; older runs are in
+`/tmp/updAG_socam_run_tests.log`, `/tmp/updAF_socam_worktree_run_tests.log`,
+`/tmp/updAE_socam_run_tests.log`, `/tmp/updAD_socam_run_tests.log`,
+`/tmp/updAB_socam_run_tests.log`, `/tmp/updAA_socam_run_tests.log`,
+`/tmp/updAC_socam_run_tests.log`, `/tmp/updZ_socam_run_tests.log`,
+`/tmp/updY_socam_run_tests.log`, `/tmp/updX_socam_run_tests.log`,
+`/tmp/updW_socam_run_tests.log`, `/tmp/updV_socam_run_tests.log`,
+`/tmp/updU_socam_run_tests{,2,3}.log`); krypton-transmute HEAD is
 `43aa1490ef987cea0c60601025cca2d630940204` (clean-HEAD `scripts/test.sh` rc=0
 203 PASS / 0 FAIL, log `/tmp/updAF_transmute_test.log`; live uncommitted
 Thompson boot/AAVMF work verified by `make verify` 45/45 log
@@ -822,4 +842,4 @@ consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
 `PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
 by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 64 GiB free.
+`/tmp/solo10_meta.txt`). Disk floor: 65 GiB free.
