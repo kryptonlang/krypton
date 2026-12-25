@@ -11,7 +11,7 @@ because other-lane uncommitted `stdlib/kapsuleui/mail.k` is truncated (see
 §1). All 6 mail tests pass on clean HEAD; the frontend transitive-import
 duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 63 GiB free, above the 20 GiB floor.
+Disk: 65 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -506,6 +506,28 @@ Disk: 63 GiB free, above the 20 GiB floor.
    `300cb4c8abae33e4a0a26e449dda670ad5ff5c48f58faaf0c7eafbf980f48088`).
    KApp `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4` unchanged.
    Disk: 63 GiB free.
+
+   Next sweep 2026-12-24: Krypton unchanged at `9450a244` (code
+   `c7c7c1d4`; compiler/backend `e52cf6f1`; working tree retains known
+   other-lane `stdlib/kapsuleui/mail.k` edits), no propagation needed. Socam
+   HEAD unchanged at `e4b70ef3` (code `1e743f94`); live uncommitted Mail UI
+   changes in `src/socam/smtp.k` + `tests/test_smtp_client.k` were verified
+   with bounded 30s working-tree `tests/run_tests.sh`: rc=0 **4 passed / 0
+   failed** in 18s (log `/tmp/updAF_socam_worktree_run_tests.log`, sha256
+   `151482971e558b32c0651c66aefec9beedf20cfa7798af954a4cbb3985ae01e0`),
+   so the SMTP hang did not reproduce with those uncommitted changes (not
+   modified or committed here). Thompson-Kernel HEAD unchanged `57cbb7d`;
+   live uncommitted boot/AAVMF work (`uefi_boot.c`, `uefi_boot/`,
+   `scripts/build-aaavmf.sh`) verified with `make verify`: rc=0 **Passed 45
+   / Failed 0 / Total 45** (log `/tmp/updAF_kernel_make_verify.log`, sha256
+   `c9b8c2da447ca972390c0027632f24ce96f54b79df6be320f1dfcd3554548bcb`).
+   krypton-transmute advanced to `43aa1490ef987cea0c60601025cca2d630940204`
+   (`transmute: add signed App Store installer package`; added
+   `Krypton Transmute.pkg`, 2,892,268 bytes); clean-HEAD snapshot
+   `scripts/test.sh` rc=0 **203 PASS / 0 FAIL** in 27s (log
+   `/tmp/updAF_transmute_test.log`, sha256
+   `9e28f9d1ea29d7e1fb82d82243e4b6177e8a7f21f71f801f3cf744d475c72ac3`).
+   KApp `c6d2d32`, signwalk `6bb0ff4` unchanged. Disk: 65 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -750,10 +772,14 @@ are in `/tmp/updAC_socam_run_tests.log`, `/tmp/updAB_socam_run_tests.log`,
 `/tmp/updY_socam_run_tests.log`, `/tmp/updX_socam_run_tests.log`,
 `/tmp/updW_socam_run_tests.log`, `/tmp/updV_socam_run_tests.log`,
 `/tmp/updU_socam_run_tests{,2,3}.log`); krypton-transmute HEAD is
-`e3d4b7a1d3d187e34e899405ba5ccf314003ab0e` (clean-HEAD `scripts/test.sh` rc=0
-203 PASS / 0 FAIL, log `/tmp/updAE_transmute_test.log`); both are separate
-repos not consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture
-tests need `PORT=<fake server>`; strict-solo `check_macos_native` execution is
-blocked by continuous other-lane builds on this shared host (monitor logs
+`43aa1490ef987cea0c60601025cca2d630940204` (clean-HEAD `scripts/test.sh` rc=0
+203 PASS / 0 FAIL, log `/tmp/updAF_transmute_test.log`; live uncommitted
+Thompson boot/AAVMF work verified by `make verify` 45/45 log
+`/tmp/updAF_kernel_make_verify.log`; live uncommitted Socam SMTP changes
+verified by bounded working-tree `run_tests.sh` rc=0 4/0 log
+`/tmp/updAF_socam_worktree_run_tests.log`); both are separate repos not
+consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
+`PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
+by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 63 GiB free.
+`/tmp/solo10_meta.txt`). Disk floor: 65 GiB free.
