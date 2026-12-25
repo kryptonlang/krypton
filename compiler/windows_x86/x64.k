@@ -9349,7 +9349,7 @@ just run {
 
         let bsDos = emitDosHeader()
         let bsIatInfo = bsIatK32B + "\n" + "1" + "\n" + bsExpRva + "\n" + bsExpSz
-        let bsPEH = emitPEHeader(2, bsFullText, bsRdataSz, PE_TEXT_RVA2, bsRdataRvaB, bsEntryRva, bsImgSz, bsIatDescRvaB, bsIatTotalSzB, bsIatInfo, 3)
+        let bsPEH = emitPEHeader(2, bsFullText, bsRdataSz, PE_TEXT_RVA2, bsRdataRvaB, bsEntryRva, bsImgSz, bsIatDescRvaB, bsIatTotalSzB, bsIatInfo, 3, 0, 0, 0, 0)
         let bsTxtHdr = emitSectionHeader(".text", bsFullText, PE_TEXT_RVA2, bsTextFileSz, PE_TEXT_FILE_OFF, 536870944)
         // .rdata characteristics: 0xC0000040 = MEM_READ | MEM_WRITE | CNT_INITIALIZED_DATA
         // (was 0x40000040, MEM_READ only — needed write for the GC globals slot).
