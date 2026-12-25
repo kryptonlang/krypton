@@ -14,6 +14,7 @@ import "k:socam_linux/events"
 // ctx: whatever ctx the app wants carried through to the callback
 // (typically the app struct itself).
 func socamLinuxSetDelegate(app, ctx, handlerFn) {
+    if app == 0 || app == "" { emit 0 }
     app = setField(app, "delegate", handlerFn)
     app = setField(app, "delegateCtx", ctx)
     emit app
@@ -21,10 +22,16 @@ func socamLinuxSetDelegate(app, ctx, handlerFn) {
 
 // Return the current delegate or 0 if unset.
 func socamLinuxDelegate(app) {
-    emit getField(app, "delegate")
+    if app == 0 || app == "" { emit 0 }
+    let handler = getField(app, "delegate")
+    if handler == "" { emit 0 }
+    emit handler
 }
 
 // Return the current delegate context or 0 if unset.
 func socamLinuxDelegateContext(app) {
-    emit getField(app, "delegateCtx")
+    if app == 0 || app == "" { emit 0 }
+    let ctx = getField(app, "delegateCtx")
+    if ctx == "" { emit 0 }
+    emit ctx
 }

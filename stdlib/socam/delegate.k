@@ -17,12 +17,13 @@ import "k:choc_macos"
 //   func myCloseHandler(self, cmd, win) { emit 1 }
 // Returns the registered class pointer, or 0 on failure.
 func socamWindowDelegateClass(className, onCloseFn) {
+    if className == "" || onCloseFn == 0 { emit 0 }
     let c = chocClassNew(className)
     if c == 0 {
         // class already exists — look it up instead
         emit objc_lookUpClass(className)
     } else {
-        if chocClassAddMethod(c, "windowShouldClose:", funcptr(onCloseFn), "B@:@") == "0" { emit 0 }
+        if chocClassAddMethod(c, "windowShouldClose:", onCloseFn, "B@:@") == "0" { emit 0 }
         if objc_registerClassPair(c) == 0 { emit 0 }
         emit c
     }

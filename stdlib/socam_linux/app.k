@@ -73,10 +73,13 @@ func socamLinuxAppConnect() {
     emit app
 }
 
-// Close the Wayland connection.
+// Close the Wayland connection. Idempotent; refuses invalid handles/fds.
 func socamLinuxAppQuit(app) {
-    let fd = getField(app, "fd")
-    sockClose(fd)
+    if app == 0 || app == "" { emit 0 }
+    if toInt(getField(app, "closed")) == 1 { emit app }
+    let fd = toInt(getField(app, "fd"))
+    if fd > 2 { sockClose(fd) }
+    app = setField(app, "fd", 0 - 1)
     app = setField(app, "closed", 1)
     emit app
 }
@@ -87,7 +90,9 @@ func socamLinuxAppQuit(app) {
 // per frame, or in a blocking loop) — apps register their interest on the app
 // struct via socamLinuxOnEvent / socamLinuxSetDelegate.
 func socamLinuxAppPump(app) {
-    let fd = getField(app, "fd")
+    if app == 0 || app == "" { emit 0 }
+    let fd = toInt(getField(app, "fd"))
+    if fd <= 2 { emit 0 }
     let delegate = socamLinuxDelegate(app)
     let delegateCtx = socamLinuxDelegateContext(app)
 
@@ -99,7 +104,7 @@ func socamLinuxAppPump(app) {
         let obj = wlObject(eb, off)
         let op = wlOpcode(eb, off)
         let s = wlSize(eb, off)
-        if s < 8 { off = en }
+        if s < 8 || off + s > en { off = en }
         else {
             let wm = getField(app, "wm")
             if obj == wm && op == 0 {
@@ -108,10 +113,10 @@ func socamLinuxAppPump(app) {
                 continue
             }
             let handler = socamLinuxEventHandler(app, obj, op)
-            if handler != 0 {
+            if handler != 0 && handler != "" {
                 let ctx = socamLinuxEventContext(app, obj, op)
                 callPtr(handler, ctx, obj, op, off, s)
-            } else if delegate != 0 {
+            } else if delegate != 0 && delegate != "" {
                 callPtr(delegate, delegateCtx, obj, op, off, s)
             }
             off = off + s
@@ -126,21 +131,17 @@ func socamLinuxAppPump(app) {
 // on the app for the correct xdg_surface object id, then running the pump.
 // Use socamLinuxOnEvent + socamLinuxAppPump directly in new code.
 func socamLinuxAppDrain(app, win) {
+    if app == 0 || app == "" { emit 0 }
     if win == 0 {
-        // no window context — drain everything and count configures acked
-        let tries = 0
-        let acked = 0
-        while tries < 32 && acked == 0 {
-            tries += 1
-            acked = socamLinuxAppPump(app)
-        }
-        emit acked
+        // No window context: just pump one batch; callers with a window use
+        // the configure-ack path below.
+        emit socamLinuxAppPump(app)
     }
-    // window case: xdg_surface.configure handler is set by the window
+    if win == "" { emit 0 }
     let acked = 0
     let eb = bufNew(8192)
-    let fd = getField(app, "fd")
-    let nextId = getField(app, "nextId")
+    let fd = toInt(getField(app, "fd"))
+    if fd <= 2 { emit 0 }
     let tries = 0
     while tries < 32 && acked == 0 {
         tries += 1
@@ -151,7 +152,7 @@ func socamLinuxAppDrain(app, win) {
             let obj = wlObject(eb, off)
             let op = wlOpcode(eb, off)
             let s = wlSize(eb, off)
-            if s < 8 { off = en }
+            if s < 8 || off + s > en { off = en }
             else {
                 if obj == getField(app, "wm") && op == 0 {
                     wlPong(fd, getField(app, "wm"), wlU32(eb, off + 8))
@@ -190,28 +191,25 @@ func appidOf(title) {
 // WIN struct — module-level `let` state does not persist across imports.
 // Emits the updated win (caller must reassign), or 0 on failure.
 func socamLinuxAppRepaint(app, win, surf) {
-    if win == 0 || surf == 0 { emit 0 }
-    let fd = getField(app, "fd")
+    if app == 0 || app == "" || win == 0 || win == "" || surf == 0 || surf == "" { emit 0 }
+    let fd = toInt(getField(app, "fd"))
+    if fd <= 2 { emit 0 }
     let shm = getField(app, "shm")
+    let w = toInt(getField(win, "w"))
+    let h = toInt(getField(win, "h"))
+    if w <= 0 || h <= 0 || w > 65535 || h > 65535 { emit 0 }
+    if surfaceWidth(surf) < w || surfaceHeight(surf) < h { emit 0 }
     let wlSurf = getField(win, "surf")
-    let stride = getField(win, "w") * 4
-    let sz = stride * getField(win, "h")
+    let stride = w * 4
+    let sz = stride * h
 
     let nextId = getField(win, "nextId")
     if nextId == 0 { nextId = 100 }
     let poolId = nextId
     let bufId = nextId + 1
-    win = setField(win, "nextId", nextId + 2)
-
-    let prevBuf = getField(win, "prevBuf")
-    if prevBuf != 0 {
-        wlBufferDestroy(fd, prevBuf)
-        wlPoolDestroy(fd, getField(win, "prevPool"))
-        sockClose(getField(win, "prevMfd"))
-    }
 
     let m = memfdCreate(sz)
-    if m < 0 { sockClose(m); emit 0 }
+    if m < 0 { emit 0 }
     let px = mmapShared(m, sz)
     let src = surfaceBuffer(surf)
     let k = 0
@@ -221,11 +219,19 @@ func socamLinuxAppRepaint(app, win, surf) {
     }
 
     wlCreatePool(fd, shm, poolId, m, sz)
-    wlPoolCreateBuffer(fd, poolId, bufId, 0, getField(win, "w"), getField(win, "h"), stride, 1)
+    wlPoolCreateBuffer(fd, poolId, bufId, 0, w, h, stride, 1)
     wlSurfaceAttach(fd, wlSurf, bufId, 0, 0)
-    wlDamage(fd, wlSurf, 0, 0, getField(win, "w"), getField(win, "h"))
+    wlDamage(fd, wlSurf, 0, 0, w, h)
     wlCommit(fd, wlSurf)
 
+    let prevBuf = getField(win, "prevBuf")
+    if prevBuf != 0 {
+        wlBufferDestroy(fd, prevBuf)
+        wlPoolDestroy(fd, getField(win, "prevPool"))
+        sockClose(getField(win, "prevMfd"))
+    }
+
+    win = setField(win, "nextId", nextId + 2)
     win = setField(win, "prevBuf", bufId)
     win = setField(win, "prevPool", poolId)
     win = setField(win, "prevMfd", m)

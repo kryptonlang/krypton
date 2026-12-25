@@ -8,8 +8,12 @@ import "k:socam_linux/app"
 // Create a top-level Wayland surface + xdg toplevel, commit it.
 // Returns a window struct or 0 on failure.
 func socamLinuxWindowCreate(app, w, h, title) {
-    if app == 0 { emit 0 }
-    let fd = getField(app, "fd")
+    if app == 0 || app == "" { emit 0 }
+    let fd = toInt(getField(app, "fd"))
+    if fd <= 2 { emit 0 }
+    let iw = toInt(w)
+    let ih = toInt(h)
+    if iw <= 0 || ih <= 0 || iw > 65535 || ih > 65535 { emit 0 }
     let nextId = getField(app, "nextId")
     if nextId == 0 { nextId = 2 }
     let surf = nextId
@@ -19,14 +23,15 @@ func socamLinuxWindowCreate(app, w, h, title) {
     wlCreateSurface(fd, getField(app, "comp"), surf)
     wlGetXdgSurface(fd, getField(app, "wm"), xdgSurf, surf)
     wlGetToplevel(fd, xdgSurf, topId)
+    app = setField(app, "nextId", nextId + 3)
 
     let win = structNew()
     win = setField(win, "fd", fd)
     win = setField(win, "surf", surf)
     win = setField(win, "xdgS", xdgSurf)
     win = setField(win, "top", topId)
-    win = setField(win, "w", toInt(w))
-    win = setField(win, "h", toInt(h))
+    win = setField(win, "w", iw)
+    win = setField(win, "h", ih)
     win = setField(win, "app", app)
     win = setField(win, "title", title)
     win = setField(win, "appid", appidOf(title))
