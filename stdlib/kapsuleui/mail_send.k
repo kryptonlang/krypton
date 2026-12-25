@@ -7,7 +7,7 @@
 module kapsuleui_mail_send
 
 import "k:kapsuleui/mail"
-import "../../../socam/src/socam/smtp.k"
+import "../socam/smtp.ks"
 
 func mailAppSmtpConfig(app, host, port, user, pass) {
     app = setField(app, "smtpHost", host)
