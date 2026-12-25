@@ -4,7 +4,7 @@ KRYPTON 2.5.0 WINDOWS X86_64 GUEST GATE — FINAL EVIDENCE REPORT
 
 DATE: 2026-12-25
 GUEST: Windows 11 (1), UUID {7f8a52b5-1734-4827-8c23-2670ec75672e}
-MAC HOST DISK (raw): Filesystem 460Gi 13Gi 6.9Gi 66% /dev/disk3s1s1 /
+MAC HOST DISK (raw): Filesystem 460Gi 13Gi 8.7Gi 60% /dev/disk3s1s1 /
 MAC HOST SWAP: 8.8GB of 10GB used (88%), load avg 11-15
 OBJC TESTS: Excluded by design (test_objc_smoke, test_objk_full never touched)
 GATE SCOPE: 103 tests (pe_names.txt), 0 ObjC tests present
@@ -250,10 +250,10 @@ HOST-SIDE BUILD BLOCKERS
 ================================================================================
 
 BLOCKER 1 — Mac host disk below 20GiB floor:
-  df -h / → 6.9Gi available (BELOW 20GiB floor). Cannot perform builds.
+  df -h / → 8.7Gi available (BELOW 20GiB floor). Cannot perform builds.
   Raw output:
     Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
-    /dev/disk3s1s1   460Gi    13Gi   6.9Gi    66%    493k   72M    1%   /
+    /dev/disk3s1s1   460Gi    13Gi   8.7Gi    60%    493k   92M    1%   /
 
 BLOCKER 2 — kcc host build timeout (~450s per compilation):
   System swap: 8.8GB of 10GB used (88%), load avg 11-15
@@ -278,7 +278,7 @@ BLOCKER 2 — kcc host build timeout (~450s per compilation):
 GATE STATUS SUMMARY
 ================================================================================
 
-  Phase A (rerun gate suite): BLOCKED — host disk below floor (6.9Gi < 20Gi),
+  Phase A (rerun gate suite): BLOCKED — host disk below floor (8.7Gi < 20Gi),
     host build times out (~450s per compilation), guest execution fails
     (0xC000007B)
   Phase B (triage failures): BLOCKED — cannot run tests
@@ -298,8 +298,8 @@ GATE STATUS SUMMARY
       patched host (no host binary, disk below floor, kcc build timeout)
 
   Blocked items:
-    - Host disk: 6.9Gi available, below 20GiB floor (raw df -h /:
-      Filesystem 460Gi 13Gi 6.9Gi 66% /dev/disk3s1s1 /)
+    - Host disk: 8.7Gi available, below 20GiB floor (raw df -h /:
+      Filesystem 460Gi 13Gi 8.7Gi 60% /dev/disk3s1s1 /)
     - kcc host build: ~450s per compile due to 88% swap usage
     - Guest x64 emulation: missing, all PEs fail with 0xC000007B
 
