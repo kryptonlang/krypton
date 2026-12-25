@@ -325,6 +325,12 @@ func wlSetAppId(fd, topId, appid) {
 func wlCommit(fd, surfId)          { emit _wlSend0(fd, surfId, 6) }            // wl_surface.commit
 func wlAckConfigure(fd, xdgSurfId, serial) { emit _wlSend1(fd, xdgSurfId, 4, serial) } // xdg_surface.ack_configure
 func wlPong(fd, wmId, serial)      { emit _wlSend1(fd, wmId, 3, serial) }      // xdg_wm_base.pong
+// Object destruction (opcode 0 on each interface). Destroy children before
+// their parents: xdg_toplevel, then xdg_surface, then wl_surface. Buffers and
+// their shm pools are destroyed with wlBufferDestroy/wlPoolDestroy below.
+func wlToplevelDestroy(fd, topId)      { emit _wlSend0(fd, topId, 0) }       // xdg_toplevel.destroy
+func wlXdgSurfaceDestroy(fd, xdgSurfId) { emit _wlSend0(fd, xdgSurfId, 0) }  // xdg_surface.destroy
+func wlSurfaceDestroy(fd, surfId)      { emit _wlSend0(fd, surfId, 0) }      // wl_surface.destroy
 
 // wl_surface.attach (opcode 1): object buffer, int x, int y  (3 args)
 func wlSurfaceAttach(fd, surfId, bufId, x, y) {

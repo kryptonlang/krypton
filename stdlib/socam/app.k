@@ -16,8 +16,13 @@ func socamAppShared() {
     emit app
 }
 func socamAppSetPolicy(app, policy) {
+    if app == 0 || app == "" { emit 0 }
     let ptr = getField(app, "ptr")
-    msg_1(ptr, "setActivationPolicy:", policy)
+    if ptr == 0 || ptr == "" { emit 0 }
+    let p = toInt(policy)
+    // NSApplicationActivationPolicyRegular=0, Accessory=1, Prohibited=2.
+    if p < 0 || p > 2 { emit 0 }
+    msg_1(ptr, "setActivationPolicy:", p)
     emit app
 }
 func socamAppFinishLaunching(app) {

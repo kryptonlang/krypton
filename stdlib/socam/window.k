@@ -10,14 +10,26 @@ import "k:objk"
 import "k:choc_macos"
 import "k:kapsuleui/geometry"
 
+// Validate a positive bounded pixel dimension (1..65535).
+func _socamDimOk(v) {
+    let n = toInt(v)
+    if n <= 0 || n > 65535 { emit 0 }
+    emit 1
+}
+
 // Create an NSWindow with the given content rect and default style.
 // x,y,w,h are integers (CGFloat on arm64 — both are 64-bit).
 // styleMask defaults to titled|closable|miniaturizable|resizable = 15.
+// Rejects non-positive/oversized dimensions or an overlong title (returns 0).
 func socamWindowCreate(x, y, w, h, title) {
+    if _socamDimOk(w) == 0 || _socamDimOk(h) == 0 { emit 0 }
+    if len(title) > 1024 { emit 0 }
     let mask = 15
     let raw = msg(cls("NSWindow"), "alloc")
+    if raw == 0 { emit 0 }
     let win = msg_rect(raw, "initWithContentRect:styleMask:backing:defer:",
         toInt(x), toInt(y), toInt(w), toInt(h), mask, 2, 0)
+    if win == 0 { emit 0 }
     if title != "" { msg_1(win, "setTitle:", nsString(title)) }
     emit win
 }
@@ -25,9 +37,12 @@ func socamWindowCreate(x, y, w, h, title) {
 func socamWindowShow(win, app) { chocShow(win, app) }
 // Attach a Metal layer to the window's content view at the given size.
 func socamWindowAttachMetalLayer(win, w, h) {
+    if win == 0 || win == "" { emit 0 }
+    if _socamDimOk(w) == 0 || _socamDimOk(h) == 0 { emit 0 }
     let cv = msg(win, "contentView")
     if cv == 0 { emit 0 }
     let layer = msg(msg(cls("CAMetalLayer"), "alloc"), "init")
+    if layer == 0 { emit 0 }
     msg_d2(layer, "setDrawableSize:", toInt(w), toInt(h))
     msg_1(cv, "setWantsLayer:", 1)
     msg_1(cv, "setLayer:", layer)
@@ -66,14 +81,43 @@ func socamGlassAttach(cv, view, anchor) {
     emit "1"
 }
 
+// Remove only glass views previously attached by socamWindowGlassV, identified
+// by the kr.socam.glass NSUserInterfaceItemIdentifier. User content is kept.
+func _socamGlassRemove(cv) {
+    let subs = msg(cv, "subviews")
+    if subs == 0 { emit "1" }
+    let n = msg(subs, "count")
+    let i = 0
+    while i < n {
+        let sv = msg_1(subs, "objectAtIndex:", i)
+        let ident = msg(sv, "identifier")
+        if ident != 0 {
+            if msg_1(ident, "isEqualToString:", nsString("kr.socam.glass")) == 1 {
+                msg(sv, "removeFromSuperview")
+            }
+        }
+        i += 1
+    }
+    emit "1"
+}
+
 // Variant 0 = A (control), 1 = B (vibrant sidebar), 2 = C (frosted header).
 // Variants differ only in light mode; dark composition is identical.
+// dark must be 0 (light) or 1 (dark); variant must be 0..2; dimensions must be
+// positive and bounded. Idempotent: prior glass views are removed before the
+// new stack is attached, so repeated calls never stack duplicate layers.
 func socamWindowGlassV(win, w, h, dark, variant) {
+    if win == 0 || win == "" { emit "0" }
+    if _socamDimOk(w) == 0 || _socamDimOk(h) == 0 { emit "0" }
+    let d = toInt(dark)
+    if d != 0 && d != 1 { emit "0" }
+    let varN = toInt(variant)
+    if varN < 0 || varN > 2 { emit "0" }
     // variant is retained for API callers; the ice recipe is chosen by
     // appearance: dark = true black ice, light = darker silver (chromic
     // metallic), never bright white. Both use the same blurred material
     // so the ice reads as glass over the window behind it.
-    let isDark = toInt(dark) == 1
+    let isDark = d == 1
     // Smoke veil alpha: translucent black in dark so the underlying blur
     // shows through (visible glass, never a flat fill); silver in light.
     let veilA = 64
@@ -99,6 +143,8 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     msg_1(win, "setTitlebarAppearsTransparent:", 1)
     let cv = socamWindowContentView(win)
     if cv == 0 { emit "0" }
+    // Drop any previous glass stack first (keeps repeated calls idempotent).
+    let _ = _socamGlassRemove(cv)
     // Existing content (controls, panes) must stay above the glass stack.
     let existing = msg(cv, "subviews")
     let anchor = 0
@@ -108,6 +154,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     let hh = toInt(h) + 52
     let vib = msg_frame(msg(cls("NSVisualEffectView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
     if vib == 0 { emit "0" }
+    msg_1(vib, "setIdentifier:", nsString("kr.socam.glass"))
     // Kryptic Ice glass: one blurred material in both appearances so the
     // ice reads as glass over the window behind it, never flat shading.
     msg_1(vib, "setMaterial:", 21)
@@ -118,7 +165,8 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     socamGlassAttach(cv, vib, anchor)
     // Smoke veil over the blurred backdrop.
     let veil = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
-    if veil == 0 { emit "1" }
+    if veil == 0 { let _ = _socamGlassRemove(cv)  emit "0" }
+    msg_1(veil, "setIdentifier:", nsString("kr.socam.glass"))
     msg_1(veil, "setWantsLayer:", 1)
     let smoke = 0
     if isDark == 1 {
@@ -138,6 +186,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     // the specular sweep that reads as glass over the blur.
     let sheen = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
     if sheen != 0 {
+        msg_1(sheen, "setIdentifier:", nsString("kr.socam.glass"))
         msg_1(sheen, "setWantsLayer:", 1)
         let grad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
         msg_frame(grad, "setFrame:", 0, 0, toInt(w), hh)
@@ -159,6 +208,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     let fadeH = 140
     let fade = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, hh - fadeH, toInt(w), fadeH)
     if fade != 0 {
+        msg_1(fade, "setIdentifier:", nsString("kr.socam.glass"))
         msg_1(fade, "setWantsLayer:", 1)
         let fgrad = msg(msg(cls("CAGradientLayer"), "alloc"), "init")
         msg_frame(fgrad, "setFrame:", 0, 0, toInt(w), fadeH)
@@ -184,7 +234,12 @@ func socamWindowGlassV(win, w, h, dark, variant) {
 }
 
 func socamWindowIce(win, w, h, dark, reduced) {
+    if win == 0 || win == "" { emit "0" }
+    if _socamDimOk(w) == 0 || _socamDimOk(h) == 0 { emit "0" }
     let pinned = toInt(dark)
+    if pinned < 0 || pinned > 2 { emit "0" }
+    let red = toInt(reduced)
+    if red != 0 && red != 1 { emit "0" }
     // Pin the appearance unless the caller wants system-follow.
     if pinned == 0 {
         msg_1(win, "setAppearance:", msg_1(cls("NSAppearance"), "appearanceNamed:", nsString("NSAppearanceNameAqua")))
@@ -207,7 +262,9 @@ func socamWindowIce(win, w, h, dark, reduced) {
         effDark = 1
         if msg_1(eff, "isEqualToString:", nsString("NSAppearanceNameAqua")) == 1 { effDark = 0 }
     }
-    if toInt(reduced) == 1 {
+    if red == 1 {
+        let rcv = socamWindowContentView(win)
+        if rcv != 0 { let _ = _socamGlassRemove(rcv) }
         msg_1(win, "setOpaque:", 1)
         msg_1(win, "setBackgroundColor:", okGlassColor(glassRaised(effDark)))
         emit "1"

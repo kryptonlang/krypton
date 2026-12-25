@@ -33,7 +33,25 @@ func _chomp(s) {
     emit substring(s, lo, hi)
 }
 
-func _q(s) { emit "\"" + s + "\"" }
+// Shell-safe argument quoting. POSIX: single quotes with '\'' for embedded
+// single quotes (no $/`/\ expansion or command injection). Windows cmd.exe:
+// double quotes with embedded double quotes doubled.
+func _q(s) {
+    if _isWin() == "1" {
+        emit "\"" + replace(s, "\"", "\"\"") + "\""
+    }
+    let sb = sbNew()
+    sb = sbAppend(sb, "'")
+    let i = 0
+    while i < len(s) {
+        let c = s[i]
+        if c == "'" { sb = sbAppend(sb, "'\\''") }
+        else { sb = sbAppend(sb, c) }
+        i += 1
+    }
+    sb = sbAppend(sb, "'")
+    emit sbToString(sb)
+}
 func _ok(cmd) { emit _chomp(exec("( " + cmd + " ) >/dev/null 2>&1 && echo 1 || echo 0")) }
 
 func _isWin() {

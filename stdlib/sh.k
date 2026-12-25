@@ -32,8 +32,26 @@ func _chomp(s) {
     emit substring(s, lo, hi)
 }
 
-// q(s): wrap a string in double quotes for safe use in a command.
-func q(s) { emit "\"" + s + "\"" }
+// q(s): quote one argument for safe use in a command. POSIX shells use
+// single quotes with '\'' for embedded single quotes, so $, `, \, !, spaces
+// and metacharacters are literal and cannot split or inject commands. On
+// Windows cmd.exe, wrap in double quotes and double embedded double quotes.
+func q(s) {
+    if _isWin() == "1" {
+        emit "\"" + replace(s, "\"", "\"\"") + "\""
+    }
+    let sb = sbNew()
+    sb = sbAppend(sb, "'")
+    let i = 0
+    while i < len(s) {
+        let c = s[i]
+        if c == "'" { sb = sbAppend(sb, "'\\''") }
+        else { sb = sbAppend(sb, c) }
+        i += 1
+    }
+    sb = sbAppend(sb, "'")
+    emit sbToString(sb)
+}
 
 func _isWin() {
     if environ("OS") == "Windows_NT" { emit "1" }

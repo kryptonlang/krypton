@@ -132,12 +132,14 @@ func socamLinuxAppPump(app) {
 // Use socamLinuxOnEvent + socamLinuxAppPump directly in new code.
 func socamLinuxAppDrain(app, win) {
     if app == 0 || app == "" { emit 0 }
-    if win == 0 {
-        // No window context: just pump one batch; callers with a window use
-        // the configure-ack path below.
-        emit socamLinuxAppPump(app)
-    }
-    if win == "" { emit 0 }
+    // Drain is specifically the configure-ack path: it returns 1 only after
+    // xdg_surface.configure was acknowledged. It needs a window to identify
+    // the xdg_surface, so reject missing/empty windows instead of overloading
+    // socamLinuxAppPump's liveness return (1 = bytes received) as an ack.
+    // Callers that only want to pump events call socamLinuxAppPump directly.
+    if win == 0 || win == "" { emit 0 }
+    let xdg = getField(win, "xdgS")
+    if xdg == 0 || xdg == "" { emit 0 }
     let acked = 0
     let eb = bufNew(8192)
     let fd = toInt(getField(app, "fd"))
@@ -157,8 +159,8 @@ func socamLinuxAppDrain(app, win) {
                 if obj == getField(app, "wm") && op == 0 {
                     wlPong(fd, getField(app, "wm"), wlU32(eb, off + 8))
                 }
-                else if obj == getField(win, "xdgS") && op == 0 {
-                    wlAckConfigure(fd, getField(win, "xdgS"), wlU32(eb, off + 8))
+                else if obj == xdg && op == 0 {
+                    wlAckConfigure(fd, xdg, wlU32(eb, off + 8))
                     acked = 1
                 }
                 off = off + s
@@ -228,7 +230,8 @@ func socamLinuxAppRepaint(app, win, surf) {
     if prevBuf != 0 {
         wlBufferDestroy(fd, prevBuf)
         wlPoolDestroy(fd, getField(win, "prevPool"))
-        sockClose(getField(win, "prevMfd"))
+        let oldMfd = toInt(getField(win, "prevMfd"))
+        if oldMfd > 2 { sockClose(oldMfd) }
     }
 
     win = setField(win, "nextId", nextId + 2)

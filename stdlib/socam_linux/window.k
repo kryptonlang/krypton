@@ -58,9 +58,36 @@ func socamLinuxWindowSetTitle(win, title) {
     emit win
 }
 
-// Mark the window as closed.
+// Close the window and tear down its Wayland objects in protocol order:
+// xdg_toplevel -> xdg_surface -> wl_surface, then the last committed
+// wl_buffer/wl_shm_pool and its memfd. Handles are cleared and the call is
+// idempotent: a second close sends no requests. An invalid/closed fd still
+// marks the handle closed but cannot send wire requests.
 func socamLinuxWindowClose(win) {
-    if win == 0 { emit 0 }
+    if win == 0 || win == "" { emit 0 }
+    if toInt(getField(win, "closed")) == 1 { emit win }
+    let fd = toInt(getField(win, "fd"))
+    let canSend = fd > 2
+    if canSend {
+        let top = getField(win, "top")
+        if top != 0 && top != "" { wlToplevelDestroy(fd, top) }
+        let xdgS = getField(win, "xdgS")
+        if xdgS != 0 && xdgS != "" { wlXdgSurfaceDestroy(fd, xdgS) }
+        let surf = getField(win, "surf")
+        if surf != 0 && surf != "" { wlSurfaceDestroy(fd, surf) }
+        let prevBuf = getField(win, "prevBuf")
+        if prevBuf != 0 && prevBuf != "" { wlBufferDestroy(fd, prevBuf) }
+        let prevPool = getField(win, "prevPool")
+        if prevPool != 0 && prevPool != "" { wlPoolDestroy(fd, prevPool) }
+    }
+    let prevMfd = toInt(getField(win, "prevMfd"))
+    if prevMfd > 2 { sockClose(prevMfd) }
+    win = setField(win, "top", 0)
+    win = setField(win, "xdgS", 0)
+    win = setField(win, "surf", 0)
+    win = setField(win, "prevBuf", 0)
+    win = setField(win, "prevPool", 0)
+    win = setField(win, "prevMfd", 0)
     win = setField(win, "closed", 1)
     emit win
 }
