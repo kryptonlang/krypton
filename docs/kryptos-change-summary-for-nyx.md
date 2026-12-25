@@ -1,23 +1,22 @@
 # Kryptos-facing change summary for Nyx — 2026-12-24
 
 Prepared by: compiler lane (macos scripting. → Compiler), Krypton repo.
-Source state: `main` @ `3f4238ee` (stdlib: socam delegate/Linux validation and
-kapsuleui mail restore + `mail_send.k` split; latest compiler/backend code
-`c7c7c1d4` / `e52cf6f1`; macOS frontend `4fd16c81e`, 2026-12-24); updated
-stdlib propagated to Kryptos `/usr/local/krypton` and all 150 stdlib paths
-match HEAD `3f4238ee`. macOS native gate at clean HEAD `3f4238ee`:
-**86 passed / 0 failed / 17 skipped** (rc=0, log
-`/tmp/updAO_krypton_native.log`, sha256
-`b5e1cf1684cd00f230f055afb7fa0e7b288ebf65755c4b5b62af8589030edcc0`,
-logs `/tmp/check_macos_native.U2zMs7`); earlier clean-HEAD snapshot at
-`7ee4ef2a` was also 86/0/17 (`/tmp/check_macos_native.blRv70`). The live
-working tree carries further uncommitted other-lane edits (`stdlib/fsx.k`,
-`stdlib/sh.k`, `stdlib/socam*`, `stdlib/wayland.k`,
-`compiler/windows_x86/x64.k`) that are not propagated. All 6 mail tests pass
-on clean HEAD; the frontend transitive-import duplicate-emission bug was
-fixed (`4b6b21ee1`).
+Source state: `main` @ `68eeb1b6d` (stdlib: socam app/window input
+validation, unique close delegates, Wayland teardown, safe shell quoting;
+latest compiler/backend code `c7c7c1d4` / `e52cf6f1`; macOS frontend
+`4fd16c81e`, 2026-12-24); updated stdlib propagated to Kryptos
+`/usr/local/krypton` and all 150 stdlib paths match HEAD `68eeb1b6d`. macOS
+native gate at clean HEAD `68eeb1b6d`: **86 passed / 0 failed / 17 skipped**
+(rc=0, log `/tmp/updAR_krypton_native.log`, sha256
+`99222633ee9697555b4a663ec43e43751a9f11db4dd539396167a67fa3bd2505`,
+logs `/tmp/check_macos_native.E30yRE`). The live working tree carries
+further uncommitted other-lane edits (e.g. `stdlib/kapsuleui/mail_send.k`,
+`compiler/windows_x86/x64.k`, untracked `stdlib/kapsuleui/mail.k.new`/
+`crystal.k`) that are not propagated. All 6 mail tests pass on clean HEAD;
+the frontend transitive-import duplicate-emission bug was fixed
+(`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 66 GiB free, above the 20 GiB floor.
+Disk: 61 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -626,6 +625,47 @@ Disk: 66 GiB free, above the 20 GiB floor.
    `/tmp/updAO_socam_run_tests.log`, same sha). KApp `c6d2d32`,
    Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
    `43aa1490` unchanged. Disk: 66 GiB free.
+
+   Next sweep 2026-12-24: Krypton advanced to
+   `68eeb1b6d0e3573803039e107466f9fcd009b34d` (`socam stdlib: validate
+   app/window inputs, unique close delegates, Wayland teardown, safe shell
+   quoting`, 8 stdlib files +180/-30; no compiler/frontend/backend changes).
+   Propagated all 8 changed stdlib files to `/usr/local/krypton`:
+   150/150 stdlib paths match HEAD (`fsx.k` `ca345d45…`, `sh.k` `7841525a…`,
+   `socam/app.k` `4cfc7b11…`, `socam/delegate.k` `cd615a0f…`,
+   `socam/window.k` `79028137…`, `socam_linux/app.k` `db5c2ba7…`,
+   `socam_linux/window.k` `02d073b2…`, `wayland.k` `fded61f3…`). Clean-HEAD
+   verification at `68eeb1b6d`: macOS native gate rc=0 **86 passed / 0 failed
+   / 17 skipped** (log `/tmp/updAR_krypton_native.log`, sha256 `99222633…`);
+   Kryptos chain green: inline-asm e2e 9/0, freestanding e2e 9/0, PE/EFI wrap
+   rc=0, inline-asm 40/0, freestanding 27/0, pte/uefi 8/0, KASH 20/0, `make
+   verify` 45/45, kapp sandbox 30/0, wak 38/0, fsck-drift 102/0, rollback
+   32/0, studio-index 14/0, driver contracts rc=0 (logs `/tmp/updAR_*`).
+   Socam advanced `c678f95d` → `7a56daa4` (new tracked
+   `src/core/{bridge,repl,scaffold}.k`, `src/examples/socam_macos_smoke.k`,
+   `src/tests/{test_socam,test_socam_bridge}.k` + fixture, +725 lines) →
+   `f695ff36` (bridge test passes `SOCAM_REPLY_PATH` explicitly) →
+   `ada08cbd` (docs-only checklist/findings close-out) →
+   **`1dd241319dc105fa4f3d009f813106b8d58f59b9`** (updater fix: `socam:
+   track source dependencies required by committed tests/examples`,
+   force-added 10 previously `.gitignore`d source files — `src/bin/socam.k`,
+   `src/core/{assistance,dispatch,gen,pack,watch}.k`,
+   `src/socam/{geometry,layout,dirtyrect,view}.k` +1694 lines — flagged for
+   the Socam audit/tests lane). At `f695ff36` the stack suite passed 4/0
+   (19s) but the newly committed `test_socam.k` and `test_socam_bridge.k`
+   failed clean-HEAD rc=1 because `src/bin/socam.k` and its deps were
+   ignored by `.gitignore` `src/` (working tree passed both, rc=0). Clean-HEAD
+   at `1dd24131`: `test_imap_client.k` build rc=0
+   (`/tmp/updAS_imap_build.log`, sha256 `09cec564…`), run rc=0 **82 PASS /
+   0 FAIL** (`/tmp/updAS_imap_run.log`, sha256 `ae8527a9…`); bounded
+   `tests/run_tests.sh` rc=0 **4 passed / 0 failed** in 38s (log
+   `/tmp/updAS_socam_run_tests.log`, sha256 `15148297…`); `test_socam.k`
+   build rc=0 (`6da22ec1…`) run rc=0 **PASS socam smoke**
+   (`/tmp/updAS_test_socam_run.log`, sha256 `652f71df…`); `test_socam_bridge.k`
+   build rc=0 (`1e608d59…`) run rc=0 **PASS socam bridge round-trip**
+   (`/tmp/updAS_test_socam_bridge_run.log`, sha256 `65ae884a…`). KApp
+   `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`,
+   krypton-transmute `43aa1490` unchanged. Disk: 61 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -848,11 +888,12 @@ Other repos:
 
 ## 7. Exact next step
 
-Kryptos `/usr/local/krypton` is current with Krypton HEAD `3f4238ee`
+Kryptos `/usr/local/krypton` is current with Krypton HEAD `68eeb1b6d`
 (latest compiler/Windows backend code `e52cf6f1`; macOS frontend
 `4fd16c81e`; driver/seed/frontend/host/stdlib/web synced, all 150 stdlib
 paths match HEAD; `compile.k` `a3c70820…`, seed/kcc-arm64 `aa7ff2ee…`,
-`stdlib/script.k` `bc541d6b…`, `fsx.k` `6f17fca2…`; hashes above).
+`stdlib/script.k` `bc541d6b…`, `fsx.k` `ca345d45…`, `sh.k` `7841525a…`;
+hashes above).
 Kryptos-side verification is green at this code state: macOS native gate
 86/0/17 rc=0, kernel `make verify` 45/45, KASH 20/20, inline-asm/freestanding/
 PE/KASH chain green, kapp sandbox 30/0, wak 38/0, fsck-drift 102/0,
@@ -860,13 +901,16 @@ rollback 32/0, studio-index 14/0. Remaining external items are not in this
 lane's edited files: macOS closure slice fails (`closure_two_arg` rc=139,
 `closures` rc=139, `lambda_higher`/`lambda_native` rc=138, all 0-byte output)
 and raw-memory tests fail to build on macOS (`rawAlloc` unknown); reported to
-owning lane; socam HEAD is `c678f95d59d3b83480624afbbd7d7309eba38998` (code
-`8e0e117a`; clean-HEAD snapshot `test_imap_client.k` 82/0; bounded 45s
-`tests/run_tests.sh` rc=0 4/0 in 20s, log `/tmp/updAP_socam_run_tests.log`;
-previous `2125dcce` snapshot also passed 4/0 in 22s, log
-`/tmp/updAO_socam_run_tests.log`; earlier pre-fix hangs at `smtp-client` in
-`/tmp/updAN_socam_run_tests.log`, `/tmp/updAL_socam_run_tests.log`,
-`/tmp/updAH_socam_run_tests.log`; older runs are in
+owning lane; socam HEAD is `1dd241319dc105fa4f3d009f813106b8d58f59b9` (code
+`8e0e117a` + tracked `src/bin/socam.k` and core/socam deps; clean-HEAD
+`test_imap_client.k` 82/0; `tests/run_tests.sh` rc=0 4/0 in 38s log
+`/tmp/updAS_socam_run_tests.log`; `test_socam.k` rc=0 PASS and
+`test_socam_bridge.k` rc=0 PASS; earlier clean-HEAD stack passes at
+`c678f95d`/`2125dcce`: logs `/tmp/updAP_socam_run_tests.log`,
+`/tmp/updAO_socam_run_tests.log`, `/tmp/updAQ_socam_run_tests.log`; earlier
+pre-fix hangs at `smtp-client` in `/tmp/updAN_socam_run_tests.log`,
+`/tmp/updAL_socam_run_tests.log`, `/tmp/updAH_socam_run_tests.log`; older
+runs are in
 `/tmp/updAG_socam_run_tests.log`, `/tmp/updAF_socam_worktree_run_tests.log`,
 `/tmp/updAE_socam_run_tests.log`, `/tmp/updAD_socam_run_tests.log`,
 `/tmp/updAB_socam_run_tests.log`, `/tmp/updAA_socam_run_tests.log`,
@@ -884,4 +928,4 @@ consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture tests need
 `PORT=<fake server>`; strict-solo `check_macos_native` execution is blocked
 by continuous other-lane builds on this shared host (monitor logs
 `/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 66 GiB free.
+`/tmp/solo10_meta.txt`). Disk floor: 61 GiB free.
