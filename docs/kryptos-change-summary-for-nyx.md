@@ -401,7 +401,12 @@ Disk: 56 GiB free, above the 20 GiB floor.
    `7630f4a86646831d1b230558d02c9f55f0a7591527b5cd9db7d05b7bc514483b`);
    SMTP hang reproduces again for the mail lane. KApp `c6d2d32`,
    Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
-   `aeaf72a` unchanged. Disk: 56 GiB free.
+   `aeaf72a` unchanged. Second-sweep check saw a docs-only Socam commit
+   `cd463086dd54c34130017fa8907f857b2462ff7a` (`docs: socam mail audit
+   Update 15 (2a5927b re-verify, suite counts, dirty smtp.k M1-M6 check)`,
+   only `docs/socam_mail_audit_and_m1_m6_reverify.md` +80 lines); Socam HEAD
+   is now `cd463086`, code unchanged at `2a5927bb`, no new tests required.
+   Disk: 56 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -637,9 +642,9 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `2a5927bb6fe86642db278d402c3354c995f3a94e` (clean-HEAD snapshot
-`test_imap_client.k` 67/0; `tests/run_tests.sh` rc=124 at 60s timeout after
-`PASS imap-client`, hung at `smtp-client`, log
+socam HEAD is `cd463086dd54c34130017fa8907f857b2462ff7a` (code `2a5927bb`;
+clean-HEAD snapshot `test_imap_client.k` 67/0; `tests/run_tests.sh` rc=124
+at 60s timeout after `PASS imap-client`, hung at `smtp-client`, log
 `/tmp/updZ_socam_run_tests.log`; prior `2277dc4f` passed 4/0 in 23s, log
 `/tmp/updY_socam_run_tests.log`; earlier `e20f87b0`/`be7d14c3`/`f94c0e82`
 runs are in `/tmp/updX_socam_run_tests.log`,
