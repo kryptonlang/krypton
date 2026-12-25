@@ -11,7 +11,7 @@ because other-lane uncommitted `stdlib/kapsuleui/mail.k` is truncated (see
 §1). All 6 mail tests pass on clean HEAD; the frontend transitive-import
 duplicate-emission bug was fixed (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 56 GiB free, above the 20 GiB floor.
+Disk: 61 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -407,6 +407,25 @@ Disk: 56 GiB free, above the 20 GiB floor.
    only `docs/socam_mail_audit_and_m1_m6_reverify.md` +80 lines); Socam HEAD
    is now `cd463086`, code unchanged at `2a5927bb`, no new tests required.
    Disk: 56 GiB free.
+
+   Next sweep 2026-12-24: Krypton unchanged at `4cab4f08` (code
+   `c7c7c1d4`; compiler/backend `e52cf6f1`), no propagation needed. Socam
+   advanced to `068f0b4f661bc86e758d2ae4efcaea62ab16b118` via `312ff398`
+   (`socam imap tests: survive malformed message sets in fake server`;
+   `tests/fake_imap_server.py` validates numeric/`*` msgsets and guards the
+   accept loop; `tests/test_imap_client.k` adds malformed STORE/MOVE checks)
+   and docs-only `068f0b4f` (`docs: socam mail audit Update 16`). Clean-HEAD
+   snapshot `test_imap_client.k`: build rc=0 (`/tmp/updAA_imap_build.log`,
+   sha256 `8ece4c654bed12c0e70049226faf144d25a17394138dd5f5c67d9a37f0eb9e79`);
+   run rc=0 **70 PASS / 0 FAIL** (`/tmp/updAA_imap_run.log`, sha256
+   `384c216add1cbbbb75d2b1ed5984426091d8fc0357ec249647e0dfd29fe28ff2`).
+   Clean-HEAD `tests/run_tests.sh`: rc=0 **4 passed / 0 failed** in 29s (log
+   `/tmp/updAA_socam_run_tests.log`, sha256
+   `151482971e558b32c0651c66aefec9beedf20cfa7798af954a4cbb3985ae01e0`);
+   SMTP hang did not reproduce on this run (earlier
+   `/tmp/updZ_socam_run_tests.log` rc=124 at `smtp-client`). KApp `c6d2d32`,
+   Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, krypton-transmute
+   `aeaf72a` unchanged. Disk: 61 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -642,16 +661,17 @@ clean-HEAD native gate 86/0/17 rc=0, working tree 80/6/20 rc=1); macOS
 closure slice fails (`closure_two_arg` rc=139, `closures` rc=139,
 `lambda_higher`/`lambda_native` rc=138, all 0-byte output) and raw-memory
 tests fail to build on macOS (`rawAlloc` unknown); reported to owning lane;
-socam HEAD is `cd463086dd54c34130017fa8907f857b2462ff7a` (code `2a5927bb`;
-clean-HEAD snapshot `test_imap_client.k` 67/0; `tests/run_tests.sh` rc=124
-at 60s timeout after `PASS imap-client`, hung at `smtp-client`, log
-`/tmp/updZ_socam_run_tests.log`; prior `2277dc4f` passed 4/0 in 23s, log
-`/tmp/updY_socam_run_tests.log`; earlier `e20f87b0`/`be7d14c3`/`f94c0e82`
-runs are in `/tmp/updX_socam_run_tests.log`,
-`/tmp/updW_socam_run_tests.log`, `/tmp/updV_socam_run_tests.log`,
-`/tmp/updU_socam_run_tests{,2,3}.log`) and signwalk is a separate repo,
-neither consumed by `/usr/local/krypton`; the 3 Socam fake-server fixture
-tests need `PORT=<fake server>`; strict-solo `check_macos_native` execution is
-blocked by continuous other-lane builds on this shared host (monitor logs
-`/tmp/solo5_monitor.log`, `/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`,
-`/tmp/solo10_meta.txt`). Disk floor: 56 GiB free.
+socam HEAD is `068f0b4f661bc86e758d2ae4efcaea62ab16b118` (code `312ff398`;
+clean-HEAD snapshot `test_imap_client.k` 70/0; `tests/run_tests.sh` rc=0 4/0
+in 29s, log `/tmp/updAA_socam_run_tests.log`; earlier
+`2a5927bb`/`cd463086` reproduced rc=124 at `smtp-client` in
+`/tmp/updZ_socam_run_tests.log`; `2277dc4f` passed 4/0 in 23s in
+`/tmp/updY_socam_run_tests.log`; older runs in
+`/tmp/updX_socam_run_tests.log`, `/tmp/updW_socam_run_tests.log`,
+`/tmp/updV_socam_run_tests.log`, `/tmp/updU_socam_run_tests{,2,3}.log`) and
+signwalk is a separate repo, neither consumed by `/usr/local/krypton`; the 3
+Socam fake-server fixture tests need `PORT=<fake server>`; strict-solo
+`check_macos_native` execution is blocked by continuous other-lane builds on
+this shared host (monitor logs `/tmp/solo5_monitor.log`,
+`/tmp/solo7_monitor.log`, `/tmp/solo9_meta.txt`, `/tmp/solo10_meta.txt`).
+Disk floor: 61 GiB free.
