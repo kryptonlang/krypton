@@ -177,12 +177,14 @@ echo "465 rc=${PIPESTATUS[0]}"
 
 ## GATED — post-eligibility (NOT in this run sheet; ~mid-Jan 2027)
 
+**Precondition gate:** `PORT25_ELIGIBLE=1` must be set in the environment before any post-eligibility step is executed. Without this variable, G.1 and G.2 are blocked.
+
 The following are explicitly separated and gated until InterServer eligibility (~mid-Jan 2027). Do not execute in this slice.
 
 | # | Step | Gate |
 |---|------|------|
-| G.1 | Outbound port 25 test (external relay) | InterServer eligibility ~mid-Jan 2027 |
-| G.2 | Open-relay test (must fail/deny relay) | InterServer eligibility ~mid-Jan 2027 |
+| G.1 | Outbound port 25 test (external relay) | `PORT25_ELIGIBLE=1` AND InterServer eligibility ~mid-Jan 2027 |
+| G.2 | Open-relay test (must fail/deny relay) | `PORT25_ELIGIBLE=1` AND InterServer eligibility ~mid-Jan 2027 |
 
 ---
 
