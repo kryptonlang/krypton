@@ -4,7 +4,7 @@ KRYPTON 2.5.0 WINDOWS X86_64 GUEST GATE — FINAL EVIDENCE REPORT
 
 DATE: 2026-12-25
 GUEST: Windows 11 (1), UUID {7f8a52b5-1734-4827-8c23-2670ec75672e}
-MAC HOST DISK (raw): Filesystem 460Gi 13Gi 6.4Gi 68% /dev/disk3s1s1 /
+MAC HOST DISK (raw): Filesystem 460Gi 13Gi 6.5Gi 67% /dev/disk3s1s1 /
 MAC HOST SWAP: 8.8GB of 10GB used (88%), load avg 11-15
 OBJC TESTS: Excluded by design (test_objc_smoke, test_objk_full never touched)
 GATE SCOPE: 103 tests (pe_names.txt), 0 ObjC tests present
@@ -250,19 +250,19 @@ HOST-SIDE BUILD BLOCKERS
 ================================================================================
 
 BLOCKER 1 — Mac host disk below 20GiB floor:
-  df -h / → 6.4Gi available (BELOW 20GiB floor). Cannot perform builds.
+  df -h / → 6.5Gi available (BELOW 20GiB floor). Cannot perform builds.
   Raw output:
     Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
-    /dev/disk3s1s1   460Gi    13Gi   6.4Gi    68%    493k   67M    1%   /
+    /dev/disk3s1s1   460Gi    13Gi   6.5Gi    68%    493k   67M    1%   /
 
 BLOCKER 2 — kcc host build timeout (~450s per compilation):
   System swap: 8.8GB of 10GB used (88%), load avg 11-15
   kcc-arm64 --ir compiler/windows_x86/x64.k:
-    rc=0, real=450s, user=422s, peak RSS=450MB
+    rc=0, real=261.83s, user=258.69s, peak RSS=354MB
     /usr/bin/time -l output:
-      1389925948237 instructions retired
-      697663107436 cycles elapsed
-      450724584 peak memory footprint
+      1390756656476 instructions retired
+      687750564969 cycles elapsed
+      354123776 peak memory footprint
   kcc-arm64 /tmp/kcc_ir_debug.kir /tmp/kcc_ir_debug.s:
     real=452s, rc=0, but tool re-emits IR instead of writing .s file
     (output mode unsupported)
@@ -278,7 +278,7 @@ BLOCKER 2 — kcc host build timeout (~450s per compilation):
 GATE STATUS SUMMARY
 ================================================================================
 
-  Phase A (rerun gate suite): BLOCKED — host disk below floor (6.4Gi < 20Gi),
+  Phase A (rerun gate suite): BLOCKED — host disk below floor (6.5Gi < 20Gi),
     host build times out (~450s per compilation), guest execution fails
     (0xC000007B)
   Phase B (triage failures): BLOCKED — cannot run tests
@@ -298,8 +298,8 @@ GATE STATUS SUMMARY
       patched host (no host binary, disk below floor, kcc build timeout)
 
   Blocked items:
-    - Host disk: 6.4Gi available, below 20GiB floor (raw df -h /:
-      Filesystem 460Gi 13Gi 6.4Gi 68% /dev/disk3s1s1 /)
+    - Host disk: 6.5Gi available, below 20GiB floor (raw df -h /:
+      Filesystem 460Gi 13Gi 6.5Gi 68% /dev/disk3s1s1 /)
     - kcc host build: ~450s per compile due to 88% swap usage
     - Guest x64 emulation: missing, all PEs fail with 0xC000007B
 
