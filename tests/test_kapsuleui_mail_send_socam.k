@@ -14,6 +14,7 @@
 import "k:kapsuleui/geometry"
 import "k:kapsuleui/view"
 import "k:kapsuleui/mail"
+import "k:kapsuleui/mail_send"
 
 func check(name, cond) {
     if cond {
