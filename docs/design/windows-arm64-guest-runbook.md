@@ -5,19 +5,19 @@ Purpose: run the already-staged Windows ARM64 parity gate in the existing
 **Latest guest verification: PASS 103/103 applicable** on 2026-12-24 in
 `Windows 11 (1)` (UUID `{7f8a52b5-1734-4827-8c23-2670ec75672e}`):
 `GUEST_GATE_RC=0`, `GATE: PASS`, `applicable: 103 (passed 103 / failed 0)`.
-Exact RESULTS: `C:\krypton_gate_20261224_182947\RESULTS.txt`, **3219 bytes**,
-sha256 `1a201c181174b4b4c322e6cc91878779920ada26ade3b31c9e00503d783b366f`.
+Exact RESULTS: `C:\krypton_gate_20261224_185019\RESULTS.txt`, **3219 bytes**,
+sha256 `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`.
 The 2026-12-24 host build gate is complete via a fixed-frontend clean
 rebuild in `/tmp/winstage/verify_head_20261224_175912` (103/103 applicable
 PEs built clean, ARM64 `0xaa64`, 0 sizing/drift warnings; includes frontend
-final gate re-run against clean HEAD `4545fec4a8ea0f46121854638f0783b3650fc9f9` on packet with rawFree/rawRealloc backend fix (code through `ee723c1ba`; contains `0b3121271` and `2e90c68` ancestors plus `hasPrefix()` fix `dd1b230b3` and wide-int/typed-u64 fix `4fd16c81e`), rebuilt host
+final full gate re-run against committed code HEAD `e52cf6f100c8d044b15bbd3146fbfecb11cf5226` (repo advanced only by docs-only commits `e436f690c`/`da6928e27`/`dc3dedc63` during the run; no compiler/test changes) on packet with rawFree/rawRealloc backend fix (contains `0b3121271` and `2e90c68` ancestors plus `hasPrefix()` fix `dd1b230b3` and wide-int/typed-u64 fix `4fd16c81e`), rebuilt host
 frontend/seed sha256
 `aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d`, and the
 Windows UUID/script/fsx fixes `63a5bfa34` and `1413c2074`); details are
 recorded in `docs/design/windows-parity-matrix.md`. Supplemental affected Phase C/closure/wide tests:
 **18/18 PASS** (`phase_c_nested`, `phase_c_widths`, `phase_c_writes`, `be_byteslice`, `test_int_ceiling` included). Host run
-log: `/tmp/winstage/GUEST_GATE_RUN_20261224_182945.log` (3284 bytes, sha256
-`f515ed778399c20d0e9799ba3637f6278273d104c94ee922c220ade6c1132996`).
+log: `/tmp/winstage/GUEST_GATE_RUN_20261224_185018.log` (3284 bytes, sha256
+`b856dd467f8726c9e5523b88b8108e6d613efd0da830c89de02889a2466a2974`).
 2-arg closure stack-discipline regression `tests/closure_two_arg.k`: guest PASS
 (RC=0, 1501 ms; PE sha256
 `144b218569dc87c76528c18baf3281af976015716c2343814c4b485a13aaf870`; 20M
@@ -29,6 +29,14 @@ guest PASS (RC=0; `a=5 b=hello c=1` and `RAW_ALLOC_REALLOC_PASS`; PE sha256
 `c9acc6c2a064698e942d221c52146700004b1620e63883aa788f7b03c54aa8f9`);
 staged toolchain `arm64_host.exe` rebuilt (`720896` bytes, sha256
 `cb9a49d6872c46630904b44ed6c58f2aadd1711f778c71cd9691eb9b3c2358bb`).
+LSP Windows ARM64 parity closure (2026-12-24): failing-first
+`lsp/test_kls_parity.k` PE failed `[FAIL] excite entry symbol`; fixed PE guest
+PASS 28/28 with `LSP_KLS_PARITY_PASS`; native `kls.exe` (`182784` bytes, sha256
+`9ecc6b343b1a2c5ff67595c99688b87f0cbeacf436213a8bfaed5eb8f8a8137a`) served
+6 LSP response frames in the guest (initialize, diagnostics, documentSymbol,
+completion, shutdown) with stdout 14949 bytes sha256
+`1500ea99cdca4b89db6676fce724c8c1f6f1173320080b37d397dde391d59cab`; see
+"LSP native Windows ARM64 verification" below.
 
 Scope rules:
 - Use only the existing guest named `Windows 11 (1)` (UUID
@@ -50,7 +58,7 @@ All paths are on the macOS host. Use these exact names and hashes from the
 | Host staging directory | `/tmp/winstage` |
 | Staged gate directory | `/tmp/winstage/gate_final` (103 `test_*.exe` + support files, fixtures, `kweb.exe`, `toolchain/tc/` incl. stdlib; 272 archive entries) |
 | Staged gate zip | `/tmp/winstage/krypton_gate_winarm64.zip` |
-| Zip size / sha256 | `2345641` bytes / `fc448762bb65c4b88ba9733992511e321d75c346470c93314ac9c120de403dc8` |
+| Zip size / sha256 | `2345653` bytes / `2611393bd72438950c710937dd607220ccb5574d15bbc52456186a1bc05519b4` |
 | Zip contents | 103 `test_*.exe` + `test_file_read.k` + `windows_arm64_gate.ps1` + `fake_imap.ps1` + `fake_smtp.ps1` + `kweb.exe` + `toolchain/tc/{kcc-bin.exe,arm64_host.exe,stdlib/...}` + `MANIFEST.txt` + `README_GATE.txt` |
 | Excluded PEs inside zip | none (`test_objc_smoke.exe` and `test_objk_full.exe` must be absent) |
 | Gate runner inside zip | `windows_arm64_gate.ps1` sha256 `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2` |
@@ -107,8 +115,8 @@ and report the blocker instead of running the gate.
    stat -f %z /tmp/winstage/krypton_gate_winarm64.zip
    ```
    Required exact values:
-   - zip sha256 = `fc448762bb65c4b88ba9733992511e321d75c346470c93314ac9c120de403dc8`
-     and size = `2345641` bytes;
+   - zip sha256 = `2611393bd72438950c710937dd607220ccb5574d15bbc52456186a1bc05519b4`
+     and size = `2345653` bytes;
    - helper sha256 = `0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef`;
    - runner sha256 = `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2`.
 
@@ -127,7 +135,7 @@ and report the blocker instead of running the gate.
    /tmp/winstage/serve.sh
    curl -sI http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -i '^Content-Length:'
    ```
-   Required: `Content-Length: 2345641`. `serve.sh` is idempotent and starts
+   Required: `Content-Length: 2345653`. `serve.sh` is idempotent and starts
    `python3 -m http.server 8471 --directory /tmp/winstage` only if :8471 is
    not already listening.
 
@@ -150,7 +158,7 @@ GUEST="Windows 11 (1)"
 GUEST_UUID="7f8a52b5-1734-4827-8c23-2670ec75672e"
 ZIP="/tmp/winstage/krypton_gate_winarm64.zip"
 HELPER="/tmp/winstage/guest_fetch_and_run.ps1"
-ZIP_SHA="fc448762bb65c4b88ba9733992511e321d75c346470c93314ac9c120de403dc8"
+ZIP_SHA="2611393bd72438950c710937dd607220ccb5574d15bbc52456186a1bc05519b4"
 HELPER_SHA="0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef"
 RUNNER_SHA="aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2"
 
@@ -161,7 +169,7 @@ echo "preflight: free_GiB=$free floor=20"
 test -f "$ZIP" && test -f "$HELPER"
 [ "$(shasum -a 256 "$ZIP" | awk '{print $1}')" = "$ZIP_SHA" ] || { echo "BLOCKED: zip sha256 mismatch"; exit 1; }
 [ "$(shasum -a 256 "$HELPER" | awk '{print $1}')" = "$HELPER_SHA" ] || { echo "BLOCKED: helper sha256 mismatch"; exit 1; }
-[ "$(stat -f %z "$ZIP")" = "2345641" ] || { echo "BLOCKED: zip size mismatch"; exit 1; }
+[ "$(stat -f %z "$ZIP")" = "2345653" ] || { echo "BLOCKED: zip size mismatch"; exit 1; }
 unzip -t "$ZIP" >/dev/null || { echo "BLOCKED: unzip -t failed"; exit 1; }
 [ "$(unzip -Z1 "$ZIP" | wc -l | tr -d ' ')" = "272" ] || { echo "BLOCKED: archive entry count != 272"; exit 1; }
 [ "$(unzip -Z1 "$ZIP" | grep -c '^test_.*\.exe$' || true)" = "103" ] || { echo "BLOCKED: PE count != 103"; exit 1; }
@@ -169,7 +177,7 @@ if unzip -Z1 "$ZIP" | grep -Eq '^test_(objc_smoke|objk_full)\.exe$'; then echo "
 [ "$(shasum -a 256 /tmp/winstage/gate_final/windows_arm64_gate.ps1 | awk '{print $1}')" = "$RUNNER_SHA" ] || { echo "BLOCKED: staged runner sha256 mismatch"; exit 1; }
 
 /tmp/winstage/serve.sh
-curl -fsS -I http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -qi '^Content-Length: 2345641' || { echo "BLOCKED: HTTP zip Content-Length mismatch"; exit 1; }
+curl -fsS -I http://127.0.0.1:8471/krypton_gate_winarm64.zip | grep -qi '^Content-Length: 2345653' || { echo "BLOCKED: HTTP zip Content-Length mismatch"; exit 1; }
 
 guest_line=$(prlctl list -a | grep -F "$GUEST_UUID" || true)
 [ -n "$guest_line" ] || { echo "BLOCKED: existing $GUEST ($GUEST_UUID) not found"; exit 1; }
@@ -216,8 +224,8 @@ The runner (`windows_arm64_gate.ps1`) uses:
 
 **PASS (all must hold):**
 1. Preflight above passed (disk >= 20 GiB, exact zip/helper/runner hashes,
-   zip size 2,341,181, `unzip -t` clean, 272 entries, 103 PEs, no excluded PE,
-   HTTP Content-Length 2345641, existing `Windows 11 (1)` running).
+   zip size 2,345,653, `unzip -t` clean, 272 entries, 103 PEs, no excluded PE,
+   HTTP Content-Length 2345653, existing `Windows 11 (1)` running).
 2. Helper output shows `GUEST_GATE_DIR=C:\krypton_gate_<timestamp>` and
    `GUEST_GATE_RC=0`.
 3. Runner output shows:
@@ -226,9 +234,9 @@ The runner (`windows_arm64_gate.ps1`) uses:
    - `excluded-by-design: test_objc_smoke, test_objk_full (not failures; macOS-only Objective-C runtime/CoreFoundation; README M5)`;
    - `GATE: PASS`;
    - no `FAIL ` result lines and no `ERROR:` lines.
-   Observed 2026-12-24: `C:\krypton_gate_20261224_182947\RESULTS.txt`,
+   Observed 2026-12-24: `C:\krypton_gate_20261224_185019\RESULTS.txt`,
    3219 bytes, sha256
-   `1a201c181174b4b4c322e6cc91878779920ada26ade3b31c9e00503d783b366f`.
+   `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`.
 4. All 103 applicable tests individually have a `PASS <name> rc=0` line.
    `excluded PEs present (skipped): ...` should be absent; excluded-by-design
    tests are never failures and never counted.
@@ -249,17 +257,66 @@ The runner (`windows_arm64_gate.ps1`) uses:
   block (test name, rc, timeout flag, captured stdout/stderr) in the report
   and do not update matrix rows to PASS.
 
+## LSP native Windows ARM64 verification (resolved 2026-12-24)
+
+The native `lsp/kls.k` build path uses the IR frontend plus the Windows ARM64
+backend host (same toolchain as the gate), not the legacy C wrapper:
+
+```zsh
+cd /path/to/krypton
+KRYPTON_ROOT=/tmp/winstage/kroot_head/krypton \
+  compiler/macos_arm64/kcc-arm64 --ir lsp/test_kls_parity.k \
+  > /tmp/winstage/lsp_parity_final.kir
+/tmp/winstage/verify_raw_20261224_182406/arm64_host_host \
+  /tmp/winstage/lsp_parity_final.kir /tmp/winstage/lsp_parity_final.exe
+KRYPTON_ROOT=/tmp/winstage/kroot_head/krypton \
+  compiler/macos_arm64/kcc-arm64 --ir lsp/kls.k \
+  > /tmp/winstage/kls_native_final.kir
+/tmp/winstage/verify_raw_20261224_182406/arm64_host_host \
+  /tmp/winstage/kls_native_final.kir /tmp/winstage/kls_native_final.exe
+```
+
+Guest evidence in the existing `Windows 11 (1)` (UUID
+`{7f8a52b5-1734-4827-8c23-2670ec75672e}`):
+
+- **Failing-first** `lsp/test_kls_parity.k` pre-fix PE: `124928` bytes, sha256
+  `c5a3161455370391c68d2c57a01747f7f86c374b983e4163fdf93540ba49714b`;
+  guest output `/tmp/winstage/LSP_PARITY_FAIL_GUEST.txt` (147 bytes, sha256
+  `515831e1a05fd026520383f0e044f865682383fe763bfdb57785bc9f0dc4600a`) ends
+  `[FAIL] excite entry symbol`.
+- **Post-fix regression** `lsp_parity_final.exe`: `128512` bytes, sha256
+  `a87fc871ab8d11ceba544633495f7973c5721a269f05b8daddd59ebf5227dcfa`;
+  guest output `/tmp/winstage/LSP_PARITY_FINAL_GUEST.txt` (822 bytes, sha256
+  `ee3d150bb17160dd860f16d419bb383aa313f62fa7bd9d43f3c05b8a90d0aa88`): 28
+  `[PASS]` checks plus `LSP_KLS_PARITY_PASS`, RC=0. Covers `excite`,
+  `excite <name>`, `main`, `just run`, preserving `func main()`/`func excite()`
+  as Function kind 12, and completion labels (`environ`, `setEnviron`, full
+  `buf*` family, `callback`/`go`/`jxt`/`process`).
+- **Native server** `kls.exe` (`kls_native_final.exe`): `182784` bytes, sha256
+  `9ecc6b343b1a2c5ff67595c99688b87f0cbeacf436213a8bfaed5eb8f8a8137a`.
+  Guest wire fixture `/tmp/winstage/kls_native_fixed_in.txt` (1298 bytes, sha256
+  `35b3c044759d7c602b33351ef05fa53311c9532d17e816d5d95f0c564dc2805a`) was
+  fed on stdin; stdout `/tmp/winstage/kls_native_final_out.txt` (14949 bytes,
+  sha256 `1500ea99cdca4b89db6676fce724c8c1f6f1173320080b37d397dde391d59cab`)
+  holds 6 frames: `initialize` (`kls` 0.2.0), 3 diagnostics for bad buffer,
+  0 diagnostics after `didChange`, 6 `documentSymbol` results (including
+  `excite`, `main`, `just run`), 263 completion items (including `environ` and
+  full `buf*`), and `shutdown` null; stderr
+  `/tmp/winstage/kls_native_final_err.txt` (284 bytes, sha256
+  `37057fa1d2ac78c5da2e2e5b19c137d8b74b367e58b243cade758b9702def180`) shows
+  all 9 methods plus clean bye; RC=0.
+
 ## Evidence to collect and report back
 
 Record all of the following after the run:
 1. **Run metadata:** date/time, host disk free GiB from preflight, exact
    `prlctl list -a` line for `Windows 11 (1)` (status/name/UUID), and repo HEAD
    at run time.
-2. **Preflight artifacts:** zip sha256 `fc448762bb65c4b88ba9733992511e321d75c346470c93314ac9c120de403dc8`
-   and size `2345641`; `unzip -t` result; entry counts `272` / `103 PEs`;
+2. **Preflight artifacts:** zip sha256 `2611393bd72438950c710937dd607220ccb5574d15bbc52456186a1bc05519b4`
+   and size `2345653`; `unzip -t` result; entry counts `272` / `103 PEs`;
    absence of excluded PEs; helper sha256 `0b0f1d074ad522c1c6a175d9b277438fb03330bc6d29c16f4729c725c5fc76ef`;
    runner sha256 `aecb1b2ff0d384014fe2b6f2ab14968d7608ab96b60bfd1e3f2b6a17f53c09b2`;
-   HTTP `Content-Length: 2345641`.
+   HTTP `Content-Length: 2345653`.
 3. **Guest result lines:** `GUEST_GATE_DIR=...`, `GUEST_GATE_RC=...`,
    `applicable PEs found: ...`, `applicable: ... (passed ... / failed ...)`,
    exclusion line(s), `GATE: PASS` or `GATE: FAIL`, and `HOST_LOG=...` path.

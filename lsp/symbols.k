@@ -3,7 +3,7 @@
 // Walks the token stream from lex.k and emits a JSON array of LSP
 // DocumentSymbol objects, one per top-level declaration. We catch:
 //   - func / fn / callback   → SymbolKind.Function (12)
-//   - just / go ENTRYPOINT   → SymbolKind.Method   (6)
+//   - excite / main / just run / go run entries → SymbolKind.Method (6)
 //   - struct                 → SymbolKind.Struct   (23)
 //   - module                 → SymbolKind.Module   (2)
 //   - const / let (top-level only) → SymbolKind.Variable (13)
@@ -74,6 +74,29 @@ func collectSymbols(toks) {
                         let displayName = name
                         if isEntry { displayName = val + " " + name }
                         let frag = smDocSymbol(displayName, kind, nLn, nCol, len(name))
+                        if parts == "" { parts = frag }
+                        else           { parts = parts + "\t" + frag }
+                    }
+                }
+            }
+        }
+
+        // Contextual entry aliases: `excite`, optional `excite <name>`,
+        // and `main` followed by `{`. Kept contextual (not keywords) so
+        // `func main()` / `func excite()` remain ordinary Function symbols.
+        if depth == 0 && typ == "ID" && (val == "excite" || val == "main") {
+            if i + 1 < nLines {
+                let nxt = getLine(toks, i + 1)
+                let nxtType = lxType(nxt)
+                if nxtType == "LBRACE" {
+                    let frag = smDocSymbol(val, smKindMethod(), lxLine(row), lxCol(row), len(val))
+                    if parts == "" { parts = frag }
+                    else           { parts = parts + "\t" + frag }
+                } else if val == "excite" && nxtType == "ID" && i + 2 < nLines {
+                    let brace = getLine(toks, i + 2)
+                    if lxType(brace) == "LBRACE" {
+                        let name = lxVal(nxt)
+                        let frag = smDocSymbol("excite " + name, smKindMethod(), lxLine(nxt), lxCol(nxt), len(name))
                         if parts == "" { parts = frag }
                         else           { parts = parts + "\t" + frag }
                     }

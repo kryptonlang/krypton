@@ -22,15 +22,16 @@ func cpItem(label, kind, detail) {
                 "detail", jeStr(detail))
 }
 
-// Hand-curated keyword list. Mirrors lex.k's lxIsKW — both lists must
-// be kept in sync. Pipe-separated for cheap iteration.
+// Hand-curated keyword list. Mirrors lex.k's lxIsKW plus the `excite`
+// entry token — keep in sync. Pipe-separated for cheap iteration.
 func cpKeywords() {
-    emit "func|fn|let|const|if|else|while|for|in|do|loop|until|break|continue|match|emit|return|try|catch|throw|module|import|export|struct|class|type|objk|protocol|object|require|method|conforms|just|true|false|null|quantum|qpute|measure|prepare"
+    emit "func|fn|let|const|if|else|while|for|in|do|loop|until|break|continue|match|emit|return|try|catch|throw|module|import|export|struct|class|type|objk|protocol|object|require|method|conforms|callback|jxt|excite|just|go|true|false|null|quantum|qpute|process|measure|prepare"
 }
 
-// Hand-curated builtins. Mirrors the regex in compile.k. Pipe-separated.
+// Hand-curated builtins. Mirrors compiler/compile.k's builtin table plus
+// the legacy/IR helper names retained below. Pipe-separated.
 func cpBuiltins() {
-    emit "kp|print|printErr|len|length|count|substring|toInt|toStr|parseInt|split|range|startsWith|endsWith|contains|indexOf|replace|trim|toUpper|toLower|reverse|repeat|padLeft|padRight|pow|abs|min|max|bin|hex|sign|clamp|charCode|fromCharCode|isDigit|isAlpha|isAlphaNum|isTruthy|readFile|writeFile|arg|argCount|getLine|lineCount|exit|tokenize|tokAt|tokVal|tokType|sbNew|sbAppend|sbToString|envNew|envSet|envGet|structNew|setField|getField|hasField|structFields|pairVal|pairPos|pairNew|join|slice|splitBy|sort|unique|fill|zip|keys|values|hasKey|mapGet|mapSet|remove|sumList|minList|maxList|countOf|listIndexOf|every|some|gcAllocated|gcLimit|gcSetLimit|gcCollect|gcReset|gcCheckpoint|gcRestore|gcSlabCount|gcSlabBytes|bufNew|bufStr|bufGetByte|bufGetWord|bufGetDword|bufGetQword|bufSetByte|bufSetDword|bitOr|bitAnd|bitXor|bitNot|shl|shr|str|type|assert"
+    emit "print|kp|printErr|readLine|input|readFile|writeFile|arg|argCount|len|count|substring|charAt|indexOf|contains|startsWith|endsWith|replace|trim|lstrip|rstrip|center|toLower|toUpper|padLeft|padRight|charCode|fromCharCode|format|strReverse|isAlpha|isDigit|isSpace|toInt|parseInt|abs|min|max|pow|sqrt|sign|clamp|bin|floor|ceil|round|split|length|first|last|head|tail|append|join|reverse|sort|unique|fill|zip|slice|listIndexOf|every|some|countOf|sumList|maxList|minList|range|words|lines|keys|values|hasKey|structNew|getField|setField|hasField|structFields|random|timestamp|environ|setEnviron|exit|assert|type|isTruthy|toStr|throw|mapDel|exec|shellRun|fadd|fsub|fmul|fdiv|fsqrt|ffloor|fceil|fround|fformat|flt|fgt|feq|intToFloat|floatToInt|sbNew|sbAppend|sbToString|bufNew|bufStr|bufGetDword|bufSetDword|bufGetWord|bufGetQword|bufGetDwordAt|bufGetQwordAt|bufSetByte|bufGetByte|bufSetDwordAt|bufSetQwordAt|bufGetWordAt|bufSetWordAt|bufGetWordAtBE|bufGetDwordAtBE|bufGetQwordAtBE|handleOut|handleGet|handleInt|toHandle|ptrDeref|ptrIndex|callPtr|callDll1|getLine|lineCount|envNew|envSet|envGet|makeResult|getResultTag|getResultVal|getResultEnv|getResultPos|gcAllocated|gcAllocCount|gcShadowCount|gcShadowPop|gcShadowPush|gcWalkAllocs|gcLiveCount|gcMark|gcSweep|gcFreelistCount|rdtsc|pause|mfence|lfence|sfence|gcLimit|gcSetLimit|gcSetThreshold|gcCollect|gcReset|gcCheckpoint|gcRestore|gcSlabCount|gcSlabBytes|sockMake|sockBind|sockListen|sockAccept|sockRecv|sockSend|sockClose|sockRecvStr|sockConnect|fdRead|fdReadN|fdWrite|fdClose|fdSetNonblock|ioctl|sleepUs|ptyMaster|ptySlaveName|ptyForkExec|ptySetSize|procAlive|waitChild|unixConnect|memfdCreate|mmapShared|sockSendFd|sockRecvFd|readProc|repeat|hex|isAlphaNum|tokenize|tokAt|tokVal|tokType|pairVal|pairPos|pairNew|splitBy|mapGet|mapSet|remove|bitOr|bitAnd|bitXor|bitNot|shl|shr|str"
 }
 
 // Append all `WORD` segments from a pipe-list `|w1|w2|w3|` (no leading

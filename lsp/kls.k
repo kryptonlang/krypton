@@ -9,8 +9,9 @@
 // Native build target:
 //   kcc lsp/kls.k -o lsp/kls       (POSIX)
 //   kcc lsp\kls.k -o kls.exe       (Windows)
-// The checked-in Windows build wrapper still uses the legacy C path until the
-// native kls binary is verified on that platform.
+// Native Windows ARM64 kls.exe is guest-verified (LSP initialize/didOpen/
+// didChange/documentSymbol/completion/shutdown/exit). The checked-in Windows
+// build wrapper remains a legacy fallback.
 
 import "lex.k"
 import "validate.k"
