@@ -16,7 +16,7 @@ further uncommitted other-lane edits (e.g. `stdlib/kapsuleui/mail_send.k`,
 the frontend transitive-import duplicate-emission bug was fixed
 (`4b6b21ee1`).
 Audience: Nyx (Kryptos provider/gateway side).
-Disk: 61 GiB free, above the 20 GiB floor.
+Disk: 63 GiB free, above the 20 GiB floor.
 
 ## 1. Read these first (actionable for Kryptos)
 
@@ -349,7 +349,7 @@ Disk: 61 GiB free, above the 20 GiB floor.
    `89fd1c2e4fd602ab2f2db0c743e456ea812bcd8bbc869ff3f2d55590936e0fbc`),
    so the SMTP hang reproduces again; reported to the owning mail lane.
    Krypton language code unchanged (`e52cf6f1`; docs HEAD `dc3dedc6`); KApp
-   `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`, and
+   `b295824c`, Thompson-Kernel `886b305c`, signwalk `6bb0ff4`, and
    krypton-transmute `aeaf72a` unchanged. Disk: 58 GiB free.
 
    Socam advanced again to `2277dc4f5b12e9578fac45911554d852bd194da8`
@@ -550,7 +550,7 @@ Disk: 61 GiB free, above the 20 GiB floor.
    SMTP hang did not reproduce on this clean-HEAD run. Working-tree tracked
    SMTP edits unchanged; audit lane added untracked
    `tests/_audit_probe_auth_u24.k` (status hash now `c85ac08e…`). KApp
-   `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`,
+   `b295824c`, Thompson-Kernel `886b305c`, signwalk `6bb0ff4`,
    krypton-transmute `43aa1490` unchanged. Disk: 65 GiB free.
 
    Next sweep 2026-12-24: Krypton unchanged at `00ad0720` (code
@@ -646,7 +646,7 @@ Disk: 61 GiB free, above the 20 GiB floor.
    `src/tests/{test_socam,test_socam_bridge}.k` + fixture, +725 lines) →
    `f695ff36` (bridge test passes `SOCAM_REPLY_PATH` explicitly) →
    `ada08cbd` (docs-only checklist/findings close-out) →
-   **`1dd241319dc105fa4f3d009f813106b8d58f59b9`** (updater fix: `socam:
+   **`18be2db3184122dd49452b2ee5afab427c26`** (updater fix: `socam:
    track source dependencies required by committed tests/examples`,
    force-added 10 previously `.gitignore`d source files — `src/bin/socam.k`,
    `src/core/{assistance,dispatch,gen,pack,watch}.k`,
@@ -655,17 +655,17 @@ Disk: 61 GiB free, above the 20 GiB floor.
    (19s) but the newly committed `test_socam.k` and `test_socam_bridge.k`
    failed clean-HEAD rc=1 because `src/bin/socam.k` and its deps were
    ignored by `.gitignore` `src/` (working tree passed both, rc=0). Clean-HEAD
-   at `1dd24131`: `test_imap_client.k` build rc=0
-   (`/tmp/updAS_imap_build.log`, sha256 `09cec564…`), run rc=0 **82 PASS /
-   0 FAIL** (`/tmp/updAS_imap_run.log`, sha256 `ae8527a9…`); bounded
-   `tests/run_tests.sh` rc=0 **4 passed / 0 failed** in 38s (log
-   `/tmp/updAS_socam_run_tests.log`, sha256 `15148297…`); `test_socam.k`
-   build rc=0 (`6da22ec1…`) run rc=0 **PASS socam smoke**
-   (`/tmp/updAS_test_socam_run.log`, sha256 `652f71df…`); `test_socam_bridge.k`
-   build rc=0 (`1e608d59…`) run rc=0 **PASS socam bridge round-trip**
-   (`/tmp/updAS_test_socam_bridge_run.log`, sha256 `65ae884a…`). KApp
-   `c6d2d32`, Thompson-Kernel `57cbb7d`, signwalk `6bb0ff4`,
-   krypton-transmute `43aa1490` unchanged. Disk: 61 GiB free.
+   at `18be2db3`: `test_imap_client.k` build rc=0
+   (`/tmp/updAU_imap_build.log`, sha256 `3592d902…`), run rc=0 **82 PASS /
+   0 FAIL** (`/tmp/updAU_imap_run.log`, sha256 `ae8527a9…`); bounded
+   `tests/run_tests.sh` rc=0 **4 passed / 0 failed** in 19s (log
+   `/tmp/updAU_socam_run_tests.log`, sha256 `15148297…`); `test_socam.k`
+   build rc=0 (`b747a0a2…`) run rc=0 **PASS socam smoke**
+   (`/tmp/updAU_test_socam_run.log`, sha256 `5baacbc0…`); `test_socam_bridge.k`
+   build rc=0 (`261f1e12…`) run rc=0 **PASS socam bridge round-trip**
+   (`/tmp/updAU_test_socam_bridge_run.log`, sha256 `b03922aa…`). KApp
+   `b295824c`, Thompson-Kernel `886b305c`, signwalk `6bb0ff4`,
+   krypton-transmute `43aa1490` unchanged. Disk: 63 GiB free.
 2. **Default integer width is now 64-bit (`4fd16c81e`).** The frontend
    defaults tagged immediates to 64-bit (`wide = "1"` in `readNumber`);
    `KCC_WIDE_INT=0` restores the legacy `0x7EFFFFFF` ceiling for old 32-bit
@@ -901,10 +901,10 @@ rollback 32/0, studio-index 14/0. Remaining external items are not in this
 lane's edited files: macOS closure slice fails (`closure_two_arg` rc=139,
 `closures` rc=139, `lambda_higher`/`lambda_native` rc=138, all 0-byte output)
 and raw-memory tests fail to build on macOS (`rawAlloc` unknown); reported to
-owning lane; socam HEAD is `1dd241319dc105fa4f3d009f813106b8d58f59b9` (code
+owning lane; socam HEAD is `18be2db3184122dd49452b2ee5afab427c26` (code
 `8e0e117a` + tracked `src/bin/socam.k` and core/socam deps; clean-HEAD
-`test_imap_client.k` 82/0; `tests/run_tests.sh` rc=0 4/0 in 38s log
-`/tmp/updAS_socam_run_tests.log`; `test_socam.k` rc=0 PASS and
+`test_imap_client.k` 82/0; `tests/run_tests.sh` rc=0 4/0 in 19s log
+`/tmp/updAU_socam_run_tests.log`; `test_socam.k` rc=0 PASS and
 `test_socam_bridge.k` rc=0 PASS; earlier clean-HEAD stack passes at
 `c678f95d`/`2125dcce`: logs `/tmp/updAP_socam_run_tests.log`,
 `/tmp/updAO_socam_run_tests.log`, `/tmp/updAQ_socam_run_tests.log`; earlier
