@@ -136,9 +136,10 @@ func wlRegistryFind(b, n, iface) {
     let off = 0
     while off + 8 <= n {
         let sz = wlSize(b, off)
-        if sz < 8 { emit -1 }
-        if wlObject(b, off) == 2 && wlOpcode(b, off) == 0 {
-            if wlReadStr(b, off + 12) == iface { emit wlU32(b, off + 8) }
+        if sz < 8 || off + sz > n { emit -1 }
+        if wlObject(b, off) == 2 && wlOpcode(b, off) == 0 && sz >= 16 {
+            let slen = wlU32(b, off + 12)
+            if slen <= sz - 16 && wlReadStr(b, off + 12) == iface { emit wlU32(b, off + 8) }
         }
         off = off + sz
     }
@@ -250,16 +251,22 @@ func wlU32(b, off)    { emit bufGetDwordAt(b, off) }   // raw u32 at absolute of
 
 // read a wl string at absolute byte offset `off` (u32 len + bytes). Returns the
 // string (without trailing NUL). Advance past it with wlStrEnd.
+let WL_MAX_STR = 65536
 func wlReadStr(b, off) {
     let n = bufGetDwordAt(b, off)
     if n == 0 { emit "" }
+    // Wire strings are length-prefixed; reject absurd lengths so a malformed
+    // or truncated event cannot loop for billions of iterations.
+    if n > WL_MAX_STR { emit "" }
     let s = ""
     let i = 0
     while i < n - 1 { s = s + fromCharCode(bufGetByte(b, off + 4 + i))  i += 1 }
     emit s
 }
 func wlStrEnd(b, off) {            // absolute offset just past a string field
-    emit off + 4 + _wlPad4(bufGetDwordAt(b, off))
+    let n = bufGetDwordAt(b, off)
+    if n > WL_MAX_STR { n = WL_MAX_STR }
+    emit off + 4 + _wlPad4(n)
 }
 
 // ── generic message emit helpers ───────────────────────────────────────────

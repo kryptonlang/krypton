@@ -58,7 +58,7 @@ func chocRun(win) {
                 let obj = wlObject(eb, off)
                 let op = wlOpcode(eb, off)
                 let s = wlSize(eb, off)
-                if s < 8 { off = en }
+                if s < 8 || off + s > en { off = en }
                 else {
                     win = _chocDispatchEvent(win, eb, off, obj, op, s)
                     off = off + s
@@ -464,9 +464,9 @@ func _chocKeyChar(code, shift, caps) {
 func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
     let fd = getField(win, "fd")
     let wm = getField(win, "wm")
-    if obj == wm && op == 0 { wlPong(fd, wm, wlU32(eb, off + 8)) }
-    else if obj == getField(win, "xdg") && op == 0 { wlAckConfigure(fd, getField(win, "xdg"), wlU32(eb, off + 8)); win = setField(win, "dirty", 1); win = setField(win, "acked", 1) }
-    else if obj == getField(win, "top") && op == 0 {
+    if obj == wm && op == 0 && sizeB >= 12 { wlPong(fd, wm, wlU32(eb, off + 8)) }
+    else if obj == getField(win, "xdg") && op == 0 && sizeB >= 12 { wlAckConfigure(fd, getField(win, "xdg"), wlU32(eb, off + 8)); win = setField(win, "dirty", 1); win = setField(win, "acked", 1) }
+    else if obj == getField(win, "top") && op == 0 && sizeB >= 16 {
         let cw = wlU32(eb, off + 8)
         let chh = wlU32(eb, off + 12)
         if cw > 0 && chh > 0 {
@@ -479,19 +479,23 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         // xdg_toplevel.close — the user closed the window.
         win = setField(win, "closed", 1)
     }
-    else if obj == getField(win, "ti") && op == 3 {
+    else if obj == getField(win, "ti") && op == 3 && sizeB >= 12 {
         // zwp_text_input_v3.commit_string — deliver committed text.
-        let cb = getField(win, "onText")
-        let txt = wlTextInputEventText(eb, off)
-        win = setField(win, "lastText", txt)
-        if cb != 0 { callPtr(cb, txt) }
+        // The string length must fit inside this event's declared size.
+        let slen = wlU32(eb, off + 8)
+        if slen <= sizeB - 12 {
+            let cb = getField(win, "onText")
+            let txt = wlTextInputEventText(eb, off)
+            win = setField(win, "lastText", txt)
+            if cb != 0 { callPtr(cb, txt) }
+        }
     }
-    else if obj == getField(win, "kb") && op == 4 {
+    else if obj == getField(win, "kb") && op == 4 && sizeB >= 28 {
         // wl_keyboard.modifiers: serial@+8 depressed@+12 latched@+16 locked@+20 group@+24
         win = setField(win, "mods", wlU32(eb, off + 12))
         win = setField(win, "modsLocked", wlU32(eb, off + 20))
     }
-    else if obj == getField(win, "kb") && op == 3 {
+    else if obj == getField(win, "kb") && op == 3 && sizeB >= 24 {
         // wl_keyboard.key: serial@+8, time@+12, key@+16, state@+20 (1=pressed).
         let st = wlU32(eb, off + 20)
         let kc = wlU32(eb, off + 16)
@@ -524,7 +528,7 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
             }
         }
     }
-    else if obj == getField(win, "ptr") && op == 0 {
+    else if obj == getField(win, "ptr") && op == 0 && sizeB >= 24 {
         // wl_pointer.enter: serial@+8, surface@+12, x@+16, y@+20.
         let fx = wlU32(eb, off + 16)
         let fy = wlU32(eb, off + 20)
@@ -532,7 +536,7 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         win = setField(win, "pointerY", fy / 256)
         win = setField(win, "pointerDirty", 1)
     }
-    else if obj == getField(win, "ptr") && op == 2 {
+    else if obj == getField(win, "ptr") && op == 2 && sizeB >= 20 {
         // wl_pointer.motion: time@+8, x@+12, y@+16 (wl_fixed 24.8).
         let fx = wlU32(eb, off + 12)
         let fy = wlU32(eb, off + 16)
@@ -542,7 +546,7 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         let cb = getField(win, "onPointer")
         if cb != 0 { callPtr(cb, fx / 256, fy / 256) }
     }
-    else if obj == getField(win, "ptr") && op == 3 {
+    else if obj == getField(win, "ptr") && op == 3 && sizeB >= 24 {
         // wl_pointer.button: serial@+8, time@+12, button@+16, state@+20.
         // Press priority (see wl_keyboard.key above): a release in the same
         // pump batch as its press must not clobber the pending press state.
@@ -556,19 +560,19 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
         }
         win = setField(win, "pointerDirty", 1)
     }
-    else if obj == getField(win, "touch") && op == 0 {
+    else if obj == getField(win, "touch") && op == 0 && sizeB >= 24 {
         // wl_touch.down: time@+8, id@+12, x@+16, y@+20.
         win = setField(win, "lastTouchType", "down")
         win = setField(win, "lastTouchId", wlU32(eb, off + 12))
         win = setField(win, "lastTouchX", wlU32(eb, off + 16) / 256)
         win = setField(win, "lastTouchY", wlU32(eb, off + 20) / 256)
     }
-    else if obj == getField(win, "touch") && op == 1 {
+    else if obj == getField(win, "touch") && op == 1 && sizeB >= 16 {
         // wl_touch.up: time@+8, id@+12.
         win = setField(win, "lastTouchType", "up")
         win = setField(win, "lastTouchId", wlU32(eb, off + 12))
     }
-    else if obj == getField(win, "touch") && op == 2 {
+    else if obj == getField(win, "touch") && op == 2 && sizeB >= 24 {
         // wl_touch.motion: time@+8, id@+12, x@+16, y@+20.
         win = setField(win, "lastTouchType", "move")
         win = setField(win, "lastTouchId", wlU32(eb, off + 12))
@@ -578,7 +582,7 @@ func _chocDispatchEvent(win, eb, off, obj, op, sizeB) {
     else if obj == getField(win, "touch") && op == 4 {
         win = setField(win, "lastTouchType", "cancel")
     }
-    else if obj == 1 && op == 0 { print("wl error code=" + wlU32(eb, off + 12)) }
+    else if obj == 1 && op == 0 && sizeB >= 16 { print("wl error code=" + wlU32(eb, off + 12)) }
     emit win
 }
 
@@ -658,7 +662,7 @@ func chocPumpEvents(win) {
             let obj = wlObject(eb, off)
             let op = wlOpcode(eb, off)
             let s = wlSize(eb, off)
-            if s < 8 { off = en }
+            if s < 8 || off + s > en { off = en }
             else {
                 win = _chocDispatchEvent(win, eb, off, obj, op, s)
                 off = off + s
