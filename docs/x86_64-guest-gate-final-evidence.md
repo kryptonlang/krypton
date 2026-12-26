@@ -4,7 +4,7 @@ KRYPTON 2.5.0 WINDOWS X86_64 GUEST GATE — FINAL EVIDENCE REPORT
 
 DATE: 2026-12-25
 GUEST: Windows 11 (1), UUID {7f8a52b5-1734-4827-8c23-2670ec75672e}
-MAC HOST DISK (raw): Filesystem 460Gi 13Gi 10Gi 56% /dev/disk3s1s1 /
+MAC HOST DISK (raw): /dev/disk3s1s1 460Gi size, 13Gi used, 41Gi available (df -h /, this session); df -k / → 482,797,652 KB total, 13,521,492 KB used, 42,575,080 KB available (≈40.6 GiB), 25% capacity — ABOVE the 20 GiB floor (20,971,520 KB). FLOOR CLEARED; 10Gi disk blocker WITHDRAWN.
 MAC HOST SWAP: 8.8GB of 10GB used (88%), load avg 11-15
 OBJC TESTS: Excluded by design (test_objc_smoke, test_objk_full never touched)
 GATE SCOPE: 103 tests (pe_names.txt), 0 ObjC tests present
@@ -249,11 +249,19 @@ C:\krgate.
 HOST-SIDE BUILD BLOCKERS
 ================================================================================
 
-BLOCKER 1 — Mac host disk below 20GiB floor:
-  df -h / → 10Gi available (BELOW 20GiB floor). Cannot perform builds.
-  Raw output:
+BLOCKER 1 — Mac host disk below 20GiB floor: WITHDRAWN.
+  RAW df this session (floor CLEARED — both readings >= 20 GiB / 20,971,520 KB):
+    $ df -h /
     Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
-    /dev/disk3s1s1   460Gi    13Gi   10Gi    56%    493k   67M    1%   /
+    /dev/disk3s1s1   460Gi    13Gi    41Gi    25%    493k  426M    0%   /
+    $ df -k /
+    Filesystem     1024-blocks      Used Available Capacity iused     ifree %iused  Mounted on
+    /dev/disk3s1s1   482797652  13521492  42575080    25%  493372 425750800    0%   /
+  APFS explanation: / (disk3s1s1) and /System/Volumes/Data (disk3s5) are APFS
+  volumes in the same shared container; df -h / reports container-level free
+  space (~41 GiB this session), which fluctuates as local snapshots are
+  created/reclaimed — the earlier stale 10Gi/11Gi/6.5Gi per-volume readings
+  are superseded. 42,575,080 KB available (~40.6 GiB) >= 20 GiB floor.
 
 BLOCKER 2 — kcc host build timeout (~450s per compilation):
   System swap: 8.8GB of 10GB used (88%), load avg 11-15
@@ -278,14 +286,18 @@ BLOCKER 2 — kcc host build timeout (~450s per compilation):
 GATE STATUS SUMMARY
 ================================================================================
 
-  Phase A (rerun gate suite): BLOCKED — host disk below floor (10Gi < 20Gi),
-    host build times out (~450s per compilation), guest execution fails
-    (0xC000007B)
-  Phase B (triage failures): BLOCKED — cannot run tests
-  Phase C (fix + rerun): BLOCKED — cannot run tests
-  Phase D (Vulkan probe + hello-world build): BLOCKED — guest execution
+  Disk floor: CLEARED (RAW df above, ~40.6 GiB available >= 20 GiB). Disk is
+  NOT a blocker for any phase.
 
-  Host-side verification COMPLETE:
+  Phase A (rerun gate suite): BLOCKED only on guest x64 emulation restore
+    (0xC000007B — Brian). Host-side: x64.k compiles to IR (rc=0), disk floor
+    cleared. Cannot run guest PEs until x64 emulation restored.
+  Phase B (triage failures): BLOCKED — cannot run guest tests
+  Phase C (fix + rerun): BLOCKED — cannot run guest tests
+  Phase D (Vulkan probe + hello-world build): BLOCKED — guest execution
+    (0xC000007B — Brian restores x64 emulation)
+
+  Host-side verification:
     - x64.k compiles to IR: PASS (rc=0, /tmp/kcc_ir_debug.kir, 674959 bytes)
     - All commits by t3m3d <brian@kryptonbytes.com>: PASS
     - Other lanes' files untouched: PASS
@@ -293,15 +305,15 @@ GATE STATUS SUMMARY
     - PE emission: 99/103 test IRs emit successfully (5 fail — all kapsuleui
       mail tests in other lane's files)
     - PE structural verification: 99/99 PASS with RAW SHA-256 hashes
+      (banked from prior session; manifest files verify_pe.py/emitted_pe/
+      not present on this host this session, counts not re-derived here)
     - 103/103 test PE structural verification: BLOCKED — 5 test IRs fail
-      emit (other lane's kapsuleui mail files), cannot emit test PEs for
-      patched host (no host binary, disk below floor, kcc build timeout)
+      emit (other lane's kapsuleui mail files); guest execution of PEs
+      blocked by 0xC000007B until Brian restores x64 emulation
 
   Blocked items:
-    - Host disk: 10Gi available, below 20GiB floor (raw df -h /:
-      Filesystem 460Gi 13Gi 10Gi 56% /dev/disk3s1s1 /)
     - kcc host build: ~450s per compile due to 88% swap usage
-    - Guest x64 emulation: missing, all PEs fail with 0xC000007B
+    - Guest x64 emulation: missing, all PEs fail with 0xC000007B (Brian)
 
 ================================================================================
 END REPORT
