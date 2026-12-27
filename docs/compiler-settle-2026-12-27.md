@@ -197,7 +197,52 @@ Note: `esp_disk_clean.img` and `uefi_disk.img` were STALE in WINARM (embed super
 1. **Thompson-Kernel working tree CURRENT build** — RESOLVED: `build/kernel.efi` rebuilt to `d5084559...` (3584 B) from modified boot.S with init_* calls; `build/esp_disk.img` regenerated to `4e357d7d...` embedding the new kernel. Both validated 40/40.
 2. **STAGE2/STAGE3 verdicts** — still quote superseded `e055b24f` (7,680 B); must be re-stated to CURRENT `d5084559...` (3584 B). Deferred to verdict-file owners.
 3. **packet35-evidence.md** — still quotes stale `2c57a252` / `8dcb8f34`; must be re-stated to CURRENT disk hashes. Deferred to verdict-file owner.
-4. **efiboot.img** — STALE vs CURRENT kernel.efi, no in-repo regeneration script. WINARM-flagged kernel-lane pipeline gap; flagged for owning lane, not blindly patched.
+4. **efiboot.img** — raw FAT image (not GPT ESP; media byte 0x00 at partition base — GPT check not applicable). STALE vs CURRENT kernel.efi d5084559; WINARM-flagged kernel-lane pipeline gap (no in-repo regen script); flagged for owning lane, not blindly patched.
 5. **esp_proof1.img / esp_proof2.img** — invalid GPT format (FirstUsableLBA/LastUsableLBA/entry array validation fails). STALE, no regen path.
 
-No mail work performed (PORT25 LOCKED).
+---
+
+## Final commit hashes (Thompson-Kernel, all as t3m3d, no AI attribution)
+
+| Commit | Full SHA | Change |
+|---|---|---|
+| 10d4b91 | 10d4b91... | boot.S: call init_cpu/init_memory/init_interrupts/init_timer in krypton_entry; rebuild kernel.efi (3584 B, d5084559); regen esp_disk.img; refresh WINARM verdict |
+| 9c15cc89 | 9c15cc89... | refresh WINARM PE/COFF verdict vs kernel.efi d5084559; re-sync esp_fat + esp_disk_clean + uefi_disk to CURRENT |
+| 01fdf88 | 01fdf88... | re-sync esp_disk.img GPT ESP to rebuilt kernel.efi d5084559 (3584 B), media byte 0xF0 |
+
+---
+
+## Final cross-check verdicts vs CURRENT (fresh read at run time)
+
+CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi = 3,584 B, SHA-256 d50845590b1a9b32ed40c386f51b9413ed70235f0317d0f4527b9e97d72e5642
+
+| Claim | Source | Fresh disk read | Verdict |
+|---|---|---|---|
+| kernel.efi CURRENT = d5084559 (3584 B) | WINARM_PE_VERDICT.md + fresh sha256sum | d5084559... (3,584 B) | **CONFIRMED** |
+| esp_disk.img CURRENT = 4e357d7f (104,857,600 B) | fresh sha256sum | 4e357d7f... (104,857,600 B) | **CONFIRMED** |
+| Media byte skip=1048597 = 0xF0 | fresh dd | 0xF0 | **CONFIRMED** (GPT reference) |
+| esp_disk.img embeds kernel.efi d5084559 | validate_esp_image.py | PASS, embedded = d5084559... | **CONFIRMED** |
+| Packet 39 evidence file exists | `find / -name "*packet39*"` | No such file | **WITHDRAWN** (no file on disk) |
+| Winarm fresh PE verdict vs 3,584 B CURRENT | WINARM_PE_VERDICT.md (HEAD 01fdf88) | SHA=d5084559..., size=3584 bytes | **CONFIRMED** (matches disk) |
+
+### Per-image SYNCED/STALE vs CURRENT kernel.efi d5084559 (fresh validate_esp_image.py reads)
+
+| Image (full path) | Size | Media byte | Embedded BOOTAA64.EFI | Verdict |
+|---|---|---|---|---|
+| build/esp_disk.img | 104,857,600 | 0xF0 | d5084559... (3,584 B) | **SYNCED** |
+| build/esp_disk_clean.img | 104,857,600 | 0xF0 | d5084559... (3,584 B) | **SYNCED** (re-synced by commit 9c15cc89) |
+| build/uefi_disk.img | 209,715,200 | 0xF0 | d5084559... (3,584 B) | **SYNCED** (re-synced by commit 9c15cc89) |
+| build/efiboot.img | 67,108,864 | 0x00 (raw FAT, not GPT) | — | **STALE** (no GPT ESP, no regen script) |
+| build/esp_fat.img | 100,663,296 | 0x00 (raw FAT, not GPT) | — | **STALE** (raw FAT tree image) |
+| build/esp_disk_full.img | 104,857,600 | 0xF0 | d1597d5f... (1,536 B) | **STALE by design** (kernel_full lane, owns d1597d5f) |
+| build/esp_disk_sym_full.img | 104,857,600 | 0xF0 | a0c06e15... (7,680 B) | **STALE by design** (kernel_sym_full lane, owns a0c06e15; SYNCED to its owner) |
+| build/proof/esp_alt64.img | 67,108,864 | 0xF0 | 2c57a252... (1,536 B) | **STALE** (superseded minimal) |
+| build/proof/esp_chain.img | 104,857,600 | 0xF0 | 2c57a252... (1,536 B) | **STALE** (superseded minimal) |
+| build/proof/esp_gpt1.img | 104,857,600 | 0xF0 | 1d453ecd... (1,536 B) | **STALE** (superseded) |
+| build/proof/esp_gpt2.img | 104,857,600 | 0xF0 | 1d453ecd... (1,536 B) | **STALE** (superseded) |
+| build/proof/esp_proof1.img | 104,857,600 | — | invalid GPT format | **STALE** (GPT FirstUsableLBA/LastUsableLBA/entry array validation fails) |
+| build/proof/esp_proof2.img | 104,857,600 | — | invalid GPT format | **STALE** (same GPT validation failures) |
+
+Disk floor: ~28 GiB available → ≥20 GiB **CONFIRMED**.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
