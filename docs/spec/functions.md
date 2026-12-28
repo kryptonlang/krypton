@@ -717,3 +717,238 @@ name on either platform once the macOS surface ships.
   Win32 call sites (Sleep, GetTickCount, GetCurrentProcessId, CreateFileA,
   RegOpenKeyExA, etc.). User code can call them directly without cfunc
   wrappers — see `examples/win32_direct.k` and `examples/win32_registry.k`.
+
+---
+
+## Thompson Kernel Boot.S — aarch64 Assembly Functions
+
+**Source:** `kryptonbytes/Thompson-Kernel/arch/aarch64/boot.S` (649 lines)
+**Pipeline:** assembled with `clang -target aarch64-linux-gnu`, linked to PE/COFF by
+`scripts/build_pe_minimal.py`, ImageBase=0x40000000, EntryRVA=0x00010000.
+**UART:** PL011 at MMIO 0x09000000, 115200 baud, 8N1, FIFO enabled.
+**Calling convention:** functions preserve x29/x30 (frame pointer + LR) via stp/ldp;
+functions called from `krypton_entry` additionally save LR in x19 and restore
+before `ret`. All functions clobber x0–x18 as scratch unless noted.
+
+### _start — Kernel entry point (boot.S line 25)
+
+**Inputs:** none (x0 not used)
+**Outputs:** none — never returns (enters heartbeat loop)
+**Side effects:**
+1. Sets `sp` to `__stack_top` via ADRP/ADD (symbol-based PE relocation)
+2. Clears frame pointer (`mov fp, xzr`)
+3. Initializes PL011 UART at 0x09000000: disables (UART_CR=0), sets IBRD=13/FBRD=1
+   (115200 baud at 24MHz), LCR_H=0x07 (FIFO, 8N1), enables UARTEN+TXE+RXE (0x301)
+4. Prints `uart_msg` ("Thompson Kernel v0.1 - Phase 0 boot"), `msg_full`
+   ("[Kernel] Full symbolic kernel active"), `msg_phase0`
+   ("[Phase 0] BSS zeroed, UART initialized, entering Krypton entry") via uart_puts
+5. Zero-initializes `.bss` from `__bss_start` to `__stack_top` (8-byte stores)
+6. Calls `krypton_entry`
+7. On return (never), enters `hang` heartbeat: prints `msg_tick` ("[Kernel] Alive tick")
+   with ~1M-iteration delay between ticks, repeats forever
+
+### uart_putc — Write single character to UART (boot.S line 105)
+
+**Inputs:** x0 = character to write (low byte)
+**Outputs:** none
+**Clobbers:** x5, x6 (scratch, not preserved)
+**Side effects:**
+1. Computes UART base 0x09000000 in x5, UART_FR address (base+0x18) in x6
+2. Spins on UART_FR TXFF bit (bit 5) until transmit FIFO not full
+3. Writes character to UART_DR (base+0x00)
+**Called by:** uart_puts, uart_print_hex64, uart_print_hex32, uart_print_newline
+**Does not preserve:** any registers except those not touched
+
+### uart_puts — Write null-terminated string to UART (boot.S line 119)
+
+**Inputs:** x0 = pointer to null-terminated string
+**Outputs:** none
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Clobbers:** x1, x4, x5, x6
+**Side effects:** reads bytes from string pointer, writes each via uart_putc until NUL
+**Called by:** _start, krypton_entry, init_cpu, init_memory, init_interrupts,
+init_timer, kudo_init, sched_init, kheap_init, ipc_init, kash_main, fs_init
+
+### uart_print_hex64 — Print 64-bit value as 16 hex chars (boot.S line 137)
+
+**Inputs:** x0 = 64-bit value to print
+**Outputs:** none
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Clobbers:** x1-x7
+**Side effects:** extracts nibbles MSB-first (shift 60 down to 0 by 4s), maps 0-9 to
+'0'-'9' (+48), 10-15 to 'A'-'F' (+55), writes each via uart_putc. Prints exactly 16
+chars, no terminator.
+**Called by:** init_interrupts
+
+### uart_print_hex32 — Print 32-bit value as 8 hex chars (boot.S line 168)
+
+**Inputs:** x0 = 32-bit value to print (lower 32 bits)
+**Outputs:** none
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Clobbers:** x1-x7
+**Side effects:** extracts nibbles MSB-first (shift 28 down to 0 by 4s), maps digits,
+writes each via uart_putc. Prints exactly 8 chars, no terminator.
+**Called by:** kudo_init, sched_init, kheap_init, ipc_init, kash_main
+
+### uart_print_newline — Print CRLF to UART (boot.S line 198)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Side effects:** writes CR (0x0D) then LF (0x0A) via uart_putc
+**Called by:** init_cpu, init_memory, init_interrupts, init_timer, kudo_init,
+sched_init, kheap_init, ipc_init, kash_main
+
+### uart_getc — Read single character from UART (boot.S line 211)
+
+**Inputs:** none
+**Outputs:** x0 = character read (masked to 8 bits via `and w0, w0, #0xFF`)
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Clobbers:** x5, x6
+**Side effects:**
+1. Computes UART base 0x09000000 in x5, UART_FR address (base+0x18) in x6
+2. Spins on UART_FR RXFE bit (bit 4) until receive FIFO not empty
+3. Reads UART_DR (base+0x00), masks to 8 bits, returns in x0
+**CONFLICT:** boot.S comment states "x0 = character read (0xFF = none, but we wait
+until data available)". The code never returns 0xFF/"none" — it blocks in
+`uart_getc_wait` until RXFE is clear (data available), then returns the character.
+**Not called by:** any function in boot.S (declared .global but unused in current
+build)
+
+### krypton_entry — Krypton entry point / Phase 0 orchestrator (boot.S line 232)
+
+**Inputs:** x0 = boot info (0 = legacy boot, unused)
+**Outputs:** none — never returns (enters heartbeat loop)
+**Preserves:** x29, x30 (LR) via stp/ldp frame
+**Side effects:** calls the following Phase 0 functions in order, printing a status
+string after each via uart_puts:
+1. `init_cpu` → prints msg_init_cpu ("[Phase 0] init_cpu() complete")
+2. `init_memory` → prints msg_init_memory ("[Phase 0] init_memory() complete")
+3. `init_interrupts` → prints msg_init_interrupts ("[Phase 0] init_interrupts() complete")
+4. `init_timer` → prints msg_init_timer ("[Phase 0] init_timer() complete")
+5. `sched_init` → prints msg_sched_init ("[Phase 0] sched_init() complete")
+6. `kheap_init` → prints msg_kheap_init ("[Phase 0] kheap_init() complete")
+7. `ipc_init` → prints msg_ipc_init ("[Phase 0] ipc_init() complete")
+8. `kudo_init` → prints msg_kudo_init ("[Phase 0] kudo_init() complete")
+9. `kash_main` → prints msg_kash_start ("[Phase 0] kash_main() started")
+10. `fs_init` → prints msg_fs_init ("[Phase 0] fs_init() complete")
+11. Prints msg_phase0_done ("[Phase 0] Krypton entry complete, entering heartbeat")
+12. Enters `krypton_hang` heartbeat: prints msg_tick with delay loop, forever
+**Verified by:** build/proof/STAGE_CURRENT_BOOT_VERDICT.md (QEMU + EDK II AAVMF boot,
+all stage lines byte-identical across x2 boots)
+
+### init_cpu — CPU feature initialization (boot.S line 319)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_cpu_label` + `msg_cpu_val` ("  MIDR_EL1 = 0x410FD030
+(Cortex-A53)") and `msg_mpidr_label` + `msg_mpidr_val` ("  MPIDR_EL1 =
+0x0000000000000000 (cluster 0, cpu 0)") via uart_puts/uart_print_newline
+**NOTE:** uses hardcoded string values — does not read MIDR_EL1 or MPIDR_EL1 system
+registers despite comment claiming "Prints CPU info without system register reads"
+(which is accurate: no registers are read)
+
+### init_memory — Memory manager initialization (boot.S line 347)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_bss_label` + `msg_bss_val` ("  __bss_start =
+0x00040012000") and `msg_stack_label` + `msg_stack_val` ("  __stack_top =
+0x00040014000") via uart_puts/uart_print_newline
+**NOTE:** uses hardcoded string values — does not compute actual BSS bounds
+
+### init_interrupts — Interrupt controller initialization (boot.S line 375)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_gic_label`, reads `ICC_PMR_EL1` via `mrs x0, icc_pmr_el1`,
+prints value via uart_print_hex64, prints newline
+**CONFLICT:** boot.S comment states "Reads GICD_CTLR and ICC_PMR_EL1". The code only
+reads ICC_PMR_EL1 — GICD_CTLR (at 0x08080000 per comment) is never accessed.
+
+### init_timer — System timer initialization (boot.S line 396)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_timer_label` + `msg_timer_val` ("  CNTPCT_EL0 =
+0x0000000012345678") via uart_puts/uart_print_newline
+**NOTE:** uses hardcoded string value — does not read CNTPCT_EL0 system register
+
+### kudo_init — KUDO capability broker initialization (boot.S line 414)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_kudo_label` ("  KUDO magic = "), prints 0xAB via
+uart_print_hex32, prints newline
+**CONFLICT:** docs/KASH-KUDO-HANDOFF.md describes kudo_check_cap(), kudo_grant_cap(),
+kudo_audit() as implemented KUDO capability operations. boot.S's kudo_init prints only
+a magic marker (0xAB) — no capability checking, granting, or auditing logic exists in
+this function. KASH-KUDO-HANDOFF.md describes a kernel-lang/kudo.k implementation
+that does not match the boot.S assembly implementation.
+
+### sched_init — Process scheduler initialization (boot.S line 430)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_sched_label` + `msg_sched_procs` via uart_puts, prints
+`max_procs = 0x40` (64) via uart_print_hex32, prints `next_pid = 0x1` (1) via
+uart_print_hex32, prints newline
+**Verified output:** STAGE_CURRENT_BOOT_VERDICT.md shows `max_procs = 00000040` (64)
+and `next_pid = 00000001` (1) — matches code
+
+### kheap_init — Static heap allocator initialization (boot.S line 451)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_kheap_label` + `msg_kheap_pages` via uart_puts, prints
+`pages = 0x64` (100 decimal) via uart_print_hex32, prints `page_size = 0x1000`
+(4096) via uart_print_hex32, prints newline
+**CONFLICT:** boot.S comment states "// 256 pages = 0x100" next to `movz x0, #100`.
+`#100` is decimal 100 (0x64), not 0x100 (256). STAGE_CURRENT_BOOT_VERDICT.md confirms
+actual output `pages = 00000064` (100 pages). Comment and code disagree: comment
+claims 256 pages (0x100), code loads 100 decimal (0x64).
+
+### ipc_init — Inter-process communication initialization (boot.S line 472)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_ipc_label` via uart_puts, prints `max_channels = 0x0A`
+(10 decimal) via uart_print_hex32, prints newline
+**CONFLICT:** boot.S comment states "// max_channels = 16" next to `movz x0, #10`.
+`#10` is decimal 10 (0x0A), not 16 (0x10). STAGE_CURRENT_BOOT_VERDICT.md confirms
+actual output `max_channels = 0000000A` (10 channels). Comment and code disagree:
+comment claims 16 channels, code loads 10 decimal.
+
+### kash_main — Krypton shell entry (boot.S line 491)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_kash_banner` ("kash v0.1 - Thompson Kernel Shell"),
+`msg_kash_prompt` ("kash> "), `msg_kash_cmd_echo` ("help\r\n"), `uart_print_newline`,
+`msg_kash_ok` ("kash: command executed")
+**NOTE:** boot.S comment states "serial input via uart_getc causes QEMU stdio
+chardev instability; command echo is simulated to demonstrate interactive command
+processing." The `help` command echo and response are hardcoded strings, not read
+from the UART. uart_getc is defined but never called by kash_main.
+**Verified output:** STAGE_CURRENT_BOOT_VERDICT.md shows banner, prompt, and
+"kash: command executed" — matches hardcoded simulation
+
+### fs_init — Filesystem/KAPFS initialization behind KUDO gating (boot.S line 520)
+
+**Inputs:** none
+**Outputs:** none
+**Preserves:** x29, x30 via x19 (LR save/restore pattern)
+**Side effects:** prints `msg_fs_label` ("  KAPFS mounted on /kapsules"), then lists
+3 capsules via uart_puts: `msg_kap_kash` ("  capsule: kash.kmod"),
+`msg_kap_fs` ("  capsule: fs.kmod"), `msg_kap_sched` ("  capsule: sched.kmod")
+**Verified output:** STAGE_CURRENT_BOOT_VERDICT.md shows KAPFS mount + 3 capsules —
+matches code
