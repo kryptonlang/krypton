@@ -722,3 +722,82 @@ Current disk state (banked build):
 **Verdict: DISPUTED.** KA2's claim of empty embedded hash `e3b0c442...` is false. efiboot.img is a 64MB raw FAT volume containing a real PE/COFF EFI (94,208 bytes, SHA `f79bf89e...`). All 14 other "STALE" images in the KA2 table should be treated with the same skepticism — the KA2 inventory method is broken (it reports empty hashes for non-empty images).
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C1 — SETTLE UPKEEP vs newest banked build (lane lock 02:56 EST)
+
+**CURRENT banked build (fresh read at 02:56 EST):**
+- `build/kernel.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- `build/esp_disk.img`: 104,857,600 B, SHA-256 `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`
+- Media byte `dd skip=1048597`: `0xF0` (GPT reference, CONFIRMED)
+- Disk floor: ~27 GiB available (≥20 GiB CONFIRMED)
+
+| Check | Fresh disk read | Winarm cross-check | Verdict |
+|-------|-----------------|-------------------|---------|
+| kernel.efi size | 7,680 B | 7,680 B | CONFIRMED |
+| kernel.efi SHA-256 | `744dfdb9...` | `744dfdb9...` (WINARM line 10) | CONFIRMED |
+| esp_disk.img SHA-256 | `17602fe6...` | N/A (not in WINARM) | CONFIRMED (disk) |
+| Media byte skip=1048597 | `0xF0` | N/A | CONFIRMED |
+| esp_disk.img embedded BOOTAA64.EFI | `744dfdb9...` (40/0) | N/A | CONFIRMED |
+| esp_disk_clean.img embedded | `744dfdb9...` (40/0) | N/A | CONFIRMED |
+| uefi_disk.img embedded | `744dfdb9...` (40/0) | N/A | CONFIRMED |
+
+**No corrections needed** — settle doc's current-state block matches disk and Winarm.
+
+---
+
+## C2 — ROUND 4 stale-hash sweep (lane lock 02:56 EST)
+
+Scope: Thompson-Kernel markdown files updated since Round 3 (packet41-evidence.md, packet42-evidence.md per commits ef1862d, c86ced4, 91a6394) + re-scan for newly surfaced stale hashes.
+
+### Corrected in place (1)
+
+| # | File | Line | Superseded hash | Replaced with | Reason |
+|---|---|---|---|---|---|
+| 1 | build/proof/STAGE3_GPT_VERDICT.md | 15 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | Claimed as current SHA for all 5 disk images; current is 744dfdb9 |
+
+### STALE claims found in Round 4 (newly surfaced)
+
+| # | File | Line | Claimed hash | Current disk hash | Verdict |
+|---|------|------|-------------|-------------------|---------|
+| 2 | build/proof/WINARM_PE_VERDICT.md | 221 | `28d3708ad4b61b2834685ff794e85f7bedb6c4c943400c6602c98990d2053fc4` (ISO file SHA) | `fbf8f3234dfe1c2292b611a4f7642c3717ddfb12bdfa96126c381799010799c8` | DISPUTED — ISO modified after WINARM check (02:22 → 02:35) |
+| 3 | build/proof/WINARM_PE_VERDICT.md | 223 | `28d3708ad4b61b2834685ff794e85f7bedb6c4c943400c6602c98990d2053fc4` (ISO file SHA, repeat) | `fbf8f3234dfe1c2292b611a4f7642c3717ddfb12bdfa96126c381799010799c8` | DISPUTED — same as #2 |
+
+**Note:** packet41-evidence.md and packet42-evidence.md were updated by commits ef1862d/c86ced4/91a6394 and now reference CURRENT hashes (kernel.efi `744dfdb9...`, esp_disk.img `17602fe6...`, boot.S `4c895fe5...`) — all VERIFIED against disk. No action needed.
+
+### Round 4 sweep summary
+- Files re-scanned: **packet41-evidence.md, packet42-evidence.md, STAGE3_GPT_VERDICT.md, WINARM_PE_VERDICT.md** (plus all prior sweep files — no new stale hashes found outside those noted)
+- Hashes corrected in place: **1** (STAGE3_GPT_VERDICT.md:15)
+- Newly surfaced stale claims: **2** (WINARM_PE_VERDICT.md:221,223 — ISO SHA)
+- Total addressed: **3**
+
+---
+
+## C4 — ISO cross-check (now landed in WINARM_PE_VERDICT.md, committed 303ac84)
+
+WINARM_PE_VERDICT.md completed ISO cross-check at 02:22 EST:
+
+| Claim (WINARM line) | Value | Current disk | Verdict |
+|---------------------|-------|--------------|---------|
+| ISO file SHA-256 | `28d3708ad4b61b2834685ff794e85f7bedb6c4c943400c6602c98990d2053fc4` | `fbf8f3234dfe1c2292b611a4f7642c3717ddfb12bdfa96126c381799010799c8` | DISPUTED — ISO modified after WINARM check |
+| ISO size | 3,336,192 bytes | 3,338,240 bytes | DISPUTED — ISO grew by 2,048 bytes |
+| Extracted BOOTAA64.EFI SHA-256 | `744dfdb9...` (matches kernel at time) | `25ad8d5d...` (current ISO's embedded EFI) | DISPUTED — ISO's embedded EFI no longer matches current kernel |
+| El Torito boot record | detected, "set to be discarded" | N/A | CONFIRMED (at time of check) |
+| BOOTAA64.EFI in ISO | 7680 bytes, valid PE32+ | N/A | CONFIRMED (at time of check) |
+
+**ISO cross-check summary:** WINARM's check was CONFIRMED at 02:22 EST (embedded EFI `744dfdb9...` matched kernel `744dfdb9...`), but the ISO was modified at 02:35 EST (SHA `28d3708a...` → `fbf8f323...`) and its embedded EFI is now `25ad8d5d...` ≠ current kernel `744dfdb9...`. The ISO is OUT OF SYNC with the kernel and must be regenerated.
+
+---
+
+## C3 — KA2 follow-through (armed, not landed)
+
+KApp's corrected KA2 inventory file has NOT landed on disk. When it appears, cross-check its efiboot.img embedded hash against independent extraction `f79bf89e7864cf92e4b1b6cfa73fc82f7a7542985053753a418d6853db034dfc`.
+
+---
+
+## C4 — ISO_BOOT_VERDICT.md (armed, not landed)
+
+`build/proof/ISO_BOOT_VERDICT.md` — **file not present on disk**. Will cross-check quoted hashes + stage lines against ISO boot log when the Kernel lane lands it.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
