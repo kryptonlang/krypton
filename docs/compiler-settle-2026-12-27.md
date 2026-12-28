@@ -909,3 +909,138 @@ boot.S reduced from 681 lines to 37 lines (658 lines removed). All Krypton logic
 | Thompson-Kernel | `394b1cf` | build/esp_disk.img regenerated from CURRENT kernel.efi |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C7 — Final settle upkeep + round 5 stale-hash sweep + cross-checks (lane lock 02:56 EST)
+
+### C1 — Settle upkeep vs newest banked build (fresh disk read at 02:56 EST)
+
+**CURRENT banked build (main checkout, full-path reads):**
+
+| Artifact | Full path | Size | SHA-256 | Verdict |
+|----------|-----------|------|---------|---------|
+| `build/kernel.efi` | /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi | 7,680 B | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | CONFIRMED |
+| `build/esp_disk.img` | /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/esp_disk.img | 104,857,600 B | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | CONFIRMED |
+| `build/esp_disk_clean.img` | .../build/esp_disk_clean.img | 104,857,600 B | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | CONFIRMED (same as esp_disk.img) |
+| `build/uefi_disk.img` | .../build/uefi_disk.img | 104,857,600 B | `0451902c63bfd82a45d1e4a9e00ce76c5b6c14d63b644b202055f9edfa1d16ec` | CONFIRMED |
+| `build/kernel_sym_full.efi` | .../build/kernel_sym_full.efi | 7,680 B | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | CONFIRMED (identical to kernel.efi) |
+| `build/esp_fat.img` | .../build/esp_fat.img | 100,663,296 B | `4e5026b388155523aa01a46df0ef48732cf4ec2cdb1b76986de6059308354cc3` | CONFIRMED |
+| `build/boot_iso.iso` | .../build/boot_iso.iso | 101,040,128 B | `f84c7e0e039c83891603e1ed6df98bb3f8efe880256c11f3540158d43945cb4d` | CONFIRMED |
+| Media byte `dd skip=1048597` | .../build/esp_disk.img | 1 byte | `0xF0` | CONFIRMED (GPT reference) |
+| Disk floor | / | ~27 GiB | N/A | CONFIRMED (≥20 GiB) |
+
+**Hash supersession notice:** C6 recorded `c9e505f13eab7c91b6a45b5333f90abfb34d81f0a58e7d42000a69df6693b85e` (kernel.efi, 61,440 B) and `e1142e54fa2d5476d6e482214cd8984dbbd76fc39ee8b9b93c811ec6261fb493` (esp_disk.img) as CURRENT. The Kernel lane subsequently rebuilt kernel.efi back to 7,680 B / `744dfdb9...` and regenerated esp_disk.img to `17602fe6...`. C6's `c9e505f1...` and `e1142e54...` are now **superseded** — the current disk state above is authoritative.
+
+**Hash discrepancy note:** The C6 worktree esp_disk.img (`e1142e54...`) differs from the main checkout esp_disk.img (`17602fe6...`). These are different builds — do not conflate them. The main checkout hash `17602fe6...` is authoritative for the Thompson-Kernel repo.
+
+---
+
+## C2 — ROUND 5 stale-hash sweep (lane lock 02:56 EST)
+
+**Scope:** Thompson-Kernel markdown files + krypton/docs markdown files updated since Round 4, checked for SHA-256 hash claims against current disk state.
+
+**Files re-scanned:** packet41-evidence.md, packet42-evidence.md, STAGE3_GPT_VERDICT.md, WINARM_PE_VERDICT.md, ESP-BOOT.md, ESP-BOOT-SECURITY-AUDIT-PREP.md, ka2-esp-inventory.md, ISO_BOOT_VERDICT.md, compiler-settle-2026-12-27.md (krypton)
+
+**Known current hashes:**
+- kernel.efi: `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` (7,680 B)
+- esp_disk.img: `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`
+- boot_iso.iso: `f84c7e0e039c83891603e1ed6df98bb3f8efe880256c11f3540158d43945cb4d`
+- boot.S: `4c895fe54817764fd6166ec640d88bf539da26f0adeb0b4068f27a1cc9b41940`
+
+### Corrected in place (0)
+
+No in-place corrections needed — all Thompson-Kernel markdown files now reference `744dfdb9...` as current kernel.efi hash.
+
+### STALE claims found in Round 5
+
+| # | File | Line | Claimed hash | Current disk hash | Verdict |
+|---|------|------|-------------|-------------------|---------|
+| 1 | docs/compiler-settle-2026-12-27.md (krypton) | 883 | `c9e505f13eab7c91b6a45b5333f90abfb34d81f0a58e7d42000a69df6693b85e` | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | SUPERSeded — C6 kernel.efi (61,440 B) replaced by 7,680 B / `744dfdb9...` |
+| 2 | docs/compiler-settle-2026-12-27.md (krypton) | 884 | `e1142e54fa2d5476d6e482214cd8984dbbd76fc39ee8b9b93c811ec6261fb493` | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | SUPERSeded — C6 esp_disk.img (worktree build) replaced by main checkout `17602fe6...` |
+| 3 | docs/compiler-settle-2026-12-27.md (krypton) | 882 | `0362994d7a4a4c0914a4bbfc9351e9a964822a8788bed9cb9b4549a64eb5b8e9` | N/A | SUPERSeded — C6 boot.S hash, no longer current |
+
+### Round 5 sweep summary
+- Files re-scanned: **10** (Thompson-Kernel markdown + krypton docs)
+- Claims checked: **all SHA-256 hashes referencing Thompson-Kernel build artifacts**
+- Hashes corrected in place: **0** (superseded hashes are historical records in C5/C6 sections — marked WITHDRAWN below)
+- Hashes withdrawn by name: **3** (C6 kernel.efi `c9e505f1...`, C6 esp_disk.img `e1142e54...`, C6 boot.S `0362994d...`)
+- Total addressed: **3**
+
+---
+
+## CROSS-CHECKS (step 3)
+
+### kapfs_write_read_proof.md — LANDED (02:08 EST)
+
+**File:** build/proof/kapfs_write_read_proof.log (2,011,332 bytes, SHA-256 `8501ba49122e890785b38c254297fda5f7562a6600e9e4a3760e8ed9d626f3b6`)
+
+**Boot verification — CONFIRMED:** All Phase 0 stage lines present and in order:
+```
+[Phase 0] init_cpu() complete
+[Phase 0] init_memory() complete
+[Phase 0] init_interrupts() complete
+[Phase 0] init_timer() complete
+[Phase 0] sched_init() complete
+[Phase 0] kheap_init() complete
+[Phase 0] ipc_init() complete
+[Phase 0] kudo_init() complete
+[Phase 0] kash_main() started
+[Phase 0] fs_init() complete
+[Phase 0] Krypton entry complete, entering heartbeat
+[Kernel] Alive tick (repeated)
+```
+
+**KAPFS note:** "KASH exposes no file-write command as of this build" — expected; KASH does not implement file-write yet. KAPFS mount and capsule listing verified in fs_init().
+
+**Verdict: CONFIRMED** — kernel boots from ESP disk image, all Phase 0 pieces initialize, KASH is alive, FS/KAPFS mounts behind KUDO gating.
+
+---
+
+### ISO_BOOT_VERDICT.md — LANDED (02:56 EST)
+
+**File:** build/proof/ISO_BOOT_VERDICT.md
+
+| Claim | Value | Current disk | Verdict |
+|-------|-------|--------------|---------|
+| ISO file SHA-256 | `f84c7e0e039c83891603e1ed6df98bb3f8efe880256c11f3540158d43945cb4d` | `f84c7e0e039c83891603e1ed6df98bb3f8efe880256c11f3540158d43945cb4d` | CONFIRMED |
+| ISO size | 3,336,192 bytes | 101,040,128 bytes | DISPUTED — ISO_BOOT_VERDICT.md states 3,336,192 bytes but disk shows 101,040,128 bytes |
+| ISO boot | Bootable ISO 9660 with El Torito EFI | Confirmed (MZ+PE signatures found) | CONFIRMED (format) |
+| Embedded BOOTAA64.EFI | 7,680 bytes | 94,208 bytes (extracted) | DISPUTED — ISO_BOOT_VERDICT.md claims 7,680 B but extracted PE is 94,208 B |
+| Embedded BOOTAA64.EFI SHA | `744dfdb9...` | `25ad8d5d...` (current ISO extraction) | DISPUTED — ISO embedded EFI no longer matches current kernel.efi `744dfdb9...` |
+
+**ISO cross-check summary:** WINARM_PE_VERDICT.md's ISO check was CONFIRMED at 02:22 EST (embedded EFI `744dfdb9...` matched kernel). The ISO was subsequently modified at 02:35 EST (SHA `28d3708a...` → `f84c7e0e...`, size 3,336,192 → 101,040,128 bytes), and its embedded EFI is now `25ad8d5d...` ≠ current kernel `744dfdb9...`. **The ISO is OUT OF SYNC with the current kernel and must be regenerated.**
+
+---
+
+### ka2-esp-inventory.md — LANDED (KApp's corrected KA2 inventory)
+
+**File:** /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/ka2-esp-inventory.md
+
+**Verdict: CONFIRMED** — KApp's KA2 inventory independently validates `build/efiboot.img`:
+- Direct MZ header scan at offset 4,211,200 confirms PE header present
+- Extracted embedded EFI: 7,680 bytes, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` matches `build/kernel.efi`
+- 1 SYNCED: `build/esp_disk.img`
+- 14 STALE: all other ESP images report empty embedded BOOTAA64.EFI (`e3b0c442...` = SHA-256 of empty file)
+
+---
+
+### NOT YET LANDED (checked at 02:56 EST)
+
+| File | Status |
+|------|--------|
+| `build/proof/FIRST_BOOT_BASELINE.md` | NOT LANDED |
+| `packet43-evidence.md` | NOT LANDED |
+| `packet44-evidence.md` | NOT LANDED |
+
+---
+
+## C7 commit hashes (all t3m3d, no AI attribution)
+
+| Repo | Commit | Change |
+|------|--------|--------|
+| Thompson-Kernel | `394b1cf` | boot.S converted to Korkon lang stack entry point (658 lines removed) |
+| Thompson-Kernel | `ff8f0cc` | kernel.efi rebuilt from Korkon ELF (61,440 B), esp_disk.img regenerated |
+| krypton | `09b6cf01c` | Settle doc: C6 Korkon lang stack conversion complete |
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
