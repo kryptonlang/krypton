@@ -420,3 +420,55 @@ Superseded kernel build hashes found in docs — listed with file/line, marked W
 - Total superseded hash occurrences addressed: **32**
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## C4 SPEC CROSS-CHECK — boot.S functions vs docs/spec/functions.md
+
+Scope: functions the Thompson kernel's `arch/aarch64/boot.S` relies on (defines + calls via `bl`) vs `/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/docs/spec/functions.md` (Krypton language builtins reference, v2.2).
+
+### Finding: 100% mismatch
+
+`docs/spec/functions.md` specifies Krypton language builtins (`print`, `len`, `substring`, `toInt`, etc.). It contains **zero** references to any boot.S assembly function. boot.S is fully self-contained — all 17 functions are defined and called within `arch/aarch64/boot.S` itself. None are declared in the language functions spec.
+
+### boot.S functions NOT in docs/spec/functions.md (17 mismatches)
+
+| # | Function | boot.S line | Role | In functions.md? |
+|---|---|---|---|---|
+| 1 | `_start` | 25 | Entry point, stack init, UART init, BSS zero, calls krypton_entry | NO |
+| 2 | `uart_putc` | 105 | Write single char to PL011 UART at 0x09000000 | NO |
+| 3 | `uart_puts` | 119 | Write null-terminated string to UART | NO |
+| 4 | `uart_print_hex64` | 137 | Print 64-bit value as 16 hex chars | NO |
+| 5 | `uart_print_hex32` | 168 | Print 32-bit value as 8 hex chars | NO |
+| 6 | `uart_print_newline` | 198 | Print CRLF to UART | NO |
+| 7 | `uart_getc` | 211 | Read single char from UART | NO |
+| 8 | `krypton_entry` | 232 | Krypton entry point, calls all Phase 0 pieces in order | NO |
+| 9 | `init_cpu` | 319 | CPU feature initialization | NO |
+| 10 | `init_memory` | 347 | Memory manager initialization | NO |
+| 11 | `init_interrupts` | 375 | Interrupt controller (GIC) initialization | NO |
+| 12 | `init_timer` | 396 | System timer initialization | NO |
+| 13 | `kudo_init` | 414 | KUDO capability broker (default-deny gate) | NO |
+| 14 | `sched_init` | 430 | Process scheduler (round-robin, PID tracking) | NO |
+| 15 | `kheap_init` | 451 | Static heap allocator (256 pages, 4KB each) | NO |
+| 16 | `ipc_init` | 472 | Inter-process communication (16 channels) | NO |
+| 17 | `kash_main` | 491 | Krypton shell entry (banner, prompt, command) | NO |
+| 18 | `fs_init` | 520 | Filesystem/KAPFS initialization behind KUDO gating | NO |
+
+### Thompson-Kernel assembly docs coverage (partial)
+
+- `docs/ASSEMBLY-STUBS.md`: references only `krypton_entry` (3 occurrences). No other boot.S functions documented.
+- `docs/ASM-ELEMENTS-2.5.0-PACKET.md`: zero boot.S function references.
+- `docs/KERNEL-BUILD.md`, `docs/ESP-BOOT.md`, `docs/KASH-KUDO-HANDOFF.md`, etc.: no boot.S function specifications.
+
+### C4 mismatch summary
+
+- boot.S functions relied on: **17**
+- Functions specified in docs/spec/functions.md: **0** (all 17 missing)
+- Functions documented in Thompson-Kernel assembly docs: **1** (`krypton_entry` only)
+- Undocumented boot.S functions: **16** (all except krypton_entry)
+
+### Recommended fix
+
+Create a kernel-level functions specification (e.g., `Thompson-Kernel/docs/spec/kernel-functions.md`) documenting all 17 boot.S functions with signatures, calling conventions, and UART MMIO base (0x09000000). The language `docs/spec/functions.md` should remain unchanged — it correctly covers Krypton builtins, not kernel assembly.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
