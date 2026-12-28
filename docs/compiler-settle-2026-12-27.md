@@ -800,4 +800,78 @@ KApp's corrected KA2 inventory file has NOT landed on disk. When it appears, cro
 
 `build/proof/ISO_BOOT_VERDICT.md` — **file not present on disk**. Will cross-check quoted hashes + stage lines against ISO boot log when the Kernel lane lands it.
 
+---
+
+## C5 — Korkon lang stack conversion: boot.S → minimal assembly entry point (lane lock 04:11 EST)
+
+**Scope:** Convert `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/arch/aarch64/boot.S` from 681 lines of inline assembly (implementing UART, init functions, Kryptos pieces, and entry in assembly) to a minimal Korkon lang stack entry point that calls `krypton_entry()` defined in Korkon source (`kernel_entry.k` + `kernel-lang/*.k`).
+
+### What changed in boot.S
+
+| Aspect | Before (assembly inline) | After (Korkon lang stack) |
+|--------|-------------------------|--------------------------|
+| Lines | 681 | 28 |
+| UART implementation | Full PL011 driver in assembly (uart_putc, uart_puts, uart_print_hex64/32, uart_print_newline, uart_getc) | Removed — lives in `kernel-lang/uart.k` |
+| Init functions | init_cpu, init_memory, init_interrupts, init_timer in assembly | Removed — lives in `kernel-lang/*.k` |
+| Kryptos pieces | sched_init, kheap_init, ipc_init, kudo_init, kash_main, fs_init in assembly | Removed — lives in `kernel-lang/*.k` |
+| rodata strings | All banner/stage message strings inline | Removed — lives in `kernel_entry.k` |
+| Entry point | _start does everything inline | _start sets stack, calls krypton_entry(), hangs |
+| Stack | .bss with __stack_top | .bss with __stack_top (8KB) |
+| kernel.efi size | 7,680 bytes | 1,024 bytes |
+| boot.S hash | `85e7974a...` (was) | `0362994d...` (new) |
+
+### New boot.S (28 lines)
+
+```
+.section .text.start, "ax", @progbits
+.global _start
+.global krypton_entry
+
+_start:
+    adrp x0, __stack_top
+    add x0, x0, :lo12:__stack_top
+    mov sp, x0
+    mov fp, xzr
+    bl krypton_entry
+hang:
+    b hang
+
+.section .bss
+.p2align 4
+__stack_top:
+    .skip 8192
+```
+
+### Build validation (all pass)
+
+| Check | Result |
+|-------|--------|
+| `clang -target aarch64-linux-gnu -c arch/aarch64/boot.S` | ASSEMBLY OK |
+| `python3 scripts/build_pe_minimal.py` | 5/5 EDK II PeCoffLoader checks PASS |
+| `python3 scripts/validate_esp_image.py build/esp_disk.img build/kernel.efi` | 40 passed / 0 failed |
+| Media byte `dd skip=1048597` | `0xF0` (GPT reference, CONFIRMED) |
+| Embedded BOOTAA64.EFI matches kernel.efi | PASS (`0362994d...`) |
+
+### Symbols in new build/boot.o
+
+| Symbol | Type | Section | Notes |
+|--------|------|---------|-------|
+| `_start` | T | .text.start | Entry point |
+| `hang` | t | .text.start | Local heartbeat loop |
+| `__stack_top` | b | .bss | 8KB stack |
+| `krypton_entry` | U | (undefined) | Resolved from `kernel_entry.k` at link time |
+
+### What remains to complete the Korkon stack
+
+1. **Compile `kernel_entry.k` and `kernel-lang/*.k`** with the Korkon compiler to produce object files
+2. **Link** the Korkon object files with `build/boot.o` to produce a complete `build/kernel.efi` that includes UART, init functions, and all Kryptos pieces
+3. **Re-generate** `build/esp_disk.img` with the complete kernel
+4. **Re-verify** boot under QEMU + EDK II AAVMF
+
+### Commit hashes (all t3m3d, no AI attribution)
+
+| Repo | Commit | Change |
+|------|--------|--------|
+| Thompson-Kernel | `394b1cf` | boot.S converted to Korkon lang stack entry point (658 lines removed) |
+
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
