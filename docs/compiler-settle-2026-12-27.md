@@ -349,3 +349,74 @@ Disk floor: ~28 GiB available → ≥20 GiB **CONFIRMED**.
 | Thompson-Kernel | d32924d | d32924d... | re-sync GPT ESP images to rebuilt kernel.efi 744dfdb9 (7680 B, 18:59 EST); refresh WINARM verdict |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## C2 STALE-HASH SWEEP (lane lock 23:55 EST, CEO override)
+
+Scope: kryptonlang/krypton/docs + Thompson-Kernel docs/build/proof for 64-hex hash strings tied to SUPERSEDED kernel builds (every build except banked current `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`, 7,680 B).
+
+**Current kernel.efi:** 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` (rebuilt 18:59 EST, LR save/restore fix in boot.S, commit b12850f).
+**Current kernel_sym_full.efi:** 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` (identical to kernel.efi after rebuild).
+
+### Corrected in place (2)
+
+| # | File | Line | Superseded hash | Replaced with | Reason |
+|---|---|---|---|---|---|
+| 1 | build/proof/STAGE2_FOUNDATION_VERDICT.md | 20 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | Claimed as current kernel.efi SHA; current is 744dfdb9 |
+| 2 | build/proof/STAGE3_GPT_VERDICT.md | 11 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | Claimed as current SHA-256; current is 744dfdb9 |
+
+### WITHDRAWN by name (30 occurrences)
+
+Superseded kernel build hashes found in docs — listed with file/line, marked WITHDRAWN (historical records or already-labeled STALE/SYNCED-to-other-lane; not corrected in place to preserve verdict provenance):
+
+**kryptonlang/krypton/docs/compiler-settle-2026-12-27.md (17):**
+| # | Line | Hash | Build |
+|---|---|---|---|
+| 1 | 22 | `ea48be6e388beebdc44a73f16f32958955d06b51a1dc78156b7480a114ce6cb2` | 8,192 B kernel.efi (~16:41 EST) |
+| 2 | 23 | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | kernel_full.efi trap (1,536 B) |
+| 3 | 27 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | 7,680 B kernel.efi (superseded) |
+| 4 | 38 | `6bc7c56cad053591205dc4cef9e3a331b9766aa78250035e948336f5273251f8` | Old esp_disk.img (~16:41 EST) |
+| 5 | 42 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | HEAD kernel.efi state (~16:51 EST) |
+| 6 | 42 | `04354ebddaf01d8a3930e03d2ffc55a6062da076b8b58c2226d3adf5ad030c7a` | Old esp_disk.img HEAD state |
+| 7 | 65 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | STAGE2 verdict quote |
+| 8 | 67 | `ea48be6e388beebdc44a73f16f32958955d06b51a1dc78156b7480a114ce6cb2` | Disk CURRENT historical |
+| 9 | 75 | `e055b24fd005fbaef097bb373a9cc3f198110e6fe1e6cfec65f2c2e51ebc4599` | STAGE3 verdict quote |
+| 10 | 92 | `8dcb8f34fe7aca4359e4bd12ff2e0bfff114e1ed813d402066cf19d5747d45c4` | Old esp_disk.img |
+| 11 | 146 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | WINARM historical |
+| 12 | 182 | `d50845590b1a9b32ed40c386f51b9413ed70235f0317d0f4527b9e97d72e5642` | 3,584 B kernel.efi |
+| 13 | 183 | `4e357d7fd388b9a4601ba597fc4d62cafe116b7a5665e18445e03468e9c29469` | Old esp_disk.img |
+| 14 | 217 | `d50845590b1a9b32ed40c386f51b9413ed70235f0317d0f4527b9e97d72e5642` | CURRENT historical (3,584 B) |
+| 15 | 254 | `40e14e3df4e0175ac6e9955ededb22cd74c8d3a8b9661a1c5ec6806a4c6f4377` | 7,680 B kernel.efi (18:01 EST) |
+| 16 | 258 | `40e14e3df4e0175ac6e9955ededb22cd74c8d3a8b9661a1c5ec6806a4c6f4377` | CURRENT historical (18:01 EST) |
+| 17 | 259 | `5800435cbb446af1c2ff14cd92c46e3875ff97fbf96aa8680b3abcb1b859fc3e` | Old esp_disk.img (18:01 EST) |
+
+**Thompson-Kernel/build/proof/ (13):**
+| # | File | Line | Hash | Build / context |
+|---|---|---|---|---|
+| 18 | WINARM_PE_VERDICT.md | 31 | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | kernel_full.efi file_sha |
+| 19 | WINARM_PE_VERDICT.md | 36 | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | kernel_full.efi inner_sha |
+| 20 | WINARM_PE_VERDICT.md | 106 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | efiboot.img embedded (STALE) |
+| 21 | WINARM_PE_VERDICT.md | 111 | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | esp_disk_full.img (STALE) |
+| 22 | WINARM_PE_VERDICT.md | 121 | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | kernel_full lane sync |
+| 23 | CLEAN_CHECKOUT_REPRODUCTION.md | 22 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | SHA-256 column |
+| 24 | CLEAN_CHECKOUT_REPRODUCTION.md | 78 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | kernel.efi built from source |
+| 25 | STEP_A_VERDICT.md | 24 | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Minimal kernel STEP A (1,536 B) |
+| 26 | STEP_A_VERDICT.md | 25 | `8dcb8f34fe7aca4359e4bd12ff2e0bfff114e1ed813d402066cf19d5747d45c4` | ESP disk image |
+| 27 | STAGE1_BASELINE_VERDICT.md | 17 | `634a34e4c6d271ff52ad7773096b863191cac2b3effe74bb0fce8cb74d43bfec` | 5,632 B kernel.efi (STAGE1) |
+| 28 | STEP_FOUNDATION_RESYNC_VERDICT.md | 5 | `634a34e4c6d271ff52ad7773096b863191cac2b3effe74bb0fce8cb74d43bfec` | 5,632 B kernel.efi (RESYNC) |
+| 29 | STEP_FOUNDATION_VERDICT.md | 53 | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Minimal kernel STEP A (1,536 B) |
+| 30 | docs/ESP-BOOT.md | 144 | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Minimal kernel STEP A (1,536 B) |
+
+### Resolved discrepancies (not counted as superseded)
+
+- `744dfdb93cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` — previously noted as a discrepancy in ESP-BOOT.md note paragraph; **0 occurrences found** in ESP-BOOT.md (now shows correct current `744dfdb92062...`). Resolved.
+- `a0c06e1555555fcef61c01803fd49fe68407ae0e899f89cb182525e2d31d2cd8` — previously kernel_sym_full.efi; **0 occurrences found** (kernel_sym_full.efi now = `744dfdb92062...`, identical to kernel.efi). Resolved.
+
+### C2 sweep summary
+
+- Hashes corrected in place: **2** (STAGE2_FOUNDATION_VERDICT.md:20, STAGE3_GPT_VERDICT.md:11)
+- Hashes withdrawn by name: **30** (17 in krypton/docs/compiler-settle-2026-12-27.md, 13 in Thompson-Kernel/build/proof/)
+- Total superseded hash occurrences addressed: **32**
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
