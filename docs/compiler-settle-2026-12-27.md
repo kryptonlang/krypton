@@ -608,22 +608,22 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 **Claim to test:** "Their reported SHA-256s match (4e57159a…)."
 
-**Hashes on disk at run time:**
-| File | Size | SHA-256 |
-|------|------|---------|
-| packet40-evidence.md | 7,689 B | `4e57159a07dd6e6c4b7e7c49cdec117fe0e2406c6f1cb34019b5f5e45a556d8e` |
-| packet42-evidence.md | 11,407 B | `96d9fa006feca727745fabafb789083b140d1ed4a3bfb56bf8be7e9420475862` |
+**Hashes on disk at run time (fresh read at 02:34 EST):**
+| File | Size | SHA-256 | Changed during audit? |
+|------|------|---------|----------------------|
+| packet40-evidence.md | 7,689 B | `4e57159a07dd6e6c4b7e7c49cdec117fe0e2406c6f1cb34019b5f5e45a556d8e` | NO — unchanged |
+| packet42-evidence.md | 11,114 B | `12adb9a377b96100c9bb00af2dad7d32f51527d9f9008211cd3742ad7522076e` | **YES — KApp edited at 02:34 EST** (was 11,407 B / `96d9fa006feca727745fabafb789083b140d1ed4a3bfb56bf8be7e9420475862`; 293 bytes removed) |
 
-**Verdict: The files are NOT identical and their SHA-256s do NOT match.** `diff` exit code 1 with 11 hunks of differences. The claim "SHA-256s match (4e57159a…)" is FALSE — packet42's SHA-256 is `96d9fa00…`, not `4e57159a…`.
+**Verdict: The files are NOT identical and their SHA-256s do NOT match.** `diff` exit code 1. The claim "SHA-256s match (4e57159a…)" was a **RECORD ERROR**, not a real duplicate — `4e57159a…` is packet40's SHA-256, never packet42's. packet42's SHA-256 was `96d9fa00…` at first read, then `12adb9a3…` after KApp's 02:34 EST edit.
 
-**What each file's CONTENT actually describes:**
+**What each file's CONTENT actually describes (fresh read of packet42 at 02:34 EST):**
 
 | Aspect | packet40-evidence.md (describes Packet 40's run) | packet42-evidence.md (describes Packet 42's run) |
 |--------|---------------------------------------------------|---------------------------------------------------|
-| kernel.efi hash at run time | `85e7974a...` (line 20) | `744dfdb9...` (line 20) — CURRENT |
-| kernel.efi final artifact hash | `2c57a252...` (line 64) | `744dfdb9...` (line 64) — CURRENT |
-| esp_disk.img final artifact hash | `8dcb8f34...` (line 65) | `17602fe6...` (line 65) — CURRENT |
-| boot.S hash | `3166752e...` (line 63) | `4c895fe5...` (line 63) — CURRENT |
+| kernel.efi hash at run time | `85e7974a...` | `744dfdb9...` — CURRENT |
+| kernel.efi final artifact hash | `2c57a252...` | `744dfdb9...` — CURRENT |
+| esp_disk.img final artifact hash | `8dcb8f34...` | `17602fe6...` — CURRENT |
+| boot.S hash | `3166752e...` | `4c895fe5...` — CURRENT |
 | Boot run 1 log bytes | 840,896 | 850,468 |
 | Boot run 1 log SHA-256 | `d4012f86...` | `e69fb841...` |
 | Boot run 2 log bytes | 844,900 | 851,103 |
@@ -633,11 +633,12 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 **packet42-evidence.md's content describes Packet 42's run, NOT Packet 40's run.** Every quoted hash, log byte count, and log SHA-256 differs between the two files. The claim that packet42's content describes Packet 40's run is WITHDRAWN — the KApp lane must re-run Packet 42 (it describes its own run correctly against current kernel.efi `744dfdb9...`).
 
-**Internal contradictions found in packet42-evidence.md:**
+**Internal contradictions found in packet42-evidence.md (fresh read at 02:34 EST):**
 - Line 20 says esp_disk.img regenerated = `89ff9335...` but line 11 / line 65 say `17602fe6...` (current disk = `17602fe6...`)
 - Line 30 repeats `89ff9335...` (stale)
 - Line 72 says `89ff9335cbe1bc7f6b45f8af592361bc1939466d5181f33d8b32d13f8e11c13c` vs stale `17602fe6...` (current disk = `17602fe6...` — line 72 has the comparison backwards)
 - Line 153 (KA2): claims esp_disk.img embedded BOOTAA64.EFI = `e3b0c442...` (SHA-256 of empty file) — demonstrably FALSE; actual embedded = `744dfdb9...` (validates 40/0)
+- **New contradiction from KA2 inventory:** All 15 ESP images including `build/efiboot.img` are reported as embedded=`e3b0c442...` (empty). Independent extraction of efiboot.img's embedded BOOTAA64.EFI = `f79bf89e7864cf92e4b1b6cfa73fc82f7a7542985053753a418d6853db034dfc` — NOT empty, NOT `e3b0c442...` (see KA2 cross-check below).
 
 ---
 
@@ -703,4 +704,21 @@ Current disk state (banked build):
 - Commit hashes verifiable against git: **0** (all quoted hashes are file content hashes, not git objects)
 - KA2 ESP inventory in packet42: **BROKEN** — reports all images as empty (SHA `e3b0c442...` = empty file), but actual embedded BOOTAA64.EFI = `744dfdb9...` (validates 40/0)
 
-No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+---
+
+## C3 — EVIDENCE-CHAIN STEP 2b — KA2 cross-check: build/efiboot.img independent extraction
+
+**Claim (packet42-evidence.md line 153):** `build/efiboot.img` embedded BOOTAA64.EFI = `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` (SHA-256 of empty file).
+
+**Independent extraction:**
+- `build/efiboot.img`: 67,108,864 bytes (64MB), NOT empty
+- Media byte at partition base+21: `0x00` (raw FAT, not GPT)
+- Boot sector: MSDOS5.0 FAT volume, volume label "KERNEL"
+- MZ signature at offset 4,211,200; PE signature at offset 4,211,264
+- PE SizeOfImage = 94,208 bytes (0x17000)
+- Extracted embedded EFI (MZ offset through SizeOfImage): **94,208 bytes**
+- Extracted embedded EFI SHA-256: **`f79bf89e7864cf92e4b1b6cfa73fc82f7a7542985053753a418d6853db034dfc`**
+
+**Verdict: DISPUTED.** KA2's claim of empty embedded hash `e3b0c442...` is false. efiboot.img is a 64MB raw FAT volume containing a real PE/COFF EFI (94,208 bytes, SHA `f79bf89e...`). All 14 other "STALE" images in the KA2 table should be treated with the same skepticism — the KA2 inventory method is broken (it reports empty hashes for non-empty images).
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
