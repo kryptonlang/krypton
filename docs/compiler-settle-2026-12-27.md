@@ -423,52 +423,55 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 ---
 
-## C4 SPEC CROSS-CHECK — boot.S functions vs docs/spec/functions.md
+## C1 — C4 GAP CLOSED: boot.S functions documented in docs/spec/functions.md
 
-Scope: functions the Thompson kernel's `arch/aarch64/boot.S` relies on (defines + calls via `bl`) vs `/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/docs/spec/functions.md` (Krypton language builtins reference, v2.2).
+All 17 boot.S functions (16 previously undocumented) are now documented in
+`/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/docs/spec/functions.md`
+(commit 58977e4bb, +235 lines). Each contract (name, inputs, outputs, side effects,
+clobbered/preserved registers) is sourced from boot.S code and banked verdicts — not
+invented.
 
-### Finding: 100% mismatch
+### Conflicts named (5) — not smoothed over
 
-`docs/spec/functions.md` specifies Krypton language builtins (`print`, `len`, `substring`, `toInt`, etc.). It contains **zero** references to any boot.S assembly function. boot.S is fully self-contained — all 17 functions are defined and called within `arch/aarch64/boot.S` itself. None are declared in the language functions spec.
+| # | Function | boot.S line | Comment vs code conflict |
+|---|---|---|---|
+| 1 | `kheap_init` | 451 | Comment says "256 pages = 0x100" but code uses `movz x0, #100` (decimal 100 = 0x64). STAGE_CURRENT_BOOT_VERDICT.md confirms `pages = 00000064` (100 pages). Comment/code disagree. |
+| 2 | `ipc_init` | 472 | Comment says "max_channels = 16" but code uses `movz x0, #10` (decimal 10 = 0x0A). STAGE_CURRENT_BOOT_VERDICT.md confirms `max_channels = 0000000A` (10 channels). Comment/code disagree. |
+| 3 | `init_interrupts` | 375 | Comment says "Reads GICD_CTLR and ICC_PMR_EL1" but code only reads ICC_PMR_EL1 via `mrs x0, icc_pmr_el1` — GICD_CTLR never accessed. |
+| 4 | `uart_getc` | 211 | Comment says "0xFF = none" but code blocks in `uart_getc_wait` until data available — never returns 0xFF. |
+| 5 | `kudo_init` | 414 | docs/KASH-KUDO-HANDOFF.md describes kudo_check_cap()/grant_cap()/audit() as implemented. boot.S kudo_init prints only magic marker 0xAB — no capability logic exists. |
 
-### boot.S functions NOT in docs/spec/functions.md (17 mismatches)
-
-| # | Function | boot.S line | Role | In functions.md? |
-|---|---|---|---|---|
-| 1 | `_start` | 25 | Entry point, stack init, UART init, BSS zero, calls krypton_entry | NO |
-| 2 | `uart_putc` | 105 | Write single char to PL011 UART at 0x09000000 | NO |
-| 3 | `uart_puts` | 119 | Write null-terminated string to UART | NO |
-| 4 | `uart_print_hex64` | 137 | Print 64-bit value as 16 hex chars | NO |
-| 5 | `uart_print_hex32` | 168 | Print 32-bit value as 8 hex chars | NO |
-| 6 | `uart_print_newline` | 198 | Print CRLF to UART | NO |
-| 7 | `uart_getc` | 211 | Read single char from UART | NO |
-| 8 | `krypton_entry` | 232 | Krypton entry point, calls all Phase 0 pieces in order | NO |
-| 9 | `init_cpu` | 319 | CPU feature initialization | NO |
-| 10 | `init_memory` | 347 | Memory manager initialization | NO |
-| 11 | `init_interrupts` | 375 | Interrupt controller (GIC) initialization | NO |
-| 12 | `init_timer` | 396 | System timer initialization | NO |
-| 13 | `kudo_init` | 414 | KUDO capability broker (default-deny gate) | NO |
-| 14 | `sched_init` | 430 | Process scheduler (round-robin, PID tracking) | NO |
-| 15 | `kheap_init` | 451 | Static heap allocator (256 pages, 4KB each) | NO |
-| 16 | `ipc_init` | 472 | Inter-process communication (16 channels) | NO |
-| 17 | `kash_main` | 491 | Krypton shell entry (banner, prompt, command) | NO |
-| 18 | `fs_init` | 520 | Filesystem/KAPFS initialization behind KUDO gating | NO |
-
-### Thompson-Kernel assembly docs coverage (partial)
-
-- `docs/ASSEMBLY-STUBS.md`: references only `krypton_entry` (3 occurrences). No other boot.S functions documented.
-- `docs/ASM-ELEMENTS-2.5.0-PACKET.md`: zero boot.S function references.
-- `docs/KERNEL-BUILD.md`, `docs/ESP-BOOT.md`, `docs/KASH-KUDO-HANDOFF.md`, etc.: no boot.S function specifications.
-
-### C4 mismatch summary
+### C1 documentation summary
 
 - boot.S functions relied on: **17**
-- Functions specified in docs/spec/functions.md: **0** (all 17 missing)
-- Functions documented in Thompson-Kernel assembly docs: **1** (`krypton_entry` only)
-- Undocumented boot.S functions: **16** (all except krypton_entry)
+- Functions documented in docs/spec/functions.md after C1: **17** (was 0)
+- Conflicts named between boot.S comments/code and existing docs: **5**
 
-### Recommended fix
+---
 
-Create a kernel-level functions specification (e.g., `Thompson-Kernel/docs/spec/kernel-functions.md`) documenting all 17 boot.S functions with signatures, calling conventions, and UART MMIO base (0x09000000). The language `docs/spec/functions.md` should remain unchanged — it correctly covers Krypton builtins, not kernel assembly.
+## C2 — SETTLE UPKEEP vs banked build (re-verified at run time)
+
+CURRENT kernel.efi: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi`
+= 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+
+| Check | Expected | Fresh disk read | Verdict |
+|---|---|---|---|
+| kernel.efi size | 7,680 B | 7,680 B | **CONFIRMED** |
+| kernel.efi SHA-256 | 744dfdb9... | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | **CONFIRMED** |
+| Media byte `dd skip=1048597` | 0xF0 (GPT ref) | `0xF0` | **CONFIRMED** |
+| esp_disk.img embeds kernel.efi | validate: PASS, embedded = 744dfdb9 | 40 passed / 0 failed | **CONFIRMED** |
+| esp_disk_clean.img embeds kernel.efi | validate: PASS, embedded = 744dfdb9 | 40 passed / 0 failed | **CONFIRMED** |
+| uefi_disk.img embeds kernel.efi | validate: PASS, embedded = 744dfdb9 | 40 passed / 0 failed | **CONFIRMED** |
+| Disk floor | ≥20 GiB | ~30 GiB available | **CONFIRMED** |
+
+No corrections needed — settle doc's current-state block matches disk.
+
+---
+
+## C3 — ISO_BOOT_VERDICT.md (not yet landed)
+
+`build/proof/ISO_BOOT_VERDICT.md` — **file not present on disk**. No file to cross-check
+against the ISO boot log. Will append CONFIRMED/DISPUTED line when the Kernel lane
+lands it.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
