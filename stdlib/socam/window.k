@@ -270,7 +270,10 @@ func socamWindowIce(win, w, h, dark, reduced) {
         emit "1"
     }
     msg_1(win, "setOpaque:", 0)
-    msg_1(win, "setBackgroundColor:", okGlassColor(glassWindowBg(effDark)))
+    // Transparent window backing: keep the approved glassWindowBg RGB exact
+    // but at alpha 0 so the behind-window NSVisualEffectView can blur the
+    // desktop. Nothing in the approved glass material is retuned.
+    msg_1(win, "setBackgroundColor:", okGlassColorA(glassWindowBg(effDark), 0))
     let variant = 2
     if effDark == 1 { variant = 0 }
     emit socamWindowGlassV(win, w, h, effDark, variant)
