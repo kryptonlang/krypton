@@ -1,0 +1,36 @@
+// Copyright 2026 The Krypton Authors.
+// Licensed under the Apache License, Version 2.0 (see LICENSE or
+// http://www.apache.org/licenses/LICENSE-2.0).
+// stdlib/kapsuleui/mail.k - KapsuleUI mail controls, first slice (pure Krypton).
+//
+//  Three controls on top of the existing view hierarchy:
+//    1. messageList(...)   virtualized message list: only the rows inside the
+//                          viewport (plus optional overscan) are materialized
+//                          as views; scrolling moves a window over the source.
+//    2. threePane(...)     folders | message list | reading pane layout with
+//                          resizable boundaries and minimum widths.
+//    3. unread/badges      folder badges, row unread dots, and counts, all
+//                          derived from the same message source.
+//
+//  Data interface (the seam the Socam IMAP client feeds later)
+//  ------------------------------------------------------------
+//  A message source is an opaque adapter value. The protocol is:
+//    sourceFolders(src)              CSV of folder names
+//    sourceMessages(src, folder)     message chain for one folder
+//    sourceMessageById(src, id)      one message record
+//    sourceMarkRead(src, id, read)    updated source (0 = read, 1 = unread)
+//    sourceMove(src, id, folder)      updated source
+//  plus ordered access (sourceCount/sourceAt) and the derived helpers
+//  sourceUnread/sourceUnreadInFolder/sourceFilter/sourceUpdateField.
+//  The adapter only owns storage: ordered record access plus field updates.
+//  Everything else is written once against the interface.
+// 
+//  Like view.k, controls are Krypton structs updated through setField, so
+//  updates return the control and callers must reassign:
+//      list = messageListSetScroll(list, 96)
+//  Treat a control as owned: do not keep two aliases of one value and expect
+//  them to update independently.
+//
+module kapsuleui_mail
+import "k:kapsuleui/geometry"
+import "k:kapsuleui/view"
