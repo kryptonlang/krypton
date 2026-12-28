@@ -543,3 +543,61 @@ These files claim a superseded hash as "current" but are historical records (pac
 - Total addressed: **15**
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## C2 ROUND 3 — KRYPTON-REPO DOCS SWEEP (lane lock 02:22 EST)
+
+Scope: EVERY markdown file in `/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/docs` (72 files) for SHA-256 strings and build-size claims tied to Thompson-Kernel kernel builds. Each checked against current disk state.
+
+**Current disk state (banked build):**
+- `build/kernel.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- `build/kernel_sym_full.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- `build/esp_disk.img`: 104,857,600 B, SHA-256 `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`
+- Media byte `dd skip=1048597`: `0xF0` (CONFIRMED)
+- Disk floor: ~29 GiB available (≥20 GiB CONFIRMED)
+
+**Files scanned: 72** (all krypton/docs/*.md)
+
+### Thompson-Kernel kernel build hashes found in krypton/docs (excluding settle doc itself): NONE
+
+All Thompson-Kernel kernel build hashes (`744dfdb9`, `e055b24f`, `ea48be6e`, `d5084559`, `40e14e3d`, `85e7974a`, `d1597d5f`, `634a34e4`, `2c57a252`, `8dcb8f34`, `04354ebd`, `6bc7c56c`, `4e357d7f`, `5800435c`, `a0c06e15`, `10c74e12`) appear **only** in `compiler-settle-2026-12-27.md` — already cataloged in ROUND 2. No other krypton/docs file references them.
+
+### Other hashes in krypton/docs — NOT Thompson-Kernel kernel builds (no action)
+
+| File | Hash | Context |
+|---|---|---|
+| docs/x86_64-guest-gate-final-evidence.md lines 96, 134 | `c6e4ab124172987f60d8557b836c3e5fee535cb5fbbb0caa649c565034a3fe01` | hello_probe.exe / test_hello.exe (x86_64 guest executables), not kernel builds |
+| docs/crystal-light-ice.md | `68acfe8a...`, `80a4ff32...` | Design doc hashes, unrelated domain |
+| docs/design/windows-arm64-guest-runbook.md | 19 hashes | Windows guest VM hashes, unrelated domain |
+| docs/design/windows-parity-matrix.md | 19 hashes | Windows guest VM hashes, unrelated domain |
+| docs/kryptos-change-summary-for-nyx.md | 55 hashes | Change summary hashes, unrelated domain |
+| docs/macos_kweb_2.4.7_release.md | `404fc4c6...`, `9c706ec9...` | Release artifact hashes, unrelated domain |
+| docs/macos_objk_2.4.6_release.md | `1f8e9ce8...`, `b784108e...` | Release artifact hashes, unrelated domain |
+| docs/mail-kry-li-run-sheet.md | `99222633...` | Mail sheet (PORT25 LOCKED) |
+
+### Build-size claims related to Thompson-Kernel in krypton/docs
+
+| File | Line | Claim | Verdict |
+|---|---|---|---|
+| docs/x86_64-image-build-chain.md | 51 | `7,680,688,128 bytes` (overlay disk, 40G virtual) | Not a kernel build size — no action |
+
+### C2 ROUND 3 sweep summary
+
+- Files scanned: **72** (krypton/docs markdown)
+- Claims checked: **all SHA-256 hashes and build-size claims** (~250 unique hashes across all files)
+- Thompson-Kernel kernel build hashes found outside settle doc: **0**
+- Corrections needed: **0**
+- Withdrawals needed: **0** (all already cataloged in ROUND 2)
+
+### WITHDRAWAL SPOT-VERIFY (3 of ROUND 2's 14 withdrawn claims)
+
+Each withdrawal below shows the exact file + line in the settle doc where the WITHDRAWN marking sits:
+
+| # | Withdrawn claim | Exact location in settle doc |
+|---|---|---|
+| 1 | packet35-evidence.md hash `85e7974a...` (superseded kernel.efi) | Line 509: `| 3 | packet35-evidence.md | \`85e7974a...\` | kernel.efi at packet time — superseded |` |
+| 2 | packet40-evidence.md hash `2c57a252...` (internal contradiction) | Line 513: `| 7 | packet40-evidence.md | \`2c57a252...\` | Internal contradiction: line 16 claims embedded matches 2c57a252... |` |
+| 3 | WINARM_PE_VERDICT.md hash `d1597d5f...` (kernel_full.efi trap) | Line 519: `| 13 | build/proof/WINARM_PE_VERDICT.md | \`d1597d5f...\` | kernel_full.efi trap (1,536 B) — not kernel.efi |` |
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
