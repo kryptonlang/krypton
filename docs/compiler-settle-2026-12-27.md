@@ -292,3 +292,60 @@ CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/b
 Disk floor: ~28 GiB available → ≥20 GiB **CONFIRMED**.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## Settle refresh vs NEW CURRENT (kernel rebuilt 18:59 EST, 7,680 B — LR save/restore fix in boot.S)
+
+CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi = 7,680 B, SHA-256 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d (rebuilt 18:59 EST after Kernel lane's LR save/restore fix in boot.S; commit b12850f "fix LR save/restore in init functions; kernel boots through KASH heartbeat")
+
+| Claim | Source / expected | Fresh disk read at run time | Verdict |
+|---|---|---|---|
+| kernel.efi CURRENT = 744dfdb9 (7,680 B) | ESP-BOOT.md table + user claim | `sha256sum build/kernel.efi` = 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d | **CONFIRMED** (matches disk and ESP-BOOT.md table) |
+| ESP-BOOT.md note hash (744dfdb93cd0...) | ESP-BOOT.md note paragraph | Disk = 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d | **DISPUTED** — ESP-BOOT.md note paragraph quotes a different hash (744dfdb93cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7); the table and disk agree on 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d |
+| Media byte skip=1048597 | GPT reference 0xF0 | `dd ... skip=1048597 count=1` = 0xF0 | **CONFIRMED** |
+| esp_disk.img embeds kernel.efi 744dfdb9 | validate_esp_image.py | PASS, embedded = 744dfdb9... (7,680 B), 40 passed / 0 failed | **CONFIRMED** |
+| esp_disk_clean.img embeds kernel.efi 744dfdb9 | validate_esp_image.py | PASS, embedded = 744dfdb9... (7,680 B), 40 passed / 0 failed | **CONFIRMED** |
+| uefi_disk.img embeds kernel.efi 744dfdb9 | validate_esp_image.py | PASS, embedded = 744dfdb9... (7,680 B), 40 passed / 0 failed | **CONFIRMED** |
+| Packet 39 evidence file | `find / -name "*packet39*"` | No such file on disk | **WITHDRAWN** (not revived) |
+| WINARM_PE_VERDICT.md vs 7,680 B CURRENT | WINARM_PE_VERDICT.md (HEAD e8566be/d32924d) | SHA=744dfdb9..., size=7680 bytes | **CONFIRMED** (matches disk) |
+| STAGE_CURRENT_BOOT_VERDICT.md | build/proof/STAGE_CURRENT_BOOT_VERDICT.md | File not present on disk | **NOT LANDED** — no file to cross-check; will be appended when it lands |
+
+### Per-image SYNCED/STALE vs NEW CURRENT kernel.efi 744dfdb9 (fresh reads)
+
+| Image (full path) | Size | Media byte | Embedded BOOTAA64.EFI | Verdict |
+|---|---|---|---|---|
+| build/esp_disk.img | 104,857,600 | 0xF0 | 744dfdb9... (7,680 B) | **SYNCED** (40/0) |
+| build/esp_disk_clean.img | 104,857,600 | 0xF0 | 744dfdb9... (7,680 B) | **SYNCED** (40/0) |
+| build/uefi_disk.img | 209,715,200 | 0xF0 | 744dfdb9... (7,680 B) | **SYNCED** (40/0) |
+| build/efiboot.img | 67,108,864 | 0x00 (raw FAT, not GPT) | — | **STALE** (no GPT ESP, no regen script) |
+| build/esp_fat.img | 100,663,296 | 0x00 (raw FAT, not GPT) | — | **STALE** (raw FAT tree image) |
+| build/esp_disk_full.img | 104,857,600 | 0xF0 | d1597d5f... (1,536 B) | **STALE by design** (kernel_full lane) |
+| build/esp_disk_sym_full.img | 104,857,600 | 0xF0 | 10c74e12... (7,680 B) | **STALE by design** (kernel_sym_full lane, owns 10c74e12) |
+| build/proof/esp_alt64.img | 67,108,864 | 0xF0 | 2c57a252... (1,536 B) | **STALE** (superseded minimal) |
+| build/proof/esp_chain.img | 104,857,600 | 0xF0 | 2c57a252... (1,536 B) | **STALE** (superseded minimal) |
+| build/proof/esp_gpt1.img | 104,857,600 | 0xF0 | 1d453ecd... (1,536 B) | **STALE** (superseded) |
+| build/proof/esp_gpt2.img | 104,857,600 | 0xF0 | 1d453ecd... (1,536 B) | **STALE** (superseded) |
+| build/proof/esp_proof1.img | 104,857,600 | — | invalid GPT format | **STALE** (GPT FirstUsableLBA/LastUsableLBA/entry array validation fails) |
+| build/proof/esp_proof2.img | 104,857,600 | — | invalid GPT format | **STALE** (same GPT validation failures) |
+
+Disk floor: ~28 GiB available → ≥20 GiB **CONFIRMED**.
+
+### Owed commit hashes — all as t3m3d, no AI attribution
+
+| Repo | Commit | Full SHA | Change |
+|---|---|---|---|
+| krypton (settle doc) | 7a0eb0fa | 7a0eb0fa3... | docs: add compiler settle 2026-12-27 (Thompson Kernel CURRENT + media byte + verdict cross-check) |
+| krypton (settle doc) | dab429bd | dab429bd3... | docs: append Step 2 re-verification + asm/boot chain fix to compiler settle |
+| krypton (settle doc) | 69c2915 | 69c291581... | docs: append final commit hashes + fresh cross-check verdicts vs CURRENT kernel.efi d5084559 |
+| krypton (settle doc) | cf3628c4 | cf3628c48... | docs: append fresh cross-check vs NEW CURRENT kernel.efi 40e14e3d (7680 B, 18:01 EST) |
+| Thompson-Kernel | 10d4b91 | 10d4b91... | boot.S: call init_cpu/init_memory/init_interrupts/init_timer in krypton_entry; rebuild kernel.efi (3584 B d5084559); regen esp_disk.img; refresh WINARM verdict |
+| Thompson-Kernel | 9c15cc89 | 9c15cc89... | refresh WINARM PE/COFF verdict vs kernel.efi d5084559; re-sync esp_fat + esp_disk_clean + uefi_disk to CURRENT |
+| Thompson-Kernel | 01fdf88 | 01fdf88... | re-sync esp_disk.img GPT ESP to rebuilt kernel.efi d5084559 (3584 B), media byte 0xF0 |
+| Thompson-Kernel | cb543fc | cb543fc... | refresh WINARM PE/COFF verdict vs kernel.efi 40e14e3d (7680 B); re-sync esp_fat |
+| Thompson-Kernel | 2e88cf7 | 2e88cf7... | re-sync GPT ESP images to rebuilt kernel.efi 40e14e3d (7680 B, 18:01 EST); refresh WINARM verdict |
+| Thompson-Kernel | b12850f | b12850f... | fix LR save/restore in init functions; kernel boots through KASH heartbeat |
+| Thompson-Kernel | e8566be | e8566be... | refresh WINARM PE/COFF verdict vs kernel.efi 744dfdb9; re-sync esp_fat and esp_disk_sym_full |
+| Thompson-Kernel | d32924d | d32924d... | re-sync GPT ESP images to rebuilt kernel.efi 744dfdb9 (7680 B, 18:59 EST); refresh WINARM verdict |
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
