@@ -475,3 +475,71 @@ against the ISO boot log. Will append CONFIRMED/DISPUTED line when the Kernel la
 lands it.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## C2 ROUND 2 — DOCS STALE-HASH SWEEP (lane lock 01:40 EST)
+
+Scope: EVERY markdown file in `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel` (root + docs/ + build/proof/ + packet evidence files) and the krypton repo's boot/kernel-adjacent docs. Check every SHA-256 string (64-hex) and build-size claim against current disk state.
+
+**Current disk state (banked build):**
+- `build/kernel.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- `build/kernel_sym_full.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` (identical to kernel.efi)
+- `build/esp_disk.img`: 104,857,600 B, SHA-256 `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`
+- Media byte `dd skip=1048597`: `0xF0` (GPT reference, CONFIRMED)
+- Disk floor: ~29 GiB available (≥20 GiB CONFIRMED)
+
+**Files scanned:** ~70 markdown files (23 docs/ + ~38 packet/root + 9 build/proof/)
+
+**Claims checked:** All SHA-256 hashes and build-size claims in each file (~200 unique hash occurrences)
+
+### Corrected in place (1)
+
+| # | File | Line | Superseded hash | Replaced with | Reason |
+|---|---|---|---|---|---|
+| 1 | docs/ESP-BOOT.md | 146 | `10c74e1298939ef18e2c95bae6e111fa1479574f752db7e8378aef5a50e4058c` | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | kernel_sym_full.efi now = kernel.efi (744dfdb9); old hash superseded |
+
+### WITHDRAWN by name (superseded current-hash claims in historical records)
+
+These files claim a superseded hash as "current" but are historical records (packet evidence at packet time, clean-checkout at specific HEAD, stage baselines). Not edited — no silent edits on historical records. Marked WITHDRAWN in settle doc:
+
+| # | File | Superseded hash | Build / context |
+|---|---|---|---|
+| 2 | build/proof/CLEAN_CHECKOUT_REPRODUCTION.md lines 22, 78 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | kernel.efi at HEAD f8588ab (7,680 B) — superseded by 744dfdb9 |
+| 3 | packet35-evidence.md | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | kernel.efi at packet time — superseded |
+| 4 | packet38-evidence.md | `40e14e3df4e0175ac6e9955ededb22cd74c8d3a8b9661a1c5ec6806a4c6f4377` | kernel.efi (7,680 B, 18:01 EST) — superseded |
+| 5 | packet38-evidence.md | `ea48be6e388beebdc44a73f16f32958955d06b51a1dc78156b7480a114ce6cb2` | kernel.efi (8,192 B, ~16:41 EST) — superseded |
+| 6 | packet41-evidence.md | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | kernel.efi at packet time — superseded |
+| 7 | packet40-evidence.md | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Internal contradiction: line 16 claims embedded matches 2c57a252 but actual embedded = 744dfdb9 |
+| 8 | packet40-evidence.md | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | Line 20 claims kernel.efi = 85e7974a but line 10 shows 744dfdb9 — internal contradiction |
+| 9 | build/proof/STAGE1_BASELINE_VERDICT.md line 17 | `634a34e4c6d271ff52ad7773096b863191cac2b3effe74bb0fce8cb74d43bfec` | 5,632 B STAGE1 baseline — historical, not current |
+| 10 | build/proof/STEP_FOUNDATION_RESYNC_VERDICT.md line 5 | `634a34e4c6d271ff52ad7773096b863191cac2b3effe74bb0fce8cb74d43bfec` | 5,632 B STAGE1 baseline — historical |
+| 11 | build/proof/STEP_FOUNDATION_VERDICT.md line 53 | `10c74e1298939ef18e2c95bae6e111fa1479574f752db7e8378aef5a50e4058c` | Old kernel_sym_full — now corrected to 744dfdb9 in ESP-BOOT.md |
+| 12 | build/proof/STEP_FOUNDATION_VERDICT.md line 53 | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Minimal kernel STEP A (1,536 B) — correct for STEP A, not current kernel.efi |
+| 13 | build/proof/WINARM_PE_VERDICT.md | `d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0` | kernel_full.efi trap (1,536 B) — not kernel.efi |
+| 14 | build/proof/WINARM_PE_VERDICT.md line 106 | `85e7974a3cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` | efiboot.img embedded hash (marked STALE — efiboot.img embeds superseded kernel) |
+| 15 | docs/ESP-BOOT.md line 144 | `2c57a252a879da705e1484f1aab23992f35d48a77c2d9e01f6a58111132776b7` | Minimal kernel STEP A (1,536 B) — correct for STEP A, not current kernel.efi |
+
+**Additional packet files with superseded hash references** (kernel.efi `2c57a252` as minimal STEP A — correct for STEP A; esp_disk.img `8dcb8f34` — old image): packets 7-33, 39 reference `2c57a252`/`8dcb8f34` as historical artifacts, not current kernel.efi claims. These are artifact references, not current-state claims — no action needed.
+
+### Already corrected (previous sweeps)
+
+| # | File | Correction |
+|---|---|---|
+| A | build/proof/STAGE2_FOUNDATION_VERDICT.md line 20 | e055b24f → 744dfdb9 (commit 53a7b43) |
+| B | build/proof/STAGE3_GPT_VERDICT.md line 11 | e055b24f → 744dfdb9 (commit 53a7b43) |
+
+### Resolved discrepancies (not counted as superseded)
+
+- `744dfdb93cd0237d01b5879085a160441382c47428f4f4e1d6e65f5fc5d756a7` — 0 occurrences found (was a discrepancy in ESP-BOOT.md note; resolved)
+- `a0c06e1555555fcef61c01803fd49fe68407ae0e899f89cb182525e2d31d2cd8` — kernel_sym_full now = 744dfdb9 (resolved by ESP-BOOT.md correction)
+
+### C2 ROUND 2 sweep summary
+
+- Files scanned: **~70** (Thompson-Kernel markdown)
+- Claims checked: **~200** unique hash occurrences
+- Hashes corrected in place: **1** (ESP-BOOT.md:146)
+- Hashes withdrawn by name: **14** (6 packet evidence + CLEAN_CHECKOUT_REPRODUCTION.md + stage verdicts + WINARM_PE_VERDICT.md)
+- Total addressed: **15**
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
