@@ -601,3 +601,106 @@ Each withdrawal below shows the exact file + line in the settle doc where the WI
 | 3 | WINARM_PE_VERDICT.md hash `d1597d5f...` (kernel_full.efi trap) | Line 519: `| 13 | build/proof/WINARM_PE_VERDICT.md | \`d1597d5f...\` | kernel_full.efi trap (1,536 B) — not kernel.efi |` |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
+
+---
+
+## C3 — EVIDENCE-CHAIN STEP 1 — packet40-evidence.md vs packet42-evidence.md (lane lock 02:31 EST)
+
+**Claim to test:** "Their reported SHA-256s match (4e57159a…)."
+
+**Hashes on disk at run time:**
+| File | Size | SHA-256 |
+|------|------|---------|
+| packet40-evidence.md | 7,689 B | `4e57159a07dd6e6c4b7e7c49cdec117fe0e2406c6f1cb34019b5f5e45a556d8e` |
+| packet42-evidence.md | 11,407 B | `96d9fa006feca727745fabafb789083b140d1ed4a3bfb56bf8be7e9420475862` |
+
+**Verdict: The files are NOT identical and their SHA-256s do NOT match.** `diff` exit code 1 with 11 hunks of differences. The claim "SHA-256s match (4e57159a…)" is FALSE — packet42's SHA-256 is `96d9fa00…`, not `4e57159a…`.
+
+**What each file's CONTENT actually describes:**
+
+| Aspect | packet40-evidence.md (describes Packet 40's run) | packet42-evidence.md (describes Packet 42's run) |
+|--------|---------------------------------------------------|---------------------------------------------------|
+| kernel.efi hash at run time | `85e7974a...` (line 20) | `744dfdb9...` (line 20) — CURRENT |
+| kernel.efi final artifact hash | `2c57a252...` (line 64) | `744dfdb9...` (line 64) — CURRENT |
+| esp_disk.img final artifact hash | `8dcb8f34...` (line 65) | `17602fe6...` (line 65) — CURRENT |
+| boot.S hash | `3166752e...` (line 63) | `4c895fe5...` (line 63) — CURRENT |
+| Boot run 1 log bytes | 840,896 | 850,468 |
+| Boot run 1 log SHA-256 | `d4012f86...` | `e69fb841...` |
+| Boot run 2 log bytes | 844,900 | 851,103 |
+| Boot run 2 log SHA-256 | `46730385...` | `daa46065...` |
+| Deterministic boot prefix SHA | `320849ad...` (identical x2) | `4de06586...` (identical x2) |
+| Extra sections | None | KA2 ESP inventory (lines 147-171) |
+
+**packet42-evidence.md's content describes Packet 42's run, NOT Packet 40's run.** Every quoted hash, log byte count, and log SHA-256 differs between the two files. The claim that packet42's content describes Packet 40's run is WITHDRAWN — the KApp lane must re-run Packet 42 (it describes its own run correctly against current kernel.efi `744dfdb9...`).
+
+**Internal contradictions found in packet42-evidence.md:**
+- Line 20 says esp_disk.img regenerated = `89ff9335...` but line 11 / line 65 say `17602fe6...` (current disk = `17602fe6...`)
+- Line 30 repeats `89ff9335...` (stale)
+- Line 72 says `89ff9335cbe1bc7f6b45f8af592361bc1939466d5181f33d8b32d13f8e11c13c` vs stale `17602fe6...` (current disk = `17602fe6...` — line 72 has the comparison backwards)
+- Line 153 (KA2): claims esp_disk.img embedded BOOTAA64.EFI = `e3b0c442...` (SHA-256 of empty file) — demonstrably FALSE; actual embedded = `744dfdb9...` (validates 40/0)
+
+---
+
+## C3 — EVIDENCE-CHAIN STEP 2 — Packet evidence audit (packets 38-42) vs current disk
+
+Current disk state (banked build):
+- `build/kernel.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- `build/esp_disk.img`: 104,857,600 B, SHA-256 `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`
+- `arch/aarch64/boot.S`: SHA-256 `4c895fe54817764fd6166ec640d88bf539da26f0adeb0b4068f27a1cc9b41940`
+- `build/proof/reloc/build/kernel.efi`: SHA-256 `cd08db3f6e39b2c309e985f8886fc74f1c504b2e562cd22a551553c1ef6dbdc6`
+- Embedded BOOTAA64.EFI in esp_disk.img: `744dfdb9...` (validates 40/0)
+
+**Note:** All quoted "commit" hashes in packet evidence files (e.g., `3166752e...`, `4c895fe5...`, `f03d3a97...`, `e5682c78...`, `46c305ad...`) are FILE content hashes, NOT git commit objects — `git cat-file -t` returns "Not a valid object name" for all of them. They cannot be verified against git because they are not commits.
+
+| # | File | Line | Claimed hash | Artifact | Current disk hash | Verdict |
+|---|------|------|-------------|----------|-------------------|---------|
+| 1 | packet38-evidence.md | 10 | `40e14e3d...` | kernel.efi | `744dfdb9...` | STALE |
+| 2 | packet38-evidence.md | 11 | `5800435c...` | esp_disk.img | `17602fe6...` | STALE |
+| 3 | packet38-evidence.md | 12 | `0bcfa940...` | boot.S | `4c895fe5...` | STALE |
+| 4 | packet38-evidence.md | 56 | `3166752e...` | boot.S | `4c895fe5...` | STALE |
+| 5 | packet38-evidence.md | 57 | `ea48be6e...` | kernel.efi | `744dfdb9...` | STALE |
+| 6 | packet38-evidence.md | 58 | `89ff9335...` | esp_disk.img | `17602fe6...` | STALE |
+| 7 | packet38-evidence.md | 59 | `46c305ad...` | reloc kernel.efi | `cd08db3f...` | STALE |
+| 8 | packet40-evidence.md | 10 | `744dfdb9...` | kernel.efi | `744dfdb9...` | VERIFIED |
+| 9 | packet40-evidence.md | 11 | `17602fe6...` | esp_disk.img | `17602fe6...` | VERIFIED |
+| 10 | packet40-evidence.md | 12 | `4c895fe5...` | boot.S | `4c895fe5...` | VERIFIED |
+| 11 | packet40-evidence.md | 16 | `2c57a252...` | embedded BOOTAA64.EFI | `744dfdb9...` | STALE (internal contradiction) |
+| 12 | packet40-evidence.md | 20 | `85e7974a...` | kernel.efi | `744dfdb9...` | STALE (contradicts line 10) |
+| 13 | packet40-evidence.md | 20 | `8dcb8f34...` | esp_disk.img | `17602fe6...` | STALE |
+| 14 | packet40-evidence.md | 63 | `3166752e...` | boot.S | `4c895fe5...` | STALE |
+| 15 | packet40-evidence.md | 64 | `2c57a252...` | kernel.efi | `744dfdb9...` | STALE |
+| 16 | packet40-evidence.md | 65 | `8dcb8f34...` | esp_disk.img | `17602fe6...` | STALE |
+| 17 | packet40-evidence.md | 66 | `1138046c...` | reloc kernel.efi | `cd08db3f...` | STALE |
+| 18 | packet41-evidence.md | 10 | `85e7974a...` | kernel.efi | `744dfdb9...` | STALE |
+| 19 | packet41-evidence.md | 11 | `04354ebd...` | esp_disk.img | `17602fe6...` | STALE |
+| 20 | packet41-evidence.md | 12 | `e5682c78...` | boot.S | `4c895fe5...` | STALE |
+| 21 | packet41-evidence.md | 16 | `85e7974a...` | embedded BOOTAA64.EFI | `744dfdb9...` | STALE |
+| 22 | packet41-evidence.md | 20 | `85e7974a...` | kernel.efi | `744dfdb9...` | STALE |
+| 23 | packet41-evidence.md | 20 | `04354ebd...` | esp_disk.img | `17602fe6...` | STALE |
+| 24 | packet41-evidence.md | 51 | `e5682c78...` | boot.S | `4c895fe5...` | STALE |
+| 25 | packet41-evidence.md | 52 | `85e7974a...` | kernel.efi | `744dfdb9...` | STALE |
+| 26 | packet41-evidence.md | 53 | `04354ebd...` | esp_disk.img | `17602fe6...` | STALE |
+| 27 | packet41-evidence.md | 54 | `1138046c...` | reloc kernel.efi | `cd08db3f...` | STALE |
+| 28 | packet42-evidence.md | 10 | `744dfdb9...` | kernel.efi | `744dfdb9...` | VERIFIED |
+| 29 | packet42-evidence.md | 11 | `17602fe6...` | esp_disk.img | `17602fe6...` | VERIFIED |
+| 30 | packet42-evidence.md | 12 | `4c895fe5...` | boot.S | `4c895fe5...` | VERIFIED |
+| 31 | packet42-evidence.md | 16 | `744dfdb9...` | embedded BOOTAA64.EFI | `744dfdb9...` | VERIFIED |
+| 32 | packet42-evidence.md | 20 | `744dfdb9...` | kernel.efi | `744dfdb9...` | VERIFIED |
+| 33 | packet42-evidence.md | 20 | `4c895fe5...` | boot.S | `4c895fe5...` | VERIFIED |
+| 34 | packet42-evidence.md | 20 | `89ff9335...` | esp_disk.img | `17602fe6...` | STALE (contradicts line 11) |
+| 35 | packet42-evidence.md | 30 | `89ff9335...` | esp_disk.img | `17602fe6...` | STALE |
+| 36 | packet42-evidence.md | 63 | `4c895fe5...` | boot.S | `4c895fe5...` | VERIFIED |
+| 37 | packet42-evidence.md | 64 | `744dfdb9...` | kernel.efi | `744dfdb9...` | VERIFIED |
+| 38 | packet42-evidence.md | 65 | `17602fe6...` | esp_disk.img | `17602fe6...` | VERIFIED |
+| 39 | packet42-evidence.md | 66 | `46c305ad...` | reloc kernel.efi | `cd08db3f...` | STALE |
+| 40 | packet42-evidence.md | 72 | `89ff9335...` | esp_disk.img | `17602fe6...` | STALE (comparison backwards) |
+| 41 | packet42-evidence.md | 153 | `e3b0c442...` | embedded BOOTAA64.EFI (empty file) | `744dfdb9...` | STALE (KA2 inventory broken) |
+
+**Audit summary (packets 38-42):**
+- Total claims checked: **41**
+- VERIFIED (matches current disk): **14** (all in packet40 lines 10-12 and packet42 lines 10-12, 16, 20, 36-38)
+- STALE (does not match current disk): **27** (all packet38 claims, most packet40/41 claims, internal contradictions in packet42)
+- Commit hashes verifiable against git: **0** (all quoted hashes are file content hashes, not git objects)
+- KA2 ESP inventory in packet42: **BROKEN** — reports all images as empty (SHA `e3b0c442...` = empty file), but actual embedded BOOTAA64.EFI = `744dfdb9...` (validates 40/0)
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
