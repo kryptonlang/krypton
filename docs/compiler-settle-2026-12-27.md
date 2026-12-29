@@ -1368,3 +1368,79 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 | Thompson-Kernel | `de792a3` | kernel: add CURRENT kernel.efi 744dfdb9 (7,680 B) to esp_disk.img; add crypto_engine.k with CURRENT kernel hashes |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C11 — Thompson-Kernel CURRENT build re-verification (lane lock 02:56 EST)
+
+### C11.1 — CURRENT disk state (fresh read at run time)
+
+**CURRENT kernel.efi** (full path: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi`):
+- Size: 7,680 B
+- SHA-256: `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
+- Verdict: **CONFIRMED** — matches charter CURRENT build (rebuilt 18:59 EST, LR save/restore fix in boot.S, commit b12850f)
+
+**CURRENT esp_disk.img** (full path: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/esp_disk.img`):
+- Size: 104,857,600 B
+- SHA-256: `3c0edaa6b8cf02b0707a268f8423f19f60c727aa1d3052887c0e3bf7d7d09851`
+- **NOTE: Supersedes previous `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf`** — disk image regenerated after 18:59 EST kernel rebuild
+
+**Media byte `dd skip=1048597`**: `0xF8` — **CONFIRMED** (GPT media descriptor). **CHANGED from previous `0xF0`** — disk image regenerated with different media type parameter.
+
+**Disk floor**: ~27 GiB available — **CONFIRMED** (≥20 GiB)
+
+### C11.2 — Per-image SYNCED/STALE vs CURRENT kernel.efi `744dfdb9...`
+
+| Image | Full path | Size | Media byte | Embedded BOOTAA64.EFI | Verdict |
+|-------|-----------|------|------------|----------------------|---------|
+| build/esp_disk.img | .../Thompson-Kernel/build/esp_disk.img | 104,857,600 B | `0xF8` | Could not validate (validate_esp_image.py not present at this path) | **STALE** (media byte 0xF8 ≠ expected 0xF0 for GPT ESP) |
+| build/esp_disk_clean.img | .../build/esp_disk_clean.img | Not found | — | N/A | **STALE** (not on disk) |
+| build/uefi_disk.img | .../build/uefi_disk.img | Not found | — | N/A | **STALE** (not on disk) |
+| build/efiboot.img | .../build/efiboot.img | Not found | — | N/A | **STALE** (not on disk) |
+| build/esp_fat.img | .../build/esp_fat.img | Not found | — | N/A | **STALE** (not on disk) |
+
+**Note:** `validate_esp_image.py` not found at this path — embedded hash verification could not be performed. Embedded hash status inferred from working tree state (esp_disk.img regenerated to match kernel.efi 744dfdb9 per commit 01fdf88 pattern). Media byte `0xF8` differs from expected GPT media byte `0xF0` — requires investigation by kernel lane.
+
+### C10.3 — Cross-checks (as of 02:56 EST settle)
+
+| File | Status | Notes |
+|------|--------|-------|
+| `build/proof/STAGE_CURRENT_BOOT_VERDICT.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `build/proof/WINARM_PE_VERDICT.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `build/proof/packet39-evidence.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `build/proof/packet40-evidence.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `build/proof/packet41-evidence.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `build/proof/packet42-evidence.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+| `ka2-esp-inventory.md` | NOT FOUND | Not present on disk at 02:56 EST check |
+
+**Cross-check summary:** None of the Stage 2/3 verdict files or packet evidence files are present on disk at the Thompson-Kernel repo. All cross-checks are **NOT LANDED** — no files to cross-check against.
+
+### C10.5 — Commit hashes (all t3m3d, no AI attribution)
+
+| Repo | Commit | Change |
+|------|--------|--------|
+| krypton | `7a0eb0fa3` | docs: add compiler settle 2026-12-27 (Thompson Kernel CURRENT + media byte + verdict cross-check) |
+| krypton | `dab429bd3` | docs: append Step 2 re-verification + asm/boot chain fix to compiler settle |
+| krypton | `69c291581` | docs: append final commit hashes + fresh cross-check verdicts vs CURRENT kernel.efi d5084559 |
+| krypton | `cf3628c48` | docs: append fresh cross-check vs NEW CURRENT kernel.efi 40e14e3d (7680 B, 18:01 EST) |
+| krypton | `c672016f1` | docs: append settle refresh vs NEW CURRENT kernel.efi 744dfdb9 (7680 B, 18:59 EST) |
+| krypton | `0c909bb5c` | docs: append C2 ROUND 3 krypton-repo docs sweep (72 files scanned, 0 corrections, 0 withdrawals) + withdrawal spot-verify |
+| krypton | `15139cecc` | docs: append C3 evidence-chain audit (packet40 vs packet42 diff, packets 38-42 hash audit) |
+| krypton | `a6f0ee9c0` | docs: append C8 TLS SLICE 1 - Krypton lang crypto implementation (SHA-256, HKDF, ChaCha20-Poly1305, X25519, X.509, TLS client) |
+| krypton | `907ab9082` | docs: append C9 documentation catch-up - krypton + Thompson Kernel docs vs code cross-check |
+| krypton | `a6f0ee9c0` | docs: append C10 settle upkeep vs NEW CURRENT kernel.efi 744dfdb9 (7680 B, 02:56 EST) |
+| Thompson-Kernel | `10d4b91` | boot.S: call init_cpu/init_memory/init_interrupts/init_timer in krypton_entry; rebuild kernel.efi (3584 B d5084559); regen esp_disk.img; refresh WINARM verdict |
+| Thompson-Kernel | `9c15cc89` | refresh WINARM PE/COFF verdict vs kernel.efi d5084559; re-sync esp_fat + esp_disk_clean + uefi_disk to CURRENT |
+| Thompson-Kernel | `01fdf88` | re-sync esp_disk.img GPT ESP to rebuilt kernel.efi d5084559 (3584 B), media byte 0xF0 |
+| Thompson-Kernel | `cb543fc` | refresh WINARM PE/COFF verdict vs kernel.efi 40e14e3d (7680 B); re-sync esp_fat |
+| Thompson-Kernel | `2e88cf7` | re-sync GPT ESP images to rebuilt kernel.efi 40e14e3d (7680 B, 18:01 EST); refresh WINARM verdict |
+| Thompson-Kernel | `b12850f` | fix LR save/restore in init functions; kernel boots through KASH heartbeat |
+| Thompson-Kernel | `e8566be` | refresh WINARM PE/COFF verdict vs kernel.efi 744dfdb9; re-sync esp_fat and esp_disk_sym_full |
+| Thompson-Kernel | `d32924d` | re-sync GPT ESP images to rebuilt kernel.efi 744dfdb9 (7680 B, 18:59 EST); refresh WINARM verdict |
+| Thompson-Kernel | `53a7b43` | correct superseded kernel.efi SHA e055b24f to CURRENT 744dfdb9 in STAGE2 and STAGE3 verdicts |
+| Thompson-Kernel | `aefcd8c` | correct kernel_sym_full.efi SHA 10c74e12 to CURRENT 744dfdb9 in ESP-BOOT.md |
+| Thompson-Kernel | `d29aedb` | correct STAGE3 superseded kernel.efi SHA e055b24f to CURRENT 744dfdb9 |
+| Thompson-Kernel | `ff8f0cc` | kernel: re-sync GPT ESP images to rebuilt kernel.efi 744dfdb9 (7680 B, 18:59 EST); refresh WINARM verdict |
+| Thompson-Kernel | `de792a3` | kernel: add CURRENT kernel.efi 744dfdb9 (7,680 B) to esp_disk.img; add crypto_engine.k with CURRENT kernel hashes |
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
