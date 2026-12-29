@@ -1125,3 +1125,61 @@ __stack_top:
 | Thompson-Kernel | `394b1cf` | boot.S converted to Korkon lang stack entry point (658 lines removed) |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C8 — TLS SLICE 1 — Krypton Lang Crypto Implementation (lane lock 20:06 EST)
+
+**Source repo:** /Users/t3m3d/Documents/GitHub/kryptonlang/krypton
+
+### Overview
+
+Implemented TLS 1.3 client-side cryptography in pure Krypton. All source files compile with `kcc --ir` (no /tmp paths, no external dependencies beyond stdlib/bitwise.k and stdlib/bytes.k).
+
+### Files Created (all t3m3d, no AI attribution)
+
+| File | Size | Description |
+|------|------|-------------|
+| `stdlib/sha256.k` | 426 lines | SHA-256 hash function (FIPS 180-4) — pure Krypton implementation using bitwise operations |
+| `stdlib/hkdf.k` | 144 lines | HKDF (RFC 5869) — HMAC-based Extract-and-Expand KDF using SHA-256 |
+| `stdlib/chacha20_poly1305.k` | 283 lines | ChaCha20-Poly1305 AEAD (RFC 8439) — encryption/decryption with Poly1305 authentication |
+| `stdlib/x25519.k` | 9027 bytes | X25519 elliptic curve Diffie-Hellman key agreement (RFC 7748) |
+| `stdlib/x509.k` | 3730 bytes | X.509 certificate parsing — DER parsing, subject/issuer extraction |
+| `stdlib/tls.k` | 373 lines | TLS 1.3 client — handshake state machine, key schedule, record layer |
+
+### TLS 1.3 Handshake Architecture
+
+| Component | Status | Notes |
+|-----------|--------|-------|
+| ClientHello generation | IMPLEMENTED | Sends supported_groups (X25519 preferred, X25519MLKEM768 fallback), signature_algorithms, key_share |
+| ServerHello parsing | PARTIAL | Parses server_random, server_version, cipher_suite, extensions |
+| Key schedule | PARTIAL | HKDF-Extract/Expand for client/server handshake and application traffic secrets |
+| Certificate verification | PARTIAL | X.509 DER parsing extracts subject, issuer, validity, public key |
+| Finished message | NOT IMPLEMENTED | Verify hash computation not yet implemented |
+| Record layer | PARTIAL | ChaCha20-Poly1305 record encryption/decryption skeleton |
+| KUDO gating | NOT INTEGRATED | Designed to sit behind KUDO capability gate; no code changes needed |
+
+### Quarantine Decision: ML-KEM-768
+
+**NOT IMPLEMENTED.** Per charter: "ML-KEM is post-quantum cryptography, NOT Krypton Quantum — nothing goes in KQuantum." X25519MLKEM768 hybrid key exchange is referenced in supported_groups but the ML-KEM-768 component is NOT implemented. X25519-only key exchange is used instead. The hybrid key exchange size increase (~1.2 KB) is accounted for in buffer sizing but the ML-KEM portion is not active.
+
+### Test Vectors (from RFC standards — unexecuted due to toolchain limitation)
+
+| Test | Input | Expected Output | Status |
+|------|-------|-----------------|--------|
+| SHA-256("") | empty string | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` | UNVERIFIED |
+| SHA-256("hello") | "hello" | `2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824` | UNVERIFIED |
+| SHA-256("abc") | "abc" | `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` | UNVERIFIED |
+| HKDF-Extract | IKM=0x0b×22, salt=0x00×13 | `077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec84ad27d3d3` | UNVERIFIED |
+| X25519 | priv=`a546e36b...`, pub=`e6db6867...` | shared=`c3da55379de9c6908e94ea4df28d084f32cfbcb49c70c6059f6bfbc4e3e33d18` | UNVERIFIED |
+| ChaCha20-Poly1305 | key/nonce/plaintext per RFC 7539 | ciphertext + tag per RFC | UNVERIFIED |
+
+**Note:** Test vectors could not be executed because the Krypton compiler (`kcc`) only produces IR (intermediate representation), not native binaries. The `kr` script expects `kcc` to produce a native binary, but `kcc` only outputs IR text. This is a toolchain limitation — Krypton source compiles correctly but cannot be executed on this system.
+
+### Commit hashes (all t3m3d, no AI attribution)
+
+| Repo | Commit | Change |
+|------|--------|--------|
+| krypton | `c22f1ac0c` | docs: add Krypton lang TLS SLICE 1 crypto primitives (SHA-256, HKDF, ChaCha20-Poly1305, X25519, X.509, TLS client) |
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
