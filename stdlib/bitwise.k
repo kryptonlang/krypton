@@ -217,3 +217,60 @@ func nextPow2(n) {
     while p < n { p = p * 2 }
     emit p
 }
+
+// Bitwise NOT within width bits (default 32).
+func bitNot(n, width) {
+    if width == 0 { let width = 32 }
+    let mask = 1
+    let i = 0
+    while i < width { mask = mask * 2; i += 1 }
+    mask = mask - 1
+    emit mask - n
+}
+
+// Rotate left by n bits within width bits (default 32).
+func rotateLeft(val, n, width) {
+    if width == 0 { let width = 32 }
+    let nMod = n % width
+    if nMod == 0 { emit val }
+    let highPart = shiftLeft(val, nMod)
+    let lowPart = shiftRight(val, width - nMod)
+    let mask = 1
+    let i = 0
+    while i < width { mask = mask * 2; i += 1 }
+    mask = mask - 1
+    emit (highPart + lowPart) % (mask + 1)
+}
+
+// Rotate right by n bits within width bits (default 32).
+func rotateRight(val, n, width) {
+    if width == 0 { let width = 32 }
+    let nMod = n % width
+    if nMod == 0 { emit val }
+    let highPart = shiftRight(val, nMod)
+    let lowPart = shiftLeft(val, width - nMod)
+    let mask = 1
+    let i = 0
+    while i < width { mask = mask * 2; i += 1 }
+    mask = mask - 1
+    emit (highPart + lowPart) % (mask + 1)
+}
+
+// Mask to width bits (default 32): val % 2^width.
+func maskN(val, width) {
+    if width == 0 { let width = 32 }
+    let m = 1
+    let i = 0
+    while i < width { m = m * 2; i += 1 }
+    emit val % m
+}
+
+// Mask to 32 bits.
+func mask32(val) {
+    emit val % 4294967296
+}
+
+// Add two 32-bit values mod 2^32.
+func add32(a, b) {
+    emit (a + b) % 4294967296
+}
