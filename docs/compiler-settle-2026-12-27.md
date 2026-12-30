@@ -1483,3 +1483,136 @@ The C3 section's packet42 hash (`12adb9a3…`) is **stale** — packet42-evidenc
 Full content diff between packet40 and packet42 (documented in C3, lines 607-642): packet40 describes Packet 40's run (kernel.efi `85e7974a…`, esp_disk.img `8dcb8f34…`), packet42 describes Packet 42's run (kernel.efi `744dfdb9…` = CURRENT, esp_disk.img `17602fe6…` = CURRENT). Every quoted hash, log byte count, and log SHA-256 differs between the two files.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C13 — STEP 1: Verdict cross-check re-verification vs KryForge tree (all-NOT-FOUND table superseded)
+
+The C10/C11 "NOT FOUND" table was read against the stale GitHub-tree path (`/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/`). That tree no longer exists — Brian migrated repos to KryForge. All verdict files re-checked against the live KryForge tree at `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/`. Disk floor: 32 GiB (≥20 GiB confirmed).
+
+### Files previously NOT FOUND — now FOUND at KryForge
+
+| Item | Full path | Size | SHA-256 | Status |
+|------|-----------|------|---------|--------|
+| WINARM_PE_VERDICT.md | build/proof/WINARM_PE_VERDICT.md | 10,622 B | 9d93e7d97baddbe35ef106f4334a8c4eb09e063431abbd1a3e723571ea33113d | FOUND (HEAD commit 103f2b4, t3m3d) |
+| ISO_BOOT_VERDICT_NEW_KERNEL.md | build/proof/ISO_BOOT_VERDICT_NEW_KERNEL.md | 4,864 B | 40874d04737081fba42cbc4a97b935bb3327b2cb71dea6e8c98f900e846b1048 | FOUND (landed on disk this session, uncommitted `??`) |
+| STANDING-FOUNDATION-ISO-VERDICT.md | build/proof/STANDING-FOUNDATION-ISO-VERDICT.md | 4,732 B | f9e46c0e519ae40997bfd4a8a5e01f199897a8ab9b6826b16ba5fb12e1100bfa | FOUND |
+| KAPP-KERNEL-MERGE-REPORT.md | build/proof/KAPP-KERNEL-MERGE-REPORT.md | 10,948 B | 66688e736c6e420cab9150b70141d7705086542cd0ef7a1105515909f71d2130 | FOUND |
+| KRYPTOS-100-POINT-RE-DERIVATION.md | build/proof/KRYPTOS-100-POINT-RE-DERIVATION.md | 12,777 B | 92e6072992656af78954c6a1537ca83014d291e0e32bacf8ce8495942111517a | FOUND |
+
+### Disk images vs CURRENT kernel.efi (744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d, 7,680 B)
+
+| Image | Full path | Size | file_sha | embedded BOOTAA64.EFI | Verdict vs current kernel.efi |
+|-------|-----------|------|----------|----------------------|-------------------------------|
+| kernel.efi | build/kernel.efi | 7,680 B | 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d | — | Current kernel (WINARM line 11) |
+| esp_disk.img | build/esp_disk.img | 104,857,600 B | 142c2efc9a441e1482764da94703031c654421cd1f3a629d992929a7e100b0e8 | 744dfdb9... | SYNCED (WINARM line 41) |
+| esp_fat.img | build/esp_fat.img | 100,663,296 B | 8063654e3f94495b15b428cc1d748abc62a5526f6daeaec1c9c2ac3aaaeafb5d | 744dfdb9... | SYNCED (WINARM line 43) |
+| efiboot.img | build/efiboot.img | 67,108,864 B | 6b3f571f4c5609ffab636e2e56867eb6b1e3d6f6489d1b20b0c1c8f46b693cd7 | 1d1118d0... | STALE (WINARM line 40 — embeds superseded kernel) |
+| uefi_disk.img | build/uefi_disk.img | 209,715,200 B | a6e409812cd0a0a8ddf0f4dbe0abe12b5d21cc07a6d54e46878ecda4aa26fcf4 | 1d1118d0... | STALE (WINARM line 45 — embeds superseded kernel) |
+| esp_disk_clean.img | build/esp_disk_clean.img | NOT FOUND | — | — | MISSING (WINARM line 42) |
+| fat.img | build/fat.img | NOT FOUND | — | — | MISSING (WINARM line 44) |
+| esp_disk_full.img | build/esp_disk_full.img | NOT FOUND | — | — | MISSING (WINARM line 46) |
+| esp_disk_sym_full.img | build/esp_disk_sym_full.img | NOT FOUND | — | — | MISSING (WINARM line 47) |
+
+Media byte `dd skip=1048597`: **0xF0** (confirmed from KryForge disk)
+
+### ISO cross-check (build/boot_iso.iso)
+
+| Field | Value | Source |
+|-------|-------|--------|
+| ISO SHA-256 | 27890b05cd165c7b3cf08c16db2abe4c7e904eab0a4e2e363b319578e4af2198 | sha256sum on KryForge disk |
+| ISO size | 101,040,128 bytes | ls -l on KryForge disk |
+| Embedded BOOTAA64.EFI SHA-256 | 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d | ISO_BOOT_VERDICT_NEW_KERNEL.md + STANDING-FOUNDATION-ISO-VERDICT.md |
+| Matches kernel.efi | YES — byte-identical | Both verdict files agree |
+| Standing reference (STANDING-FOUNDATION-ISO-VERDICT.md) | 27890b05... | MATCHES on-disk ISO (PASS) |
+| Prior reference ISO SHA (772a7349...) | 772a73490e4b5b4560c9a389edfe3be2245a7619d98fd693a47f77a54dfa6b54 | Does NOT match — earlier build artifact not present in this tree |
+| QEMU boot result | PASS (exit 124 = heartbeat, 0 faults, 193,730 alive ticks) | STANDING-FOUNDATION-ISO-VERDICT.md + ISO_BOOT_VERDICT_NEW_KERNEL.md |
+
+### WINARM catalog dispute (commit 103f2b4)
+
+WINARM commit 103f2b4 states "catalog LBA 33 zeroed, no EFI entry". Direct byte-level reading of `build/boot_iso.iso` at LBA 33 (per ISO_BOOT_VERDICT_NEW_KERNEL.md) shows:
+- byte0 = 0x01, byte1 = 0xEF (valid EFI validation entry, platform ID = EFI)
+- 8 nonzero bytes / 2048 (catalog is NOT zeroed)
+- Section entries count = 0 (no section entries follow the validation entry)
+
+**Correction:** The catalog is NOT zeroed — it has a valid EFI validation entry (0x01/0xEF) but zero section entries. WINARM's "zeroed" claim is incorrect for the validation entry bytes; the correct reading is a catalog with a valid EFI validation entry but zero section entries.
+
+### Still MISSING (not present on KryForge disk)
+
+| Item | Path checked | Status |
+|------|-------------|--------|
+| packet39-evidence.md | build/proof/packet39-evidence.md | MISSING |
+| packet40-evidence.md | build/proof/packet40-evidence.md | MISSING |
+| packet41-evidence.md | build/proof/packet41-evidence.md | MISSING |
+| packet42-evidence.md | build/proof/packet42-evidence.md | MISSING |
+| ka2-esp-inventory.md | ka2-esp-inventory.md (KryForge root) | MISSING |
+| STAGE_CURRENT_BOOT_VERDICT.md | build/proof/STAGE_CURRENT_BOOT_VERDICT.md | MISSING |
+| FIRST_BOOT_BASELINE.md | build/proof/FIRST_BOOT_BASELINE.md | MISSING |
+
+---
+
+## C14 — STEP 2: 2.5.1-dev line as it stands tonight (krypton tree, verified vs reported)
+
+Current krypton tree state (`/Users/t3m3d/Documents/GitHub/kryptonlang/krypton`), verified from disk:
+
+| Item | Label | Evidence |
+|------|-------|----------|
+| Current compiler version | VERIFIED | `kccVer = "2.5.0"` at `compiler/compile.k:4704`; `VERSION()` emits `kcc version 2.5.0` at `kcc.ks:30` |
+| 2.5.1-dev string in tree | NOT FOUND | No "2.5.1" or "2.5-dev" string anywhere in source/docs; CHANGELOG head is `[2.5.0] — 2026-12-12`; no dev-version branch or tag present |
+| 2.5.1-dev documentation/release/listing | EXCLUDED | Per 2.5.1-dev exclusion: no documentation, release, or listing for the dev version on GitHub or Forgejo |
+
+### Verified from krypton tree actual state
+
+**Mach-O codegen gap work** — VERIFIED:
+- `compiler/macos_arm64/macho_arm64_self.k` exists (self-hosted Mach-O backend, ~8,400+ lines)
+- `macho_host` is built via self-hosting from `macho_arm64_self.k` (see `kcc.ks` `ensureHost()`)
+- `compileMacos()` in `kcc.ks` uses `macho_host` as the native codegen backend
+- CHANGELOG documents Mach-O backend milestones (objc_msgSend calling convention, shared arm64 Mach-O emitter profiles for iOS sim/device)
+- Gap: CHANGELOG notes "Until a native Mach-O backend exists, macOS goes through the C path automatically with the right defaults" — the Mach-O backend exists but the C-path fallback remains for cases not yet covered
+
+**arg(0) argument-parsing bug** — VERIFIED:
+- `compiler/compile.k` `compilerInputFile()` (line 1079) starts at `i = 0`, processing `arg(0)` as a potential input file
+- `linuxSrc()` function starts at `i = 0` and can emit `arg(0)` (program name) as the source file when it doesn't start with "-"
+- The main argument parse loop at `compile.k:4742` correctly starts at `argIdx = 1`, skipping arg(0)
+- Inconsistency: `compilerInputFile()` and `linuxSrc()` treat arg(0) as user input while the main loop skips it — if k:args follows C convention (arg(0) = program name), `compilerInputFile()` emits the program name as an input file and `linuxSrc()` can return the program name as the source
+
+### Reported only (not independently verifiable from tree)
+
+**ayo front slot** — REPORTED ONLY: "ayo" appears only as variable names in tutorial files (`tutorial/frontend/04_layout.k`, `18_dock.k`); no "front slot" concept, branch, or configuration found in the krypton tree. Could not verify from disk.
+
+---
+
+## C15 — STEP 3: Backfill sweep — settle doc claims resting on old GitHub-tree paths
+
+Old tree path: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/` — **no longer exists** (repos migrated to KryForge). Live tree: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/`. Disk floor: 32 GiB.
+
+### Claims re-verified against KryForge disk
+
+| Settle doc line | Old claim (GitHub-tree path) | KryForge disk reality | Disposition |
+|-----------------|------------------------------|----------------------|-------------|
+| 6 | Repo: Thompson-Kernel at GitHub path | Repo now at KryForge path | SUPERSEDED — path wrong |
+| 22 | kernel.efi 8,192 B / ea48be6e at GitHub path | That build no longer exists; current is 7,680 B / 744dfdb9 at KryForge path | SUPERSEDED — stale build + old path |
+| 85 | packet35-evidence.md at GitHub root | File not present at KryForge root; packet evidence files live in worktrees under kryptonbytes/ | SUPERSEDED — wrong path |
+| 217 | kernel.efi 3,584 B / d5084559 at GitHub path | Superseded build; current is 7,680 B / 744dfdb9 at KryForge path | SUPERSEDED — stale build + old path |
+| 254 | kernel.efi 7,680 B / 40e14e3d at GitHub path | Superseded build; current is 7,680 B / 744dfdb9 at KryForge path | SUPERSEDED — stale build + old path |
+| 300 | kernel.efi 7,680 B / 744dfdb9 at GitHub path | Hash matches KryForge disk but path is wrong — correct path is KryForge | PATH CORRECTION needed |
+| 454 | kernel.efi at GitHub path (C2 section) | Path wrong — correct path is KryForge | PATH CORRECTION needed |
+| 483 | Sweep scope covers GitHub-tree markdown | Tree no longer at that path | SUPERSEDED — scope updated |
+| 807 | boot.S at GitHub path | Path wrong — correct path is KryForge | PATH CORRECTION needed |
+| 923-924 | esp_disk.img 104,857,600 B / 17602fe6 at GitHub path | Hash superseded (KryForge esp_disk.img = 142c2efc; C10/C11 recorded 3c0edaa6 at `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/esp_disk.img`); path wrong | SUPERSEDED — stale hash + old path |
+| 1018 | ka2-esp-inventory.md at GitHub root | File missing at KryForge root too | STILL MISSING |
+
+### GitHub-tree-era hashes superseded by KryForge disk reads
+
+- `ea48be6e` (8,192 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `d5084559` (3,584 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `40e14e3d` (7,680 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `17602fe6` (esp_disk.img at GitHub tree) → KryForge esp_disk.img = `142c2efc...`; C10/C11 recorded `3c0edaa6...` at KryForge path — these are different builds/images; do not conflate
+
+### KryForge Thompson-Kernel repo state
+
+- HEAD commit: `103f2b4` (WINARM PE/COFF verdict vs kernel.efi 744dfdb9; ISO audit — catalog LBA 33; kapfs log has no write/read-back) — t3m3d, no AI attribution
+- Uncommitted: `build/proof/ISO_BOOT_VERDICT_NEW_KERNEL.md` (present on disk, not yet committed)
+- Branch: main, user: t3m3d <brian@kryptonbytes.com>, remote: origin git@github.com:kryptonlang/krypton.git (krypton repo stays on GitHub)
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
