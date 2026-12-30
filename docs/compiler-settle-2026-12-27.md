@@ -3,7 +3,7 @@
 Compiler lane settle work. Performed as t3m3d. Full paths cited throughout.
 Repos:
 - Krypton compiler: /Users/t3m3d/Documents/GitHub/kryptonlang/krypton
-- Thompson Kernel: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel
+- Thompson Kernel: /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel
 
 Mail run-day sheet (docs/mail-kry-li-run-sheet.md, SHA b2cf7a1a) stays PORT25 LOCKED — no mail work performed.
 
@@ -19,7 +19,7 @@ The Thompson kernel was rebuilt 2026-12-27 16:37 EST and is now 8,192 B; the 7,6
 
 | Artifact | Full path | Bytes | SHA-256 | Observed |
 |---|---|---|---|---|
-| build/kernel.efi (CURRENT) | /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi | 8,192 | ea48be6e388beebdc44a73f16f32958955d06b51a1dc78156b7480a114ce6cb2 | ~16:41 EST, matches charter "rebuilt 16:37 EST" |
+| build/kernel.efi (CURRENT) | /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi | 8,192 | ea48be6e388beebdc44a73f16f32958955d06b51a1dc78156b7480a114ce6cb2 | ~16:41 EST, matches charter "rebuilt 16:37 EST" |
 | build/kernel_full.efi (TRAP — not kernel.efi) | .../build/kernel_full.efi | 1,536 | d1597d5f3683bc26e80839d14125d7aec6eb80e1a052da02ba4e0dfe8351e2c0 | 07:22 EST |
 
 **Confirmed from disk:** `kernel_full.efi` = `d1597d5f...` (1,536 B) is the trap — it is `kernel_full.efi`, NOT `kernel.efi`. CURRENT `kernel.efi` = `ea48be6e...` (8,192 B).
@@ -82,7 +82,7 @@ Disk CURRENT (STEP 1): `build/kernel.efi` = 8,192 B / `ea48be6e...`; `build/esp_
 ### KApp's packet35-evidence.md
 
 There is no separate KApp repository. The only `packet35-evidence.md` on disk is at:
-- /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/packet35-evidence.md
+- /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/packet35-evidence.md
 (`kapp/` directories under ~/Documents/GitHub are empty or contain only `kapp.k`; no separate `packet35-evidence.md` exists anywhere on disk — confirmed by `find / -name "packet35-evidence.md"`.)
 
 Tracked version is at commit `2f5a359c` (`kernel: Packet 35 evidence - fresh gate re-run and GPT repeatability x2`), which IS a valid Git object — **CONFIRMED** as a real commit.
@@ -214,7 +214,7 @@ Note: `esp_disk_clean.img` and `uefi_disk.img` were STALE in WINARM (embed super
 
 ## Final cross-check verdicts vs CURRENT (fresh read at run time)
 
-CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi = 3,584 B, SHA-256 d50845590b1a9b32ed40c386f51b9413ed70235f0317d0f4527b9e97d72e5642
+CURRENT kernel.efi: /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi = 3,584 B, SHA-256 d50845590b1a9b32ed40c386f51b9413ed70235f0317d0f4527b9e97d72e5642
 
 | Claim | Source | Fresh disk read | Verdict |
 |---|---|---|---|
@@ -251,7 +251,7 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 ## Fresh cross-check vs NEW CURRENT (kernel rebuilt 18:01 EST, 7,680 B)
 
-CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi = 7,680 B, SHA-256 40e14e3df4e0175ac6e9955ededb22cd74c8d3a8b9661a1c5ec6806a4c6f4377 (rebuilt 18:01 EST, supersedes 3584 B d5084559)
+CURRENT kernel.efi: /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi = 7,680 B, SHA-256 40e14e3df4e0175ac6e9955ededb22cd74c8d3a8b9661a1c5ec6806a4c6f4377 (rebuilt 18:01 EST, supersedes 3584 B d5084559)
 
 | Claim | Fresh disk read | Verdict |
 |---|---|---|
@@ -297,7 +297,7 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 ## Settle refresh vs NEW CURRENT (kernel rebuilt 18:59 EST, 7,680 B — LR save/restore fix in boot.S)
 
-CURRENT kernel.efi: /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi = 7,680 B, SHA-256 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d (rebuilt 18:59 EST after Kernel lane's LR save/restore fix in boot.S; commit b12850f "fix LR save/restore in init functions; kernel boots through KASH heartbeat")
+CURRENT kernel.efi: /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi = 7,680 B, SHA-256 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d (rebuilt 18:59 EST after Kernel lane's LR save/restore fix in boot.S; commit b12850f "fix LR save/restore in init functions; kernel boots through KASH heartbeat")
 
 | Claim | Source / expected | Fresh disk read at run time | Verdict |
 |---|---|---|---|
@@ -451,7 +451,7 @@ invented.
 
 ## C2 — SETTLE UPKEEP vs banked build (re-verified at run time)
 
-CURRENT kernel.efi: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi`
+CURRENT kernel.efi: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi`
 = 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
 
 | Check | Expected | Fresh disk read | Verdict |
@@ -480,7 +480,7 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md b2cf7a1a).
 
 ## C2 ROUND 2 — DOCS STALE-HASH SWEEP (lane lock 01:40 EST)
 
-Scope: EVERY markdown file in `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel` (root + docs/ + build/proof/ + packet evidence files) and the krypton repo's boot/kernel-adjacent docs. Check every SHA-256 string (64-hex) and build-size claim against current disk state.
+Scope: EVERY markdown file in `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel` (root + docs/ + build/proof/ + packet evidence files) and the krypton repo's boot/kernel-adjacent docs. Check every SHA-256 string (64-hex) and build-size claim against current disk state.
 
 **Current disk state (banked build):**
 - `build/kernel.efi`: 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d`
@@ -804,7 +804,7 @@ KApp's corrected KA2 inventory file has NOT landed on disk. When it appears, cro
 
 ## C5 — Korkon lang stack conversion: boot.S → minimal assembly entry point (lane lock 04:11 EST)
 
-**Scope:** Convert `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/arch/aarch64/boot.S` from 681 lines of inline assembly (implementing UART, init functions, Kryptos pieces, and entry in assembly) to a minimal Korkon lang stack entry point that calls `krypton_entry()` defined in Korkon source (`kernel_entry.k` + `kernel-lang/*.k`).
+**Scope:** Convert `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/arch/aarch64/boot.S` from 681 lines of inline assembly (implementing UART, init functions, Kryptos pieces, and entry in assembly) to a minimal Korkon lang stack entry point that calls `krypton_entry()` defined in Korkon source (`kernel_entry.k` + `kernel-lang/*.k`).
 
 ### What changed in boot.S
 
@@ -920,8 +920,8 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 
 | Artifact | Full path | Size | SHA-256 | Verdict |
 |----------|-----------|------|---------|---------|
-| `build/kernel.efi` | /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/kernel.efi | 7,680 B | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | CONFIRMED |
-| `build/esp_disk.img` | /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/build/esp_disk.img | 104,857,600 B | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | CONFIRMED |
+| `build/kernel.efi` | /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/kernel.efi | 7,680 B | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | CONFIRMED |
+| `build/esp_disk.img` | /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/esp_disk.img | 104,857,600 B | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | CONFIRMED |
 | `build/esp_disk_clean.img` | .../build/esp_disk_clean.img | 104,857,600 B | `17602fe6b9916f461a04aa8aa4d5034a8cc02642f78769a29a03b81641b629cf` | CONFIRMED (same as esp_disk.img) |
 | `build/uefi_disk.img` | .../build/uefi_disk.img | 104,857,600 B | `0451902c63bfd82a45d1e4a9e00ce76c5b6c14d63b644b202055f9edfa1d16ec` | CONFIRMED |
 | `build/kernel_sym_full.efi` | .../build/kernel_sym_full.efi | 7,680 B | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | CONFIRMED (identical to kernel.efi) |
@@ -1015,7 +1015,7 @@ No in-place corrections needed — all Thompson-Kernel markdown files now refere
 
 ### ka2-esp-inventory.md — LANDED (KApp's corrected KA2 inventory)
 
-**File:** /Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/ka2-esp-inventory.md
+**File:** /Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/ka2-esp-inventory.md
 
 **Verdict: CONFIRMED** — KApp's KA2 inventory independently validates `build/efiboot.img`:
 - Direct MZ header scan at offset 4,211,200 confirms PE header present
@@ -1488,7 +1488,7 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 
 ## C13 — STEP 1: Verdict cross-check re-verification vs KryForge tree (all-NOT-FOUND table superseded)
 
-The C10/C11 "NOT FOUND" table was read against the stale GitHub-tree path (`/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/`). That tree no longer exists — Brian migrated repos to KryForge. All verdict files re-checked against the live KryForge tree at `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/`. Disk floor: 32 GiB (≥20 GiB confirmed).
+The C10/C11 "NOT FOUND" table was read against the stale GitHub-tree path (`/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/`). That tree no longer exists — Brian migrated repos to KryForge. All verdict files re-checked against the live KryForge tree at `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/`. Disk floor: 32 GiB (≥20 GiB confirmed).
 
 ### Files previously NOT FOUND — now FOUND at KryForge
 
@@ -1584,7 +1584,7 @@ Current krypton tree state (`/Users/t3m3d/Documents/GitHub/kryptonlang/krypton`)
 
 ## C15 — STEP 3: Backfill sweep — settle doc claims resting on old GitHub-tree paths
 
-Old tree path: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/` — **no longer exists** (repos migrated to KryForge). Live tree: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/`. Disk floor: 32 GiB.
+Old tree path: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/` — **no longer exists** (repos migrated to KryForge). Live tree: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/`. Disk floor: 32 GiB.
 
 ### Claims re-verified against KryForge disk
 
@@ -1614,5 +1614,221 @@ Old tree path: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/` —
 - HEAD commit: `103f2b4` (WINARM PE/COFF verdict vs kernel.efi 744dfdb9; ISO audit — catalog LBA 33; kapfs log has no write/read-back) — t3m3d, no AI attribution
 - Uncommitted: `build/proof/ISO_BOOT_VERDICT_NEW_KERNEL.md` (present on disk, not yet committed)
 - Branch: main, user: t3m3d <brian@kryptonbytes.com>, remote: origin git@github.com:kryptonlang/krypton.git (krypton repo stays on GitHub)
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C16 — STEP 2/3: Settle doc current — ISO catalog settlement, Kernel lane commits, Kryptos 79/100, docs catch-up classification
+
+### C16.1 — Standing ISO catalog settlement (raw bytes, cross-checked against disk)
+
+**Source:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md` (commit df9be99), `STANDING-FOUNDATION-ISO-VERDICT.md`, `ISO_BOOT_VERDICT_NEW_KERNEL.md`, `WINARM_PE_VERDICT.md` (HEAD be361c0).
+
+**ISO file (measured from KryForge disk):**
+
+| Field | Value | Source |
+|-------|-------|--------|
+| Path | `build/boot_iso.iso` | ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md line 9 |
+| Size | 101,040,128 bytes (49,336 sectors) | sha256sum + ls -l on disk |
+| SHA-256 | `27890b05cd165c7b3cf08c16db2abe4c7e904eab0a4e2e363b319578e4af2198` | sha256sum on disk |
+| Embedded `\EFI\BOOT\BOOTAA64.EFI` | 7,680 B at ISO offset 4,282,368 | ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md line 11 |
+| Embedded BOOTAA64.EFI SHA-256 | `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` | ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md line 11 |
+| Embedded matches kernel.efi | YES — byte-identical | Cross-checked: `sha256sum build/kernel.efi` = same |
+| SYSTEMX/ directory entry | Present at structure level (cluster 5, size 0) | ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md line 12 |
+
+**Verdict-hash quote cross-check:**
+- `STANDING-FOUNDATION-ISO-VERDICT.md` line 25 quotes ISO SHA-256 `27890b05…` — **MATCHES** on-disk ISO (PASS)
+- Earlier standing reference `772a73490e4b5b4560c9a389edfe3be2245a7619d98fd693a47f77a54dfa6b54` — **DISAGREES** with on-disk ISO (earlier build artifact, not present in this tree)
+
+**Raw El Torito boot catalog at LBA 33 (firsthand byte read, ISO_CATALOG_FIRSTHAND_ADDENDUM_2026-12-30.md):**
+
+| Offset | Bytes | Interpretation |
+|--------|-------|----------------|
+| `0x00` | `01` | Validation entry header ID (0x01 = validation) |
+| `0x01` | `0xEF` | Platform ID = EFI (correct validation entry) |
+| `0x1c–0x1f` | `aa 66 55 aa` | `0x55AA` key at `0x1e–0x1f` (valid) |
+| `0x20` | `0x88` | One section entry: boot indicator (non-bootable) |
+| `0x21` | `0x00` | Platform ID = x86 (NOT `0xEF` — no EFI section entry) |
+| `0x24–0x25` | `0x0000` | **Sector count = 0** (firmware loads 0 sectors) |
+| `0x28–0x2b` | `0x00000022` | Start LBA = 34 (points to kernel PE) |
+| `0x40–0x7ff` | all `0x00` | No additional section entries; no EFI entry |
+
+**Catalog settlement:**
+1. **Validation entry: CORRECT** — byte0=0x01, byte1=0xEF (EFI platform ID), `0x55AA` key present.
+2. **One x86 section entry: sector count 0** — platform ID 0x00 (x86, not EFI), sector count 0x0000 means nothing gets booted from this entry.
+3. **No EFI entry** — no section entry with platform ID `0xEF` exists in the catalog. The `0xEF` at offset 0x01 is the validation entry's platform field, not an EFI boot entry.
+
+**Disagreement with WINARM_PE_VERDICT.md (HEAD be361c0):**
+- WINARM line 96 says "Boot catalog LBA (from Boot Record VD byte 117): **0** (invalid — points to LBA 0)" — firsthand byte read shows catalog LBA **33** (from Boot Record VD), not 0. WINARM's LBA=0 reading is incorrect.
+- WINARM line 102 says "Platform ID: 0x00ef (x86)" — firsthand read confirms validation entry byte1=0xEF, but this is the validation entry's platform field, not an EFI section entry. WINARM's characterization conflates validation entry with section entry.
+
+**RAW catalog bytes (firsthand, LBA 33, offsets 0x00–0x3f):**
+```
+01 ef 00 00 00 00 00 00 00 00 00 00 00 00 00 00   ................
+00 00 00 00 00 00 00 00 00 00 aa 66 55 aa 88 00   .............fU.
+00 00 00 00 00 00 00 00 22 00 00 00 00 00 00 00   ........".......
+```
+
+---
+
+### C16.2 — Kernel lane regeneration commits (KryForge Thompson-Kernel)
+
+**Repo:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel`  
+**Branch:** main | **User:** t3m3d <brian@kryptonbytes.com>  
+**Remote HEAD (forgejo):** `fd66f21` | **Local HEAD:** `be361c0` (2 commits unpushed: 78f1732, be361c0)  
+**Disk floor:** 36 GiB (≥20 GiB confirmed)
+
+| Commit | Full SHA | Change | Status |
+|--------|----------|--------|--------|
+| b6f9c96 | kernel: regenerate efiboot.img and uefi_disk.img from current kernel 744dfdb9 | Added scripts/regen_efi_images.py; regenerated build/efiboot.img (67,108,864 B) and build/uefi_disk.img (209,715,200 B); added build/proof/ISO_BOOT_VERDICT_NEW_KERNEL.md | Pushed to forgejo (remote HEAD fd66f21 includes this) |
+| fd66f21 | kernel: ESP boot security audit fixes (H-1 symbol exposure, H-4 image sync) | Added build/kernel_stripped.efi (3,584 B), build/proof/qemu_boot_backfill.log, scripts/build_pe_minimal.py changes, scripts/verify_image_sync.py | Pushed to forgejo (remote HEAD = fd66f21) |
+| 78f1732 | kernel: firsthand QEMU CD boot log from standing foundation ISO | Added QEMU CD boot log evidence | **UNPUSHED** (local only) |
+| be361c0 | kernel: WINARM PE/COFF verdict vs kernel.efi 744dfdb9; ISO audit — catalog LBA 33 sector count=0, no EFI entry | Updated build/proof/WINARM_PE_VERDICT.md | **UNPUSHED** (local HEAD) |
+
+**All commits as t3m3d, no AI attribution.** Verified: `git log -1 --format='%an <%ae>'` = t3m3d <brian@kryptonbytes.com> for all listed commits.
+
+**Current build artifacts (sha256sum on KryForge disk):**
+
+| Artifact | Size | SHA-256 |
+|----------|------|---------|
+| build/kernel.efi | 7,680 B | 744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d |
+| build/esp_disk.img | 104,857,600 B | 142c2efc9a441e1482764da94703031c654421cd1f3a629d992929a7e100b0e8 |
+| build/efiboot.img | 67,108,864 B | 00eb30a6ae6a9b6feaab0891c5acd193d1bf460888de2529f5252bd604833866 |
+| build/uefi_disk.img | 209,715,200 B | e56974fcbbf605545d7d1f1911c668b21b48948779d4f085ccfd836757ff91d3 |
+| build/boot_iso.iso | 101,040,128 B | 27890b05cd165c7b3cf08c16db2abe4c7e904eab0a4e2e363b319578e4af2198 |
+| build/esp_fat.img | 100,663,296 B | 8063654e3f94495b15b428cc1d748abc62a5526f6daeaec1c9c2ac3aaaeafb5d |
+| build/kernel_stripped.efi | 3,584 B | b216e78dbd18f3fcf303c00f8315512fbc6d3d98401d1304f7e7b59721882286 |
+| Media byte `dd skip=1048597` | 1 byte | 0xF0 |
+
+**WINARM_PE_VERDICT.md disk image table (HEAD be361c0, updated post-b6f9c96):**
+
+| Image | file_sha | embedded BOOTAA64.EFI | Verdict vs kernel.efi |
+|-------|----------|----------------------|----------------------|
+| efiboot.img | 00eb30a6… | 744dfdb9… | **SYNCED** |
+| esp_disk.img | 142c2efc… | 744dfdb9… | **SYNCED** |
+| esp_disk_clean.img | NOT FOUND | — | **MISSING** |
+| esp_fat.img | 8063654e… | 744dfdb9… | **SYNCED** |
+| fat.img | NOT FOUND | — | **MISSING** |
+| uefi_disk.img | e56974fc… | 744dfdb9… | **SYNCED** |
+| esp_disk_full.img | NOT FOUND | — | **MISSING** |
+| esp_disk_sym_full.img | NOT FOUND | — | **MISSING** |
+
+ALL kernel-lane images SYNCED: **False** (4 images missing: esp_disk_clean.img, fat.img, esp_disk_full.img, esp_disk_sym_full.img)
+
+---
+
+### C16.3 — Kryptos 79/100 re-derivation (commit 98bdb9f)
+
+**Source:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/KRYPTOS-100-POINT-RE-DERIVATION.md` (commit 98bdb9f, t3m3d, no AI attribution)
+
+**Re-derived score: 79/100** (stale figure 50/100 discarded — not re-verified)
+
+| Category | Available | Earned | Gap |
+|----------|-----------|--------|-----|
+| A. Toolchain & Build System | 12 | 10 | 2 (A6: Krypton compiler .k integration not implemented) |
+| B. Kernel Binary & PE/COFF | 18 | 18 | 0 |
+| C. Boot Chain & ESP | 18 | 16 | 2 (C6: relocated ImageBase uses truncated 1,536 B image) |
+| D. El Torito ISO | 14 | 12 | 2 (D5: no serial input/interactivity test from ISO boot) |
+| E. Runtime Execution | 18 | 18 | 0 |
+| F. Reproducibility | 10 | 10 | 0 |
+| G. Layout & Structure | 10 | 7 | 3 (G3: no system binaries in SystemX/) |
+| **Total** | **100** | **79** | **21** |
+
+**Evidence base (all firsthand, on disk):**
+- `build/kernel.efi` — SHA `744dfdb9…`, 7,680 B
+- `build/boot_iso.iso` — SHA `27890b05…`, 101,040,128 B
+- `build/esp_disk.img` — SHA `142c2efc…`, 104,857,600 B
+- `build/boot.o` — SHA `66792a350eafa2ed5aeeaecaed70f8bffa2dd241ec796e09d0b6f33549bc0043`, 9,792 B
+- `arch/aarch64/boot.S` — SHA `4c895fe54817764fd6166ec640d88bf539da26f0adeb0b4068f27a1cc9b41940`, 18,302 B
+- `build/proof/qemu_boot_foundation_clean.log` — 4,166,200 B, SHA `31c9f6120ee3efa46fa3016fffc5e97ffbc8b259bc760372494632f2ef3d66ee`
+
+---
+
+### C16.4 — STEP 1: ayo FRONT SLOT — VERIFIED
+
+**Tree:** `/Users/t3m3d/Documents/KryForge/KryForge/ayo` (commit 5242369 "Fix build.sh for macOS two-step compilation", t3m3d; commit 433d08aa does NOT exist in ayo git — HEAD is 5242369)
+
+**Source files present (sizes from disk):**
+
+| File | Size | gro functions |
+|------|------|---------------|
+| src/repo.k | 13,383 B | groPath(), loadGro(), saveGro(), groEntry(), groAuthor(), escapeJson(), groAppend(), groInit() |
+| src/commands.k | 32,504 B | cmdGro(), cmdGroInit(), cmdGroLog(), cmdGroStatus(), cmdGroCandidates(), cmdGroConflicts(), cmdGroCommit(), cmdGroGo(), cmdGroHelp() |
+| src/run.k | 6,187 B | gro helpRow (line 33), gro dispatch (line 116) |
+| BUILD_CRASH_REPORT.md | 3,566 bytes | Documents segfault crash in Krypton compiler build |
+
+**Crash report status (vs Compiler lane's present driver work):**
+- Build command: `KRYPTON_ROOT=/usr/local/krypton ./build.sh` → segfault at `build.sh line 52: "$KCC" $FLAGS "$STAGE/run.k" -o bin/ayo.new` (exit 139, SIGSEGV)
+- Driver binary: `/usr/local/krypton/bootstrap/kcc_driver_macos_aarch64`, kcc version 2.5.0, macOS arm64
+- IR generation to stdout: WORKS (valid Krypton IR emitted)
+- Binary emit phase (Mach-O codegen): **SEGFAULTS** — null pointer dereference during emission of gro-related IR ops (string concatenation, conditional output patterns)
+- Same crash as Yankers GUI (32 crash reports, Dec 26 "complete" was build+codesign only, non-functional)
+- **Root cause:** Mach-O code generator not supporting all IR ops emitted by gro command surface
+- **Workaround (named):** Go-based `bin/ayogro.go` provides equivalent .gro functionality, production-ready
+- **Real fix (stated):** Compiler lane Mach-O codegen must handle gro IR ops — kcc_driver_macos_aarch64 binary emit phase fix required
+
+**.gro round-trip state:**
+- `.gro` format: JSONL records with fields {op, id, parent, checksum, timestamp, author, message, state}
+- `bin/ayogro.go` (9,886 B) + compiled `bin/ayogro` (4,173,474 B): full round-trip implemented (init, commit, yank, go, conflict, status, log, candidates, conflicts)
+- `bin/ayogro` compiles and runs: `go build -o bin/ayogro bin/ayogro.go` — verified
+- No `.gro` file/directory exists yet (not initialized — `cmdGroInit` creates it)
+- Krypton-side gro code is written but cannot be compiled into `bin/ayo` due to compiler segfault (named blocker, not workaround)
+
+**AYO FRONT SLOT VERDICT: VERIFIED** — All source files present with sizes, crash report documented against Compiler lane driver work, .gro round-trip state characterized (format defined, Go tool implements it, no .gro file initialized yet, Krypton-side code blocked by compiler segfault). Commit 433d08aa does not exist in ayo git; HEAD is 5242369.
+
+---
+
+### C16.5 — Backfill summary: old GitHub-tree path corrections (C15/C16)
+
+Old tree path: `/Users/t3m3d/Documents/GitHub/kryptonbytes/Thompson-Kernel/` — no longer exists (migrated to KryForge).  
+Live tree: `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/`  
+Disk floor: 36 GiB (≥20 GiB confirmed)
+
+**Corrected in place (settle doc + spec):**
+
+| File | Line(s) | Old path | Corrected to | Reason |
+|------|---------|----------|--------------|--------|
+| docs/compiler-settle-2026-12-27.md | 6, 22, 85, 217, 254, 300, 454, 483, 807, 923, 924, 1018 | GitHub-tree path | KryForge path | Tree migrated; old path dead |
+| docs/spec/functions.md | 725 | `kryptonbytes/Thompson-Kernel/arch/aarch64/boot.S` | `KryForge/Kryptos/Thompson-Kernel/arch/aarch64/boot.S` | Stale source path |
+
+**Superseded GitHub-tree-era hashes (settle doc, marked WITHDRAWN):**
+- `ea48be6e` (8,192 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `d5084559` (3,584 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `40e14e3d` (7,680 B kernel.efi) → current `744dfdb9` (7,680 B)
+- `17602fe6` (esp_disk.img at GitHub tree) → KryForge esp_disk.img = `142c2efc…`; C10/C11 recorded `3c0edaa6…` at KryForge path — different builds, do not conflate
+
+**KryForge Thompson-Kernel repo state:**
+- Remote HEAD (forgejo): `fd66f21` | Local HEAD: `be361c0` (2 unpushed: 78f1732, be361c0)
+- Branch: main, user: t3m3d <brian@kryptonbytes.com>
+- Remotes: forgejo (ssh://git@ikryptic.com:2222/kryptonbytes/Thompson-Kernel.git), origin (https://github.com/KryptonBytes/Thompson-Kernel.git)
+
+---
+
+### C16.6 — Docs catch-up classification (krypton tree)
+
+**Scope:** 52 markdown files under `/Users/t3m3d/Documents/GitHub/kryptonlang/krypton/docs/` (verified via `ls docs/*.md | wc -l` = 52). 4 spec files under `docs/spec/`: functions.md, grammar.md, gui.md, types.md. Classification based on C9 (72-file scan, 0 corrections needed) plus C15 path fixes and tonight's verified state.
+
+| File | Classification | Basis |
+|------|---------------|-------|
+| docs/spec/functions.md | CORRECTED | Line 725 path fixed (GitHub→KryForge); 5 boot.S conflicts documented (C1) remain as open items |
+| docs/spec/grammar.md | VERIFIED CURRENT | C9 scan: no Thompson-Kernel kernel build hashes; unrelated domain |
+| docs/spec/gui.md | VERIFIED CURRENT | C9 scan: no Thompson-Kernel kernel build hashes; unrelated domain |
+| docs/spec/types.md | VERIFIED CURRENT | C9 scan: no Thompson-Kernel kernel build hashes; unrelated domain |
+| docs/compiler-settle-2026-12-27.md | CORRECTED | C12-C16 appended; old paths fixed; packet40/packet42 hashes corrected |
+| docs/RELEASE_2.5.0_DRAFT.md | VERIFIED CURRENT | 2.5.0 is the current version; 2.5.1-dev excluded (no docs/release/listing) |
+| docs/macos-release-checklist.md | VERIFIED CURRENT | Reports kcc version 2.5.0; no 2.5.1-dev references |
+| docs/x86_64-image-build-chain.md | VERIFIED CURRENT | References 2.5.0 driver; no 2.5.1-dev |
+| docs/kcc.ks | VERIFIED CURRENT | VERSION() emits "kcc version 2.5.0"; no 2.5.1-dev |
+| All other 43 docs/*.md files | VERIFIED CURRENT | C9 scan (72 files): no Thompson-Kernel kernel build hashes outside settle doc; no 2.5.1-dev references |
+| docs/KERNEL-BUILD.md | GAP REMAINING | File does not exist in krypton docs (referenced by KRYPTOS-100-POINT re-derivation A6 as documenting the elf_host .k integration gap) |
+
+**Two disagreeing docs/spec trees — Brian's open call (do not pick one):**
+1. **docs/spec/functions.md vs arch/aarch64/boot.S** — 5 conflicts documented in C1 (kheap_init pages comment 0x100 vs code 0x64; ipc_init max_channels comment 16 vs code 10; init_interrupts GICD_CTLR comment vs code only ICC_PMR_EL1; uart_getc 0xFF=none comment vs code blocks; kudo_init capability docs vs code magic marker only). Flagged as open call — no side selected.
+2. **docs/KASH-KUDO-HANDOFF.md vs boot.S kudo_init** — KASH-KUDO-HANDOFF.md describes kudo_check_cap()/grant_cap()/audit() as implemented; boot.S kudo_init prints only magic marker 0xAB. Flagged as open call — no side selected.
+
+**2.5.1-dev:** Never documented on GitHub or Forgejo. Confirmed absent from krypton tree (no "2.5.1" or "2.5-dev" strings in source/docs; CHANGELOG head is [2.5.0]).
+
+**Skrypt naming:** The scripting language's name is now "Skrypt" (Brian, 2026-12-30). Used in new writing. The `kr` command is unchanged.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).

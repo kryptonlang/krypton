@@ -722,7 +722,7 @@ name on either platform once the macOS surface ships.
 
 ## Thompson Kernel Boot.S — aarch64 Assembly Functions
 
-**Source:** `kryptonbytes/Thompson-Kernel/arch/aarch64/boot.S` (649 lines)
+**Source:** `KryForge/Kryptos/Thompson-Kernel/arch/aarch64/boot.S` (649 lines)
 **Pipeline:** assembled with `clang -target aarch64-linux-gnu`, linked to PE/COFF by
 `scripts/build_pe_minimal.py`, ImageBase=0x40000000, EntryRVA=0x00010000.
 **UART:** PL011 at MMIO 0x09000000, 115200 baud, 8N1, FIFO enabled.
