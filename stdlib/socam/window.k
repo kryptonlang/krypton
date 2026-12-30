@@ -161,7 +161,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
     msg_1(vib, "setBlendingMode:", 0)   // behind-window blur
     msg_1(vib, "setState:", 1)          // follows active/inactive window
     msg_1(vib, "setEmphasized:", 1)     // stronger blur when key
-    msg_1(vib, "setAutoresizingMask:", 18)
+    msg_1(vib, "setAutoresizingMask:", 34)
     socamGlassAttach(cv, vib, anchor)
     // Smoke veil over the blurred backdrop.
     let veil = msg_frame(msg(cls("NSView"), "alloc"), "initWithFrame:", 0, 0, toInt(w), hh)
@@ -180,7 +180,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         smoke = msg_rgba(cls("NSColor"), "colorWithRed:green:blue:alpha:", 84, 96, 124, veilA)
     }
     msg_1(msg(veil, "layer"), "setBackgroundColor:", msg(smoke, "CGColor"))
-    msg_1(veil, "setAutoresizingMask:", 18)
+    msg_1(veil, "setAutoresizingMask:", 34)
     socamGlassAttach(cv, veil, anchor)
     // Diagonal sheen: white gradient from the top-left corner fading out,
     // the specular sweep that reads as glass over the blur.
@@ -199,7 +199,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_d2(grad, "setStartPoint:", 0, 1)
         msg_d2(grad, "setEndPoint:", 1, 0)
         msg_1(msg(sheen, "layer"), "addSublayer:", grad)
-        msg_1(sheen, "setAutoresizingMask:", 18)
+        msg_1(sheen, "setAutoresizingMask:", 34)
         socamGlassAttach(cv, sheen, anchor)
     }
     // Top-to-bottom fade: mode color at the top just below the titlebar,
@@ -227,7 +227,7 @@ func socamWindowGlassV(win, w, h, dark, variant) {
         msg_d2(fgrad, "setStartPoint:", 0, 0)
         msg_d2(fgrad, "setEndPoint:", 0, 1)
         msg_1(msg(fade, "layer"), "addSublayer:", fgrad)
-        msg_1(fade, "setAutoresizingMask:", 6)
+        msg_1(fade, "setAutoresizingMask:", 34)
         socamGlassAttach(cv, fade, anchor)
     }
     emit "1"
