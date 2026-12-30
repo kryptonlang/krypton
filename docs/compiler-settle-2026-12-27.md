@@ -1444,3 +1444,42 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 | Thompson-Kernel | `de792a3` | kernel: add CURRENT kernel.efi 744dfdb9 (7,680 B) to esp_disk.img; add crypto_engine.k with CURRENT kernel hashes |
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C12 — Packet40-evidence.md vs packet42-evidence.md SHA-256 cross-check (settle, current hashes)
+
+### C12.1 — Current on-disk hashes (fresh read at settle)
+
+Both files read from their actual on-disk locations under
+`/Users/t3m3d/Documents/GitHub/kryptonbytes/worktrees/`. Identical hashes
+confirmed at all three worktree locations
+(thompson-kapfs-encryption-e4ef, thompson-preemption-randomness-e4ef,
+thompson-kernel-e4ef).
+
+| File | Full path | Size | SHA-256 |
+|------|-----------|------|---------|
+| packet40-evidence.md | /Users/t3m3d/Documents/GitHub/kryptonbytes/worktrees/thompson-kapfs-encryption-e4ef/packet40-evidence.md | 7,689 B | `4e57159a07dd6e6c4b7e7c49cdec117fe0e2406c6f1cb34019b5f5e45a556d8e` |
+| packet42-evidence.md | /Users/t3m3d/Documents/GitHub/kryptonbytes/worktrees/thompson-kapfs-encryption-e4ef/packet42-evidence.md | 7,871 B | `4f72903e7db39364e94863947b6ce4cd405beb20c4c9ddc05d15c43b1b1d117a` |
+
+### C12.2 — Which hash belongs to which file
+
+- **packet40-evidence.md** = `4e57159a07dd6e6c4b7e7c49cdec117fe0e2406c6f1cb34019b5f5e45a556d8e`
+- **packet42-evidence.md** = `4f72903e7db39364e94863947b6ce4cd405beb20c4c9ddc05d15c43b1b1d117a`
+
+The files are different sizes and different content — `diff` exit code 1. They are NOT the same file.
+
+### C12.3 — Previous claim that was WRONG
+
+The claim in C3 (line 609) that **"Their reported SHA-256s match (4e57159a…)"** was a **RECORD ERROR**:
+
+- `4e57159a…` is **packet40's** SHA-256, never packet42's.
+- packet42's SHA-256 has never been `4e57159a…`. It was `96d9fa006feca727745fabafb789083b140d1ed4a3bfb56bf8be7e9420475862` at first read, `12adb9a377b96100c9bb00af2dad7d32f51527d9f9008211cd3742ad7522076e` after KApp's 02:34 EST edit, and is now `4f72903e7db39364e94863947b6ce4cd405beb20c4c9ddc05d15c43b1b1d117a` (current).
+
+The C3 section's packet42 hash (`12adb9a3…`) is **stale** — packet42-evidence.md was edited after C3 was written. The current, authoritative packet42 SHA-256 is `4f72903e7db39364e94863947b6ce4cd405beb20c4c9ddc05d15c43b1b1d117a`.
+
+### C12.4 — Cross-reference
+
+Full content diff between packet40 and packet42 (documented in C3, lines 607-642): packet40 describes Packet 40's run (kernel.efi `85e7974a…`, esp_disk.img `8dcb8f34…`), packet42 describes Packet 42's run (kernel.efi `744dfdb9…` = CURRENT, esp_disk.img `17602fe6…` = CURRENT). Every quoted hash, log byte count, and log SHA-256 differs between the two files.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
