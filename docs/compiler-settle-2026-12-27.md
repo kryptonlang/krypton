@@ -1832,3 +1832,72 @@ Disk floor: 36 GiB (≥20 GiB confirmed)
 **Skrypt naming:** The scripting language's name is now "Skrypt" (Brian, 2026-12-30). Used in new writing. The `kr` command is unchanged.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C17 — Tonight's verified landings (continued chain; model/tab reopen) — recorded, disagreements named
+
+**Context:** Session continued after tab reopen/model switch (Iceman). Disk floor: 36 GiB (≥20 GiB confirmed). This section folds in tonight's verified landings as reported/verified below. No smoothing: disagreements with earlier settle-doc records are named.
+
+### C17.a — ayo FRONT SLOT disposition (reaffirmed)
+
+**Disposition: VERIFIED (named GAP for compiler-side blocker; workaround named).** Already committed in C16 (commit `d70303010140207d3439299655f9fbf0c705d3b6`). Reaffirmed against ayo tree (`/Users/t3m3d/Documents/KryForge/KryForge/ayo`, HEAD `9e3e831 ayo: independent verification baseline before 2.5.1-dev driver rebuild`, tree dirty with modified ACCEPTANCE_SET.md/BUILD_CRASH_REPORT.md/INDEPENDENT_VERIFICATION_2026-12-31.md and untracked bin/go.mod per `git status`).
+
+Evidence (tree):
+- `src/repo.k` 13,383 B, `src/commands.k` 32,504 B, `src/run.k` 6,187 B present with gro functions/dispatch.
+- `BUILD_CRASH_REPORT.md` present (crash: Mach-O binary emit SIGSEGV / exit 139 on gro IR ops; IR generation works; driver `/usr/local/krypton/bootstrap/kcc_driver_macos_aarch64` 3,201,560 B, SHA-256 `aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d`, mtime 2026-12-25 06:01 EST — not rebuilt at baseline).
+- `INDEPENDENT_VERIFICATION_2026-12-31.md` (ayo tree): baseline OPEN/BLOCKED pending rebuilt 2.5.1-dev driver. Check 1 bare ayo = `bare_ayo_rc=132` (EXC_BAD_INSTRUCTION/SIGILL). Check 3 `ayo cp` = `ayo_cp_rc=132` (SIGILL), no cloned repo created. `bin/ayo` 49,616 B, SHA-256 `99657fbc698a081afb69ffb3253a96cc6b0f32febd8d406b0d6a31b1bdc2b120`.
+- `ACCEPTANCE_SET.md` corrected by gro lane (paths `ayogro`→`ayo`, `ryo-*`→`ayo-*` scratch/remote paths) — verified by file header.
+- `.gro` round-trip: Go workaround `bin/ayogro.go` (9,886 B) + `bin/ayogro` (4,173,474 B) present; Krypton-side gro code blocked by compiler segfault. No `.gro` initialized.
+
+**ayo deliverable: PENDING on rebuilt driver** (acceptance script corrected by gro lane; QEMU baseline rc=132 as reported by user; independent verification shows rc=132 SIGILL on bare ayo / ayo cp).
+
+### C17.b — Morning ISO deliverable (Kernel lane)
+
+**Source:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/MORNING_DELIVERABLE_ISO_FIRSTHAND_VERDICT_2026-12-30.md` (in working tree) and Kernel commit `eb4fecb`.
+
+| Item | Value | Source |
+|------|-------|--------|
+| Commit | `eb4fecb` "kernel: deliverable standing boot ISO from verified EOC-fixed efiboot image" | `git show --stat eb4fecb` (Thompson-Kernel) |
+| Pushed | YES — `git branch -r --contains eb4fecb` includes `origin/main`, `forgejo/main` | Thompson-Kernel git |
+| ISO | `build/boot_iso.iso` 67,493,888 B, SHA-256 `677ff06d07d00a524b4e0078734db13b471ffd5c1f415712854e05b62eca660a` | MORNING_DELIVERABLE_ISO_FIRSTHAND_VERDICT_2026-12-30.md |
+| Embedded BOOTAA64.EFI | 7,680 B, SHA-256 `744dfdb920629e620d9f904f351a5893d1fd22fd41962c2f0cc9b7a3ca18629d` (matches banked kernel.efi) | verdict |
+| QEMU independent PASS | boot to KASH, full stage order, KAPFS mounted, **33,407 Alive ticks**, 0 real kernel faults, no login prompt (straight to `kash>`). RC=124 timeout (expected heartbeat). | verdict (own `-cdrom` QEMU boot) |
+
+**El Torito catalog defect: OPEN (fix now with the Kernel lane).** LBA 33 raw bytes: validation entry correct (`0x01`, `0xEF` platform ID in validation header, `0x55AA` key). Single section entry at 0x20: boot indicator `0x88` (non-bootable), platform ID `0x00` (x86, NOT `0xEF`), **sector count 0x0000**, start LBA 0x22 (34). No `0xEF` EFI section entry. Boot succeeds via firmware CD removable-media path, not via El Torito EFI section. Prior defective-catalog records remain intact as history.
+
+**Disagreement with settle doc C16.1 (named):** C16.1 recorded standing ISO as `27890b05cd165c7b3cf08c16db2abe4c7e904eab0a4e2e363b319578e4af2198`, 101,040,128 B. Morning deliverable ISO is `677ff06d07d00a524b4e0078734db13b471ffd5c1f415712854e05b62eca660a`, 67,493,888 B (eb4fecb). The 27890b05 image is now the "BEFORE/standing" record; 677ff06d is the deliverable. Both are recorded; neither rewritten.
+
+### C17.c — Compiler rebuild IN FLIGHT
+
+**Source:** krypton repo git state + user report (Compiler lane).
+
+- Driver not yet landed (reported). Baseline driver on disk: `/usr/local/krypton/bootstrap/kcc_driver_macos_aarch64` 3,201,560 B, SHA-256 `aa7ff2ee66c6135ffc34a0359def7c813b737a702db0e7d3140d749735d2d30d` (ayo INDEPENDENT_VERIFICATION_2026-12-31.md).
+- Krypton repo (`/Users/t3m3d/Documents/GitHub/kryptonlang/krypton`, `main...origin/main`): **32 ahead / 0 behind** — verified by `git status -sb` / `git rev-list --count`.
+- Push correctly held (user report; consistent with ahead count).
+
+**2.5.1-dev material in ahead commits — disagreement named:** User stated "3 of the 32 commits carry 2.5.1-dev material: b1fed4b2a, d70303010, 07ce3051e".
+- `b1fed4b2a` — VERIFIED to contain "2.5.1-dev" text in settle-doc diff (5 matches). Commit is mine (t3m3d, C13-C15).
+- `d70303010` — VERIFIED to contain "2.5.1-dev" text in settle-doc diff (6 matches). Commit is mine (t3m3d, C16).
+- `07ce3051e` ("docs: verification pass for docs catch-up and compiler settle claims") — VERIFIED present in ahead set, but `git show` contains **0** "2.5.1-dev" matches and touches only `docs/compiler-settle-2026-12-27-verification-2026-12-30.md` and `docs/docs-catchup-verification-2026-12-30.md` (not the settle doc). **Disagreement:** 07ce3051e does not carry 2.5.1-dev material by text/content; b1fed4b2a and d70303010 do. The "3 of 32" count is not supported by commit content for 07ce3051e.
+
+### C17.d — Budgeting slices 1–5 + tree-overwrite finding
+
+**Source:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/BUDGETING_TREE_OVERWRITE_FINDING_2026-12-31.md` (commit `1479a87`, t3m3d).
+
+- Slices 1–5 verified (reported/user record): slice 1 59/59, slice 2 105/105, slice 3 100/100, slice 4 294/294, slice 5 202/202 — recorded in finding as "All five prior slice verdicts stand..." (verdicts filed at commits 657ca6a, 4dd2b04, 4d78afe, 9855103, 6f616ba).
+- Tree-overwrite finding (verified): Budgeting watcher (PID 5239) fired 2026-12-31 01:49:39 EST on HEAD change `104d3e5` → `79f8414` in `/Users/t3m3d/Documents/KryForge/KryptonBytes/`. Commit `79f8414acbf4d238840aed27c6ceaa0600251fbd` (t3m3d, 2026-12-31 01:49:24 EST, subject `.`) changed 74 files (+3,018/-7,526), deleted all five verified Budgeting slices/tests/verdicts/screens/FINDINGS/tools, and added unrelated Krypton Network Toolkit / QR Code and Link Toolkit / symlinks. Work survives in git history at `104d3e5` and `1c1789c` and in isolated verification copies under `/private/var/folders/.../opencode/budget-verify` and `budget-verify-slice5`. **Origin under investigation; no restore ordered.** No history rewrite performed by verification.
+
+### C17.e — Cortex integration (reported; partially verifiable)
+
+**Source:** user report (Cortex lane). Local trees inspected: `/Users/t3m3d/Documents/KryForge/t3m3d/cortex-mac` (main, HEAD `f36075d`) and `/Users/t3m3d/Documents/KryForge/t3m3d/cortex-mac-kryptic-ice-fa0d` (directory exists; git inspection not completed in this shell).
+
+- Reported: fa0d fully integrated into cortex-mac/main, 4 commits.
+- Reported: canonical build 1,710,160 B SHA-256 `c686936e…` vs fa0d `573ea250…` — hash-difference accounting with Cortex lane.
+- Local verification: `cortex-mac` main shows recent commits f36075d/c2f3ec5/2e68925/fc4bbe2 (Kryptic Ice work) but no `fa0d` or `c686936e` hash match found by `git log --all --grep/fa0d/c686936e` in that repo. **Disposition: REPORTED ONLY / NOT VERIFIED from cortex-mac tree in this session; hash-difference accounting remains with Cortex lane.**
+
+### C17.f — KryForge Thompson-Kernel local state note (disagreement named)
+
+C16.2 recorded "Remote HEAD (forgejo): fd66f21 | Local HEAD: be361c0 (2 unpushed: 78f1732, be361c0)". Current local state: branch is ahead of origin/main with additional commits including `eb4fecb` (pushed to origin/forgejo main per contains check) and later local commits (`5ec0056`, `63ae4c6`, `1479a87`, `fb34b0f`, `11fc7cf`) plus untracked `build/proof/BUDGETING_EMITTER_FINDINGS_HANG-1_IMM-1_2026-12-31.md`. The "remote HEAD fd66f21" snapshot is stale relative to current local+remote state.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
