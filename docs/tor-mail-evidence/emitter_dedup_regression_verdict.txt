@@ -1,0 +1,23 @@
+=== Rebuild verdict: SMTP-over-Tor with CURRENT emitter ===
+date: 2026-12-31
+current emitter: /usr/local/krypton/compiler/macos_arm64/macho_emit.py (frame_slots source, committed in 9bad41200; argc>3+save/restore fixes present)
+krt: /usr/local/krypton/lib/libkrt.a (rebuilt from rt/krt.c)
+
+REBUILD (from committed sources):
+  kcc-arm64 docs/tor-mail-evidence/tor_neg_test.k -> ir (KCC:0)
+  macho_emit.py ir -> s (EMIT:0)
+  clang -arch arm64 s -o bin -lkrt  => FAIL (duplicate symbol)
+  same for tor_pos_test.k => FAIL
+
+Exact error (both):
+  error: symbol '_kr_upperk_1' is already defined
+  (then _kr_lowerk_2, _kr_capitalizek_3, _kr_titlek_4, ...)
+
+RADIUS: NOT limited to imap.k. Reproduces on smtp.k (imports k:string) — i.e. the already-verified SMTP-over-Tor stack. Any multi-import graph that pulls shared string helpers is affected.
+
+VERDICT: REGRESSION IN VERIFIED BUILD-FROM-SOURCE STATE.
+- The previously verified SMTP Tor positive+fail-closed-negative results were produced earlier in this session using .s/binaries built before the frame_slots emitter replaced the dedup-capable sp-based emitter (old .s still linked; current emitter re-emit breaks link).
+- Prebuilt /tmp binaries from that earlier build still run: tor_neg_test_bin => "ERR: tor hello response empty" / "[PASS] Tor negative: fail-closed, no clearnet send when Tor is down" / RUN:127 (fail-closed holds at runtime). tor_pos_test_bin exists but live positive re-run not repeated here (Tor/HS not running at this moment); committed positive evidence remains.
+- Therefore: runtime behavior of previously-built artifacts stands; rebuild-from-source with current emitter is BROKEN. Dedup gap radius = multi-import graphs (smtp.k included), not imap-only.
+
+Action needed (Compiler lane): add FUNC-body deduplication to frame_slots macho_emit.py (keep first definition per function name), then rebuild SMTP+IMAP Tor proofs from source.
