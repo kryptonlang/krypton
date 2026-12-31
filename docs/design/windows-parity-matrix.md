@@ -358,6 +358,24 @@ macho_arm64_self: no __main__ function found in IRkcc: native codegen failed
 ```
 Status: macOS native build FAILED for test_import (IR emits OK for PE path; mac native codegen path failed). PE structure verified standalone (sane PE32+ ARM64, 5 sections, kernel32 imports). Cross-format field compare for test_import: **BLOCKED by macOS native build failure** (recorded).
 
+
+## Status-table claim re-verification block 2 (2026-12-30, disk-only)
+
+Re-derived from current repo tree (no guest execution; no /tmp winstage artifacts):
+
+| Claim (matrix row) | Disk evidence | Status |
+|---|---|---|
+| libobjk runtime "works" / `tests/test_libobjk_windows_arm64.k` | File exists; contains `[PASS] Windows ARM64 libobjk runtime` source marker | SOURCE PRESENT; runtime execution historical/not rerun (guest blocked) |
+| kryptonfoundation.dll "works" | No `kryptonfoundation.dll` artifact in repo tree | HISTORICAL ARTIFACT ONLY (not present on this host); source refs exist |
+| Objective-K Windows facade `stdlib/objkwin.k` | File exists | SOURCE PRESENT |
+| SmackUI->KapsuleUI 0 public refs | `grep -rl "SmackUI" --include='*.k' --include='*.krh' .` => no matches | VERIFIED (0 refs) |
+| KapsuleUI smoke/Vulkan/mail tests referenced | All referenced test files exist (`test_kapsuleui_smoke.k`, `test_kapsuleui_vk_win.k`, `test_vulkan_probe.k`, `test_kapsuleui_mail_*`, `test_kapsuleui_crystal.k`) | SOURCE PRESENT |
+| Socam source files | `stdlib/socam/{app.k,delegate.k,events.k,smtp.ks,window.k}` exist | SOURCE PRESENT (macOS/AppKit surface; Windows Win32 sibling still absent per matrix) |
+| Closures/lambda tests referenced | `closures.k`, `lambda_typed_param.k`, `lambda_higher.k`, `lambda_native.k`, `closure_two_arg.k` exist | SOURCE PRESENT |
+| Frontend fix `hasPrefix()` (portable struct/type scan) | `compiler/compile.k:72` defines `hasPrefix`; comments at 69/4290-4291 document dead `startsWith(...)=="1"` on macho | VERIFIED in source |
+| Windows ARM64 backend symbol spot-check | `exec/environ/readLine/rawFree/rawRealloc/sockMake/sockConnect/memfdCreate/ptyMaster/unixConnect/shellRun/vkEnumerateInstanceVersion/hex/fround/parseInt/bitAnd` present; EXPORT/TRY/ENDTRY/bufGetQword present in IR/op forms; `bytesRaw` absent; `range` string token not found (name-form unconfirmed) | PARTIAL VERIFIED; bytesRaw absence confirms defect; range unconfirmed |
+
+Corrected/stale: none in this block (all named source refs present; SmackUI 0-ref confirmed). Historical guest/runtime execution claims remain historical (blocked).
 ## Row re-verification (2026-12-30, host-side disk check; guest blocked)
 
 Method: each table row name checked against `tests/test_*.k` on disk in this tree;
