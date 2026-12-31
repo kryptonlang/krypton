@@ -252,6 +252,136 @@ runtime: **every PE entry below passed** in the 2026-12-24 guest run
 | 102 | `test_vulkan_probe` (68608 B) | built clean (ARM64 `0xaa64`) | **PASS** | Guest-verified PASS in the 2026-12-24 gate run; exact RESULTS: `C:\krypton_gate_20261224_185019\RESULTS.txt` (3219 B, sha256 `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`). |
 | 103 | `test_while_break` (57856 B) | built clean (ARM64 `0xaa64`) | **PASS** | Guest-verified PASS in the 2026-12-24 gate run; exact RESULTS: `C:\krypton_gate_20261224_185019\RESULTS.txt` (3219 B, sha256 `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`). |
 
+## Parity defects (Compiler lane item-5 feed, 2026-12-30)
+
+| Defect | Platform | Evidence (disk) | Status |
+|---|---|---|---|
+| 4 tests un-gated by 2026-12-24 Windows ARM64 gate (no PE/gate row, no guest runtime evidence) | Windows ARM64 | `tests/test_crypto_suite.k`, `tests/test_import.k`, `tests/test_kapsuleui_crystal.k`, `tests/test_sha256.k` exist on disk; absent from 103-row 2026-12-24 inventory | OPEN (guest execution blocked on Brian's x64-emulation restore) |
+| Historical 103/103 PASS evidence not re-executable on this host | Windows ARM64 (host-side verification) | `/tmp/winstage/...` and guest `C:\krypton_gate_20261224_185019\RESULTS.txt` not present on this host; commits e52cf6f1/e436f690c verified present | OPEN (evidence locality; no re-run) |
+| PE ImageBase/EntryVA claims in ISO_BOOT_VERDICT_NEW_KERNEL.md wrong vs raw PE | AArch64 PE/COFF (kernel.efi) | raw imageBase 0x0000100000000000, entryRVA 0x00010000 (kernel.efi SHA 744dfdb9...) | RECORDED in WINARM_PE_VERDICT.md (KryForge Thompson-Kernel commit eb9ef22) |
+
+## Row re-verification (2026-12-30, host-side disk check; guest blocked)
+
+Method: each table row name checked against `tests/test_*.k` on disk in this tree;
+no guest execution (blocked on Brian's x64-emulation restore); no 2026-12-24 PE artifacts on this host.
+Historical guest PASS/PE-size claims in rows remain historical 2026-12-24 evidence only.
+
+- Rows checked: 103
+- Source present on disk: 103/103
+- Missing source: 0
+- Duplicates: 0
+- Runtime re-verified on guest: 0 (BLOCKED)
+
+| Row | Test | Source on disk | 2026-12-24 historical gate | 2026-12-30 status |
+|---|---|---|---|---|
+| 1 | `test_arithmetic` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 2 | `test_array` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 3 | `test_bool_vals` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 4 | `test_booleans` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 5 | `test_buffer` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 6 | `test_bytes` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 7 | `test_bytes_win` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 8 | `test_chained_calls` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 9 | `test_choc_dispatch` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 10 | `test_comparison` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 11 | `test_complex_expr` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 12 | `test_conpty_win` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 13 | `test_count` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 14 | `test_datetime` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 15 | `test_defer` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 16 | `test_division` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 17 | `test_dll_exports` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 18 | `test_edge_cases` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 19 | `test_empty_string` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 20 | `test_enum` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 21 | `test_enum_exhaustive` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 22 | `test_enum_payload` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 23 | `test_env_ops` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 24 | `test_exec` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 25 | `test_exec_concat` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 26 | `test_exec_let` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 27 | `test_exec_min` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 28 | `test_exec_pre` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 29 | `test_exec_print` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 30 | `test_exec_t2` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 31 | `test_exec_twice` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 32 | `test_file_read` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 33 | `test_float` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 34 | `test_for_in` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 35 | `test_format` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 36 | `test_fs_extended` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 37 | `test_func_calls` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 38 | `test_hello` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 39 | `test_htmk` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 40 | `test_int_ceiling` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 41 | `test_interfaces` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 42 | `test_interpolation` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 43 | `test_kapsuleui_mail` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 44 | `test_kapsuleui_mail_app` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 45 | `test_kapsuleui_mail_app_socam` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 46 | `test_kapsuleui_mail_group_virtual` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 47 | `test_kapsuleui_mail_send_socam` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 48 | `test_kapsuleui_mail_slice2` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 49 | `test_kapsuleui_mail_socam` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 50 | `test_kapsuleui_mail_source_interface` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 51 | `test_kapsuleui_mail_swipe` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 52 | `test_kapsuleui_material` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 53 | `test_kapsuleui_smoke` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 54 | `test_kapsuleui_vk_win` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 55 | `test_kweb_cli` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 56 | `test_len` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 57 | `test_libobjk_linux` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 58 | `test_libobjk_windows_arm64` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 59 | `test_line_ops` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 60 | `test_linux_aarch64_parity` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 61 | `test_linux_fd` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 62 | `test_linux_pty` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 63 | `test_linux_socket` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 64 | `test_logical` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 65 | `test_modulo` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 66 | `test_multiret` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 67 | `test_negative_nums` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 68 | `test_nested_if` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 69 | `test_nested_while` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 70 | `test_operator_precedence` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 71 | `test_pair_ops` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 72 | `test_process_win` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 73 | `test_process_win_argv` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 74 | `test_readline` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 75 | `test_recursion` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 76 | `test_sb_ops` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 77 | `test_script_k` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 78 | `test_settings` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 79 | `test_shellrun` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 80 | `test_shellrun_exit` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 81 | `test_slice_append` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 82 | `test_slices` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 83 | `test_split` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 84 | `test_starts_with` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 85 | `test_static` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 86 | `test_string_concat` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 87 | `test_string_escape` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 88 | `test_string_index` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 89 | `test_string_ops` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 90 | `test_struct_edge` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 91 | `test_struct_env` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 92 | `test_struct_literal` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 93 | `test_structs` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 94 | `test_substring` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 95 | `test_switch` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 96 | `test_threads_slice12` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 97 | `test_to_int` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 98 | `test_try_catch` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 99 | `test_unary` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 100 | `test_unixconnect` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 101 | `test_url` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 102 | `test_vulkan_probe` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 103 | `test_while_break` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
+| 104 | `test_crypto_suite` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
+| 105 | `test_import` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
+| 106 | `test_kapsuleui_crystal` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
+| 107 | `test_sha256` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
+
 Legacy rows in the sections below are earlier-packet measurements; for the
 2026-12-24 gate status the gate records and per-PE inventory above are
 normative for that 103-test snapshot (host-built clean and guest-verified PASS
