@@ -256,9 +256,31 @@ runtime: **every PE entry below passed** in the 2026-12-24 guest run
 
 | Defect | Platform | Evidence (disk) | Status |
 |---|---|---|---|
-| 4 tests un-gated by 2026-12-24 Windows ARM64 gate (no PE/gate row, no guest runtime evidence) | Windows ARM64 | `tests/test_crypto_suite.k`, `tests/test_import.k`, `tests/test_kapsuleui_crystal.k`, `tests/test_sha256.k` exist on disk; absent from 103-row 2026-12-24 inventory | OPEN (guest execution blocked on Brian's x64-emulation restore) |
+| 4 tests un-gated by 2026-12-24 Windows ARM64 gate (no PE/gate row, no guest runtime evidence) | Windows ARM64 | `tests/test_crypto_suite.k`, `tests/test_import.k`, `tests/test_kapsuleui_crystal.k`, `tests/test_sha256.k` exist on disk; absent from 103-row 2026-12-24 inventory | PARTIAL — 2 PE-built (gate-ready, guest blocked), 2 PE-build FAIL (bytesRaw) |
+| `bytesRaw` missing in Windows ARM64 backend (blocks crypto/sha256 PE emission) | Windows ARM64 | IR emits OK (mac frontend). `arm64_host` (sha256 10a016f0e009886539dc2bb0929a12821e9ba2ed06b0eb71ce60650ac4cf6c68) fails: `windows_arm64: CALL to unknown function (M1): bytesRaw` for `test_crypto_suite.k` and `test_sha256.k` | OPEN DEFECT (Compiler lane item 5) |
 | Historical 103/103 PASS evidence not re-executable on this host | Windows ARM64 (host-side verification) | `/tmp/winstage/...` and guest `C:\krypton_gate_20261224_185019\RESULTS.txt` not present on this host; commits e52cf6f1/e436f690c verified present | OPEN (evidence locality; no re-run) |
 | PE ImageBase/EntryVA claims in ISO_BOOT_VERDICT_NEW_KERNEL.md wrong vs raw PE | AArch64 PE/COFF (kernel.efi) | raw imageBase 0x0000100000000000, entryRVA 0x00010000 (kernel.efi SHA 744dfdb9...) | RECORDED in WINARM_PE_VERDICT.md (KryForge Thompson-Kernel commit eb9ef22) |
+
+### 2026-12-30 PE build prep (gate-ready, no guest execution)
+
+Toolchain (host-side): `bootstrap/kcc_seed_macos_aarch64` + `compiler/macos_arm64/kcc-arm64` (present). `arm64_host` emitter built: `/tmp/winarm_gate_prep/arm64_host` (Mach-O arm64, 5,040,080 B, sha256 `10a016f0e009886539dc2bb0929a12821e9ba2ed06b0eb71ce60650ac4cf6c68`, same hash as runbook-staged host).
+
+Exact commands (from repo root `/Users/t3m3d/Documents/GitHub/kryptonlang/krypton`):
+```sh
+mkdir -p /tmp/winarm_gate_prep
+KCC_FAST=1 ./kcc-native compiler/windows_arm64/arm64.k -o /tmp/winarm_gate_prep/arm64_host
+KRYPTON_ROOT=$PWD KCC_FAST=1 ./compiler/macos_arm64/kcc-arm64 --ir tests/<test>.k > /tmp/winarm_gate_prep/<test>.kir
+/tmp/winarm_gate_prep/arm64_host /tmp/winarm_gate_prep/<test>.kir /tmp/winarm_gate_prep/<test>.exe
+```
+
+| Test | IR (bytes) | IR sha256 | PE build | PE size | PE sha256 / error |
+|---|---:|---|---|---:|---|
+| `test_crypto_suite` | 61,733 | `c0bb8738a5c5befccefcd9d98eb1026f5db05a14f53523fa7cc0292e9edb3be0` | FAIL | — | `windows_arm64: CALL to unknown function (M1): bytesRaw` |
+| `test_import` | 155,866 | `c9073e5b15aa8e9873ff19092e07eb5e33a5598d4ad5da7b9ad67896753218d7` | PASS | 279,552 | `2d1d0224fba6844c92ef38765a9526cf7d65fac86aa375e5524c85663a0748b6` |
+| `test_kapsuleui_crystal` | 50,009 | `5ae56c578f883a58b8033d577a71b1d088bfb203ccf39d3e3053c91504b4798b` | PASS (needs `KRYPTON_ROOT=$PWD` for import resolution) | 132,096 | `1883a6016434fdb169cf84e2063b65cf74bdee9d012bf9310d2d888a7fb8b725` |
+| `test_sha256` | 25,939 | `3f558c4e17abd3fda3cdc893eb56e057653b7f9d69dceba184339829d5856831` | FAIL | — | `windows_arm64: CALL to unknown function (M1): bytesRaw` |
+
+Guest execution: NOT attempted (blocked on Brian's x64-emulation restore).
 
 ## Row re-verification (2026-12-30, host-side disk check; guest blocked)
 
@@ -377,10 +399,10 @@ Historical guest PASS/PE-size claims in rows remain historical 2026-12-24 eviden
 | 101 | `test_url` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
 | 102 | `test_vulkan_probe` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
 | 103 | `test_while_break` | YES | PASS (historical snapshot) | source-verified; guest runtime NOT re-run (blocked) |
-| 104 | `test_crypto_suite` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
-| 105 | `test_import` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
-| 106 | `test_kapsuleui_crystal` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
-| 107 | `test_sha256` | YES | no 2026-12-24 row | UN-GATED (DEFECT: coverage gap, Windows ARM64) — source present; no host PE/gate artifact on this host; guest blocked |
+| 104 | `test_crypto_suite` | YES | no 2026-12-24 row | UN-GATED + PE BUILD FAIL (DEFECT, Windows ARM64): `bytesRaw` missing in arm64_host emitter; IR emitted (61733 B, sha256 c0bb8738...); guest blocked |
+| 105 | `test_import` | YES | no 2026-12-24 row | UN-GATED (coverage gap) but PE BUILT gate-ready (279552 B, sha256 2d1d0224...); guest blocked |
+| 106 | `test_kapsuleui_crystal` | YES | no 2026-12-24 row | UN-GATED (coverage gap) but PE BUILT gate-ready with KRYPTON_ROOT=$PWD (132096 B, sha256 1883a601...); guest blocked |
+| 107 | `test_sha256` | YES | no 2026-12-24 row | UN-GATED + PE BUILD FAIL (DEFECT, Windows ARM64): `bytesRaw` missing in arm64_host emitter; IR emitted (25939 B, sha256 3f558c4e...); guest blocked |
 
 Legacy rows in the sections below are earlier-packet measurements; for the
 2026-12-24 gate status the gate records and per-PE inventory above are
