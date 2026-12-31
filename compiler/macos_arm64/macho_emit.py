@@ -100,21 +100,20 @@ def emit_restore_callee_saved():
 
 def emit_store_local(local_table, sname):
     """Pop value from runtime stack and store to local slot."""
+    if sname in _global_index:
+        gi = _global_index[sname]
+        pop_to_reg('x0')
+        emit(f'    adrp x1, _krypton_globals@PAGE')
+        emit(f'    add x1, x1, _krypton_globals@PAGEOFF')
+        off = gi * 8
+        if off <= 32760:
+            emit(f'    str x0, [x1, #{off}]')
+        else:
+            emit(f'    add x1, x1, #{off}')
+            emit(f'    str x0, [x1]')
+        return
     idx = local_table.index(sname) if sname in local_table else -1
     if idx < 0:
-        # global?
-        if sname in _global_index:
-            gi = _global_index[sname]
-            pop_to_reg('x0')
-            emit(f'    adrp x1, _krypton_globals@PAGE')
-            emit(f'    add x1, x1, _krypton_globals@PAGEOFF')
-            off = gi * 8
-            if off <= 32760:
-                emit(f'    str x0, [x1, #{off}]')
-            else:
-                emit(f'    add x1, x1, #{off}')
-                emit(f'    str x0, [x1]')
-            return
         emit(f'    // UNKNOWN local/global: {sname}')
         pop_to_reg('x0')
         return
@@ -129,20 +128,20 @@ def emit_store_local(local_table, sname):
 
 def emit_load_local(local_table, lname):
     """Load local slot and push onto runtime stack."""
+    if lname in _global_index:
+        gi = _global_index[lname]
+        emit(f'    adrp x1, _krypton_globals@PAGE')
+        emit(f'    add x1, x1, _krypton_globals@PAGEOFF')
+        off = gi * 8
+        if off <= 32760:
+            emit(f'    ldr x0, [x1, #{off}]')
+        else:
+            emit(f'    add x1, x1, #{off}')
+            emit(f'    ldr x0, [x1]')
+        push_from_reg('x0')
+        return
     idx = local_table.index(lname) if lname in local_table else -1
     if idx < 0:
-        if lname in _global_index:
-            gi = _global_index[lname]
-            emit(f'    adrp x1, _krypton_globals@PAGE')
-            emit(f'    add x1, x1, _krypton_globals@PAGEOFF')
-            off = gi * 8
-            if off <= 32760:
-                emit(f'    ldr x0, [x1, #{off}]')
-            else:
-                emit(f'    add x1, x1, #{off}')
-                emit(f'    ldr x0, [x1]')
-            push_from_reg('x0')
-            return
         emit(f'    // UNKNOWN local/global: {lname}')
         emit(f'    mov x0, #0')
         push_from_reg('x0')
@@ -315,8 +314,10 @@ def process_ir(ir_text):
 
         elif line.startswith('LOCAL '):
             lname = line[6:]
-            local_table.append(lname)
-            emit(f'    sub x19, x19, #16')
+            if lname not in local_table:
+                local_table.append(lname)
+                emit(f'    sub x19, x19, #16')
+            # else: re-declaration (e.g. inside loop) - skip
 
         elif line.startswith('STORE '):
             sname = line[6:]
