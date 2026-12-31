@@ -1991,3 +1991,54 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 - Catalog still CONTESTED, arbitration in flight. No verdict filed. Neither lane's reading settled (C16.1/C17.b/C18.4).
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C20 — Addendum (post-C19): catalog resolved, compiler/mail/kernel/apps/gro updates
+
+**Context:** Continued from C19. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C20.1 — CATALOG RESOLVED (arbitration filed)
+
+**Source:** `/Users/t3m3d/Documents/KryForge/Kryptos/Thompson-Kernel/build/proof/EL_TORITO_CATALOG_ARBITRATION_2026-12-31.md` (14816 B), commit `b8948f8 kernel: firsthand El Torito catalog arbitration and correction of field mislabels` (t3m3d).
+
+- Verdict: **NO DEFECT, spec-valid**. Validation 0xEF, checksum zero-sum, 0x88 no-emulation entry at LBA 34, embedded image = verified `efiboot.img` `0d2e59a4...` (per verdict summary as reported).
+- The verifier corrected its own earlier filings BY NAME; the Kernel lane's reconciliation was correct on every point (per verdict).
+- **ISO deliverable fully closed** (per arbitration).
+- **Resolves C18.4/C19.8 CONTESTED status.** Disagreement history remains named (WINARM "zeroed/LBA 0" / prior "defect" readings corrected by arbitration).
+
+### C20.2 — Compiler
+
+**Source:** krypton repo + user report.
+- Verified emitter fixes COMMITTED at `b1afd6583` (`macho_emit: fix frame/slot/x19/global/loop-local codegen`, 28+/27-). Verified in git.
+- sha256 crash SURVIVED them (S0 slot 28 still garbage) — a watchpoint discriminating test now running (reported).
+- FUNC-body deduplication folded into the same pass as a second emitter defect (reported).
+
+### C20.3 — MAIL STATUS CHANGE (build-from-source regression, not runtime failure)
+
+**Source:** user report + docs/tor-mail-evidence/emitter_dedup_regression_verdict.txt (reported).
+- Current `frame_slots` emitter cannot rebuild the verified SMTP-over-Tor stack from source (duplicate `_kr_*` symbols). 
+- Prebuilt artifacts still run and pass — **record as build-from-source regression, not a runtime failure**.
+
+### C20.4 — Kernel rebuild proof
+
+**Source:** user report (Kernel lane).
+- Documented build does NOT reproduce standing deliverable (101,040,128 B esp_fat path vs 67,493,888 B efiboot path) and is not byte-deterministic (21 metadata timestamp bytes).
+- Timestamp pinning in progress; canonical-path choice is Brian's open item.
+
+### C20.5 — Apps closings
+
+**Source:** user report.
+- Swift app renamed at `Kryforge.app.superseded-2026-12-28` (never deleted).
+- `fc1d904` confirmed ALREADY PUSHED with its trailer — stands as Brian's named item, no rewrite. (Blemish named in C19.1.)
+- Suite now 584/0; clone-from-Forgejo flow proven (`3d46967`, reported).
+
+### C20.6 — gro
+
+**Source:** ayo repo + user report.
+- Check-11 fix is IN ayo source (`19a8239 fix(yank): checkout -b instead of reset --keep for empty repos`, verified in ayo git).
+- Rebuild BLOCKED claim challenged with transcript order (09:57 build commands vs today's failing route) — unresolved at this writing.
+
+**Deadline frame (reported):** deliverables by ~22:50 EST tonight.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
