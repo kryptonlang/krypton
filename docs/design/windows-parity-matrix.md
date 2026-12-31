@@ -258,7 +258,8 @@ runtime: **every PE entry below passed** in the 2026-12-24 guest run
 |---|---|---|---|
 | 4 tests un-gated by 2026-12-24 Windows ARM64 gate (no PE/gate row, no guest runtime evidence) | Windows ARM64 | `tests/test_crypto_suite.k`, `tests/test_import.k`, `tests/test_kapsuleui_crystal.k`, `tests/test_sha256.k` exist on disk; absent from 103-row 2026-12-24 inventory | PARTIAL — 2 PE-built (gate-ready, guest blocked), 2 PE-build FAIL (bytesRaw) |
 | `bytesRaw` missing in Windows ARM64 backend (blocks crypto/sha256 PE emission) | Windows ARM64 | IR emits OK (mac frontend). `arm64_host` (sha256 10a016f0e009886539dc2bb0929a12821e9ba2ed06b0eb71ce60650ac4cf6c68) fails: `windows_arm64: CALL to unknown function (M1): bytesRaw` for `test_crypto_suite.k` and `test_sha256.k` | OPEN DEFECT (Compiler lane item 5) |
-| Heap reservation parity difference (PE .data vsize 0x10000000 = 256MB vs Mach-O __DATA vmsize 0x70000000 = 1.75GB) | Windows ARM64 | test_import.exe/test_kapsuleui_crystal.exe raw dump: .data vsize=0x10000000; crystal Mach-O: __DATA vmsize=0x70000000 __bump 16KB. README states "comparably large VA arena (Mach-O reserves 1.75 GB...)". | OPEN DEFECT (memory-model parity, Windows ARM64) |
+| Heap reservation parity difference (PE .data vsize 0x10000000 = 256MB vs Mach-O __DATA vmsize 0x70000000 = 1.75GB) | Windows ARM64 vs macOS arm64 | Windows emitter constant: `compiler/windows_arm64/arm64.k:2729` `let DATA_VSIZE = 268435456` (0x10000000, 256MB) used as `.data` vsize / image layout. macOS emitter constant: `compiler/macos_arm64/macho_arm64_self.k:560` `func DATA_VMSIZE() { emit 0x70000000 }` (0x70000000, 1.75GB) used as `__DATA` vmsize. Raw evidence: both PE dumps show `.data vsize=0x10000000`; crystal Mach-O shows `__DATA vmsize 0x0000000070000000`. README states "comparably large VA arena (Mach-O reserves 1.75 GB...)". | OPEN DEFECT (Compiler lane item 5, memory-model parity; platform difference = defect) |
+| `bitAnd` arity mismatch on macOS emitter for crypto_suite/sha256 (`bitAnd` expects 2 args, got 3 in `Ch`) | macOS arm64 (macho_host) | `./compiler/macos_arm64/macho_host --ir /tmp/winarm_gate_prep/test_crypto_suite.macho.kir ...` -> `macho_arm64_self: 'bitAnd' expects 2 argument(s), got 3 in 'Ch'`; same for test_sha256. IR emitted OK by frontend (61713 B / 25939 B). Windows side fails differently (bytesRaw). | OPEN DEFECT (Compiler lane item 5, macOS arm64 emitter) |
 | `test_import` macOS native build fails (`no __main__ function found in IR`) while same source emits IR/PE for Windows path | macOS arm64 native codegen path | cmd: `KRYPTON_ROOT=$PWD KCC_FAST=1 ./kcc-native tests/test_import.k -o /tmp/winarm_gate_prep/test_import.macho` -> `macho_arm64_self: no __main__ function found in IRkcc: native codegen failed` (IR for PE path emitted OK 155,866 B) | OPEN DEFECT (platform macOS arm64 native codegen/import handling) |
 | Historical 103/103 PASS evidence not re-executable on this host | Windows ARM64 (host-side verification) | `/tmp/winstage/...` and guest `C:\krypton_gate_20261224_185019\RESULTS.txt` not present on this host; commits e52cf6f1/e436f690c verified present | OPEN (evidence locality; no re-run) |
 | PE ImageBase/EntryVA claims in ISO_BOOT_VERDICT_NEW_KERNEL.md wrong vs raw PE | AArch64 PE/COFF (kernel.efi) | raw imageBase 0x0000100000000000, entryRVA 0x00010000 (kernel.efi SHA 744dfdb9...) | RECORDED in WINARM_PE_VERDICT.md (KryForge Thompson-Kernel commit eb9ef22) |
@@ -284,9 +285,22 @@ KRYPTON_ROOT=$PWD KCC_FAST=1 ./compiler/macos_arm64/kcc-arm64 --ir tests/<test>.
 
 Guest execution: NOT attempted (blocked on Brian's x64-emulation restore).
 
-### 2026-12-30 Structural PE verification (test_import, test_kapsuleui_crystal) — raw-field dumps
+### 2026-12-30 Two-sided structural verification (4 un-gated tests) — PE + macOS
 
-PE dumps source: `/tmp/winarm_gate_prep/pe_dumps.txt` (generated from raw bytes). macOS reference: `/tmp/winarm_gate_prep/test_kapsuleui_crystal.macho` (built same pass).
+PE dumps source: `/tmp/winarm_gate_prep/pe_dumps.txt` (raw bytes). macOS builds attempted via `compiler/macos_arm64/kcc-arm64 --ir` + `compiler/macos_arm64/macho_host --ir`.
+
+| Test | Windows PE (arm64) | macOS Mach-O (arm64) |
+|---|---|---|
+| `test_crypto_suite` | BUILD FAIL (emitter): `windows_arm64: CALL to unknown function (M1): bytesRaw` | BUILD FAIL (macho_host): `macho_arm64_self: 'bitAnd' expects 2 argument(s), got 3 in 'Ch'` |
+| `test_import` | BUILT 279,552 B sha256 `2d1d0224fba6844c92ef38765a9526cf7d65fac86aa375e5524c85663a0748b6` | BUILD FAIL (macho_host): `macho_arm64_self: no __main__ function found in IR` |
+| `test_kapsuleui_crystal` | BUILT 132,096 B sha256 `1883a6016434fdb169cf84e2063b65cf74bdee9d012bf9310d2d888a7fb8b725` | BUILT 361,520 B (Mach-O arm64 EXECUTE, ad-hoc signed) |
+| `test_sha256` | BUILD FAIL (emitter): `windows_arm64: CALL to unknown function (M1): bytesRaw` | BUILD FAIL (macho_host): `macho_arm64_self: 'bitAnd' expects 2 argument(s), got 3 in 'Ch'` |
+
+macOS build commands (repo root, KRYPTON_ROOT=$PWD):
+```sh
+./compiler/macos_arm64/kcc-arm64 --ir tests/<test>.k > /tmp/winarm_gate_prep/<test>.macho.kir
+./compiler/macos_arm64/macho_host --ir /tmp/winarm_gate_prep/<test>.macho.kir /tmp/winarm_gate_prep/<test>.macho
+```
 
 **test_import.exe (PE32+ AArch64)**
 - size=279,552 B sha256=`2d1d0224fba6844c92ef38765a9526cf7d65fac86aa375e5524c85663a0748b6`
