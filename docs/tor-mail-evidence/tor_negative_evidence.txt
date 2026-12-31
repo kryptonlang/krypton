@@ -1,0 +1,8 @@
+=== TOR NEGATIVE EVIDENCE (Tor down) ===
+date: 2026-12-31T05:45:50Z
+tor listener check:
+no 9050 listener expected
+---
+TOR_NEGATIVE connect result=ERR: tor connect failed: -1\n
+[PASS] Tor negative: connect refused when Tor is down (fail-closed)\n
+RUN:0

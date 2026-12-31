@@ -41,6 +41,7 @@ module kapsuleui_mail
 
 import "k:kapsuleui/geometry"
 import "k:kapsuleui/view"
+import "k:kapsuleui/imap"
 
 // ── internal numeric helpers ────────────────────────────────────
 //  min/max are x86_64-Linux-only runtime builtins; inline them like
@@ -2495,3 +2496,141 @@ func mailAppView(app, dark) {
     root = addSubview(root, folderListBuild(getField(app, "folders"), 0, 0, fw, 32, dark))
     emit root
 }
+
+// ── IMAP receive (relocated from Socam socam_mail.k) ─────────────────────
+//  Build a message source from a live IMAP mailbox. On any protocol failure
+//  the returned source carries kind="imap" and an "error" field.
+//
+//  Protocol layer (real IMAP, against the local fake-server fixture):
+//    connect -> LOGIN -> SELECT Inbox -> FETCH 1:* -> parse untagged MSG lines
+//
+//  Each FETCH untagged line is:
+//    * MSG id|sender|subject|preview|body|timestamp|folder|unread
+//
+//  The fetch connection is logged out after building the source
+//  (single-connection fake server).
+func imapMessageSource(host, port, user, password) {
+    let fail = ""
+    let c = imapNew(host, port)
+    let cr = imapConnect(c)
+    c = getField(cr, "c")
+    let r = getField(cr, "r")
+    if !startsWith(r, "OK ") { fail = "connect: " + r }
+    if len(fail) == 0 {
+        let lcr = imapLogin(c, user, password)
+        c = getField(lcr, "c")
+        r = getField(lcr, "r")
+        if !startsWith(r, "OK ") { fail = "login: " + r }
+    }
+    if len(fail) == 0 {
+        let scr = imapSelect(c, "Inbox")
+        c = getField(scr, "c")
+        r = getField(scr, "r")
+        if !startsWith(r, "OK ") { fail = "select: " + r }
+    }
+    if len(fail) == 0 {
+        let fcr = imapFetch(c, "1:*", "(FLAGS INTERNALDATE RFC822)")
+        c = getField(fcr, "c")
+        r = getField(fcr, "r")
+        if !startsWith(r, "OK ") { fail = "fetch: " + r }
+    }
+    if len(fail) > 0 {
+        let s = messageSource()
+        s = setField(s, "kind", "imap")
+        s = setField(s, "error", fail)
+        emit s
+    }
+    let raw = imapUntagged(c)
+    let src = messageSource()
+    src = setField(src, "kind", "imap")
+    src = setField(src, "folders", "Inbox,Archive,Sent,Drafts,Trash")
+    src = setField(src, "host", host)
+    src = setField(src, "port", port)
+    src = setField(src, "user", user)
+    src = setField(src, "password", password)
+    let chain = ""
+    let n = 0
+    let i = 0
+    let nn = lineCount(raw)
+    while i < nn {
+        let line = getLine(raw, i)
+        if len(line) > 2 && startsWith(line, "* ") {
+            let m = _msgFromLine(substring(line, 6, len(line)))
+            if messageId(m) != "" {
+                chain = _sourceChainAppend(chain, m)
+                n = n + 1
+            }
+        }
+        i = i + 1
+    }
+    src = setField(src, "head", chain)
+    src = setField(src, "count", "" + n)
+    let lout = imapLogout(c)
+    c = getField(lout, "c")
+    emit src
+}
+
+// Scan one "|"-delimited field starting at cursor p. Returns struct {f=field,
+// p=cursor just past the field delimiter}.
+func _scanField(line, p) {
+    let sub = substring(line, p, len(line))
+    let sep = indexOf(sub, "|")
+    let field = ""
+    let np = len(line)
+    if sep < 0 {
+        field = sub
+        np = len(line)
+    } else {
+        field = substring(sub, 0, sep)
+        np = p + sep + 1
+    }
+    let s = structNew()
+    s = setField(s, "f", field)
+    s = setField(s, "p", "" + np)
+    emit s
+}
+
+// Parse "id|sender|subject|preview|body|timestamp|folder|unread" into a
+// message record.
+func _msgFromLine(fields) {
+    let s1 = _scanField(fields, 0)
+    let p1 = toInt(getField(s1, "p"))
+    let s2 = _scanField(fields, p1)
+    let p2 = toInt(getField(s2, "p"))
+    let s3 = _scanField(fields, p2)
+    let p3 = toInt(getField(s3, "p"))
+    let s4 = _scanField(fields, p3)
+    let p4 = toInt(getField(s4, "p"))
+    let s5 = _scanField(fields, p4)
+    let p5 = toInt(getField(s5, "p"))
+    let s6 = _scanField(fields, p5)
+    let p6 = toInt(getField(s6, "p"))
+    let s7 = _scanField(fields, p6)
+    let p7 = toInt(getField(s7, "p"))
+    let s8 = _scanField(fields, p7)
+    let unread = 0
+    if toInt(getField(s8, "f")) != 0 { unread = 1 }
+    emit message(getField(s1, "f"), getField(s2, "f"), getField(s3, "f"),
+                 getField(s4, "f"), getField(s5, "f"), getField(s6, "f"),
+                 getField(s7, "f"), unread)
+}
+
+// Index of a message id in the source's insertion order.
+func _sourceIndexOfId(src, id) {
+    let i = 0
+    while i < messageSourceCount(src) {
+        if messageId(messageSourceAt(src, i)) == id { emit i }
+        i = i + 1
+    }
+    emit 0 - 1
+}
+
+// Append a record to a source chain tail. Value semantics: the whole spine
+// from the first changed node is rebuilt.
+func _sourceChainAppend(node, item) {
+    if node == "" { emit item }
+    let next = getField(node, "next")
+    if next == "" { emit setField(node, "next", item) }
+    emit setField(node, "next", _sourceChainAppend(next, item))
+}
+

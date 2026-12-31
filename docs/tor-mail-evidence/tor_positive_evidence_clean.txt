@@ -1,0 +1,17 @@
+=== TOR POSITIVE EVIDENCE (clean) ===
+date: 2026-12-31T06:02:07Z
+tor listener:
+COMMAND   PID  USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+tor     94263 t3m3d    4u  IPv4 0x1329307f4da9d2fa      0t0  TCP 127.0.0.1:9050 (LISTEN)
+tor bootstrap:
+Dec 31 01:00:14.000 [notice] Bootstrapped 100% (done): Done
+onion: yjdqgtikwcsh5f5wnmfysaovo2nf5p4bzacnh37lqmhxpzftrp5xmvad.onion
+fake_smtp_port: 54185
+fake_smtp_bind: 0.0.0.0 (LAN-reachable; also HS forwards 127.0.0.1:54185)
+tor_hs_forward: 25 -> 127.0.0.1:54185
+topology note: fake SMTP binds 0.0.0.0 (LAN interface) so a Tor exit connecting to 127.0.0.1 would reach its own localhost; for the positive proof we used a Tor hidden service (.onion) so the SMTP session traversed a real Tor circuit end-to-end without clearnet. A public Tor exit cannot reach RFC1918 LAN IPs, so .onion was the honest Tor-only path.
+---
+TOR_POSITIVE connect result=220 smtp.fake.example.com ESMTP ready
+[PASS] Tor positive: SMTP greeting received through Tor (.onion)
+QUIT=221 Bye
+RUN:0

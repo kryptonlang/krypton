@@ -70,19 +70,21 @@ Semantic tokens in `stdlib/kapsuleui/geometry.k` as `glass*(dark)` where
 
 | Token | Dark | Light |
 |---|---|---|
-| `glassWindowBg` | #1E1E22 (30,30,34) | #F5F5F7 (245,245,247) |
-| `glassSurface` | #26262B (38,38,43) | #FFFFFF (255,255,255) |
-| `glassRaised` | #2E2E35 (46,46,53) | #FFFFFF (255,255,255) |
-| `glassText` | #F2F2F5 (242,242,245) | #141417 (20,20,23) |
-| `glassSecondaryText` | #A7A7B0 (167,167,176) | #6E6E76 (110,110,118) |
-| `glassBorder` | #3A3A42 (58,58,66) | #D8D8DE (216,216,222) |
-| `glassAccent` | #67E8F9 (103,232,249) | #0369A1 (3,105,161) |
-| `glassAccentText` | #FFFFFF (255,255,255) | #FFFFFF (255,255,255) |
-| `glassSelection` | #155E55 (21,94,85) | #CCFBF1 (204,251,241) |
+| `glassWindowBg` / `iceWindowBg` | #000000 (0,0,0) | #F5F5F7 (245,245,247) |
+| `glassSurface` / `iceSurface` | #0D131A (13,19,26) | #FFFFFF (255,255,255) |
+| `glassRaised` / `iceRaised` | #161F29 (22,31,41) | #FFFFFF (255,255,255) |
+| `glassText` / `iceText` | #E9F3FA (233,243,250) | #141417 (20,20,23) |
+| `glassSecondaryText` / `iceSecondaryText` | #8DA1B2 (141,161,178) | #6E6E76 (110,110,118) |
+| `glassBorder` / `iceBorder` | #1D2936 (29,41,54) | #D8D8DE (216,216,222) |
+| `glassAccent` / `iceAccent` | #67E8F9 (103,232,249) | #0369A1 (3,105,161) |
+| `glassAccentText` / `iceAccentText` | #FFFFFF (255,255,255) | #FFFFFF (255,255,255) |
+| `glassSelection` / `iceSelection` | #103A4B (16,58,75) | #CCFBF1 (204,251,241) |
 
 Native widgets should prefer the ObjK layer's `okSystem*` semantic colors
 (system-adaptive); the `glass*` tokens are the fixed Kryptic Glass palette
-for KapsuleUI surfaces drawn in pure Krypton.
+for KapsuleUI surfaces drawn in pure Krypton. `ice*` names are the preferred
+spelling in new code; `glass*` names remain as aliases (each `ice*` function
+emits the corresponding `glass*` call).
 
 ## Variable layers (`k:kapsuleui/material`)
 
@@ -237,3 +239,48 @@ remains Apache-2.0; `ecosystem/kapsuleui/` is the reserved proprietary
 line (see its README). Consumer modules `k:choc_linux` and `k:socam_linux`
 import the compositor as `k:kapsuleui/compositor` and use the plain
 surface names.
+
+## Mail Tor routing (SMTP over Tor, fail-closed)
+
+Classification (this slice): **NEWLY WRITTEN** (code + evidence) / **VERIFIED CURRENT** (existing SMTP/IMAP/mail controls unchanged) / **GAP REMAINING** (Linux SMTP verification).
+
+### What is implemented (code)
+- `krypton/stdlib/kapsuleui/smtp.k`: `smtpNewTor(host, port)` sets `useTor=1`, `torHost=127.0.0.1`, `torPort=9050`. `smtpConnect()` takes a SOCKS5 path when `useTor==1` (no-auth greeting, CONNECT request with ATYP=domain). On any Tor/SOCKS failure it returns an error (`ERR: tor connect failed: ...` / `ERR: tor circuit refused: ...`) and does **not** fall back to clearnet/direct connect. Direct path remains unchanged for `smtpNew()`.
+- `krypton/stdlib/kapsuleui/mail_send.k`: `mailAppSendTor(app)` performs a fail-closed preflight (connect via Tor); on failure sets `sendStatus="send-failed: tor unavailable"` and does not send; on success sends and sets `sendStatus="sent-via-tor"`.
+- Runtime notes (native macOS arm64 krt path): SOCKS5 is binary; the implementation sends binary bytes in pieces (to avoid null-terminated string concat truncation) and reads SOCKS5 responses with a short drain for embedded-null binary replies. This is a runtime-compatibility adaptation; the fail-closed Tor/no-clearnet property is preserved.
+
+### Evidence (2026-12-31, macOS arm64 native binary via kcc IR -> macho_emit.py -> clang -L/usr/local/krypton/lib -lkrt)
+
+**Negative test (Tor down, fail-closed) — VERIFIED**
+- Preconditions: no listener on 127.0.0.1:9050 (Tor stopped). Fake SMTP bound 0.0.0.0 on LAN port 53785 (192.168.1.98 reachable) but never contacted.
+- Command/binary: `/tmp/tor_neg_test_bin` (source `/tmp/tor_neg_test.k`, smtpNewTor -> smtpConnect).
+- Exact output:
+  - `TOR_NEGATIVE connect result=ERR: tor connect failed: -1`
+  - `[PASS] Tor negative: connect refused when Tor is down (fail-closed)`
+  - exit 0
+- Evidence file: `/tmp/tor_negative_evidence.txt`.
+- Result: connect to Tor SOCKS proxy refused; no SMTP greeting, no clearnet/direct fallback.
+
+**Positive test (Tor up, mail traverses Tor) — VERIFIED (Tor-routed path)**
+- Preconditions: Tor bootstrapped 100% (SocksPort 127.0.0.1:9050). Fake SMTP listening 0.0.0.0:54185 (LAN-reachable). Tor hidden service `yjdqgtikwcsh5f5wnmfysaovo2nf5p4bzacnh37lqmhxpzftrp5xmvad.onion:25 -> 127.0.0.1:54185`.
+- Command/binary: `/tmp/tor_pos_test_bin` (source `/tmp/tor_pos_test.k`, smtpNewTor(onion,25) -> smtpConnect -> QUIT).
+- Exact output:
+  - `TOR_POSITIVE connect result=220 smtp.fake.example.com ESMTP ready`
+  - `[PASS] Tor positive: SMTP greeting received through Tor (.onion)`
+  - `QUIT=221 Bye`
+  - exit 0
+- Evidence file: `/tmp/tor_positive_evidence_clean.txt`.
+- Routing proof: client connected to local Tor SOCKS5 (127.0.0.1:9050) and requested the .onion; SMTP banner/QUIT were returned over the Tor circuit via the hidden service. No direct clearnet SMTP connect was made by the client.
+
+**Topology note (honest)**
+- Fake SMTP binds `0.0.0.0` (LAN interface) so a Tor exit connecting to 127.0.0.1 would reach its own localhost; binding to 127.0.0.1 was corrected to 0.0.0.0.
+- A public Tor exit cannot reach RFC1918 LAN addresses (192.168.1.98). Therefore the positive end-to-end Tor proof used a Tor hidden service (.onion) mapped to the local fake SMTP, which exercises a real Tor SOCKS5-routed circuit without clearnet. The fail-closed property is proven by the negative test (Tor down => connect refused, no fallback).
+
+### Compiler/runtime fixes required to run the native evidence (reported to Compiler lane)
+- `macho_emit.py` (macos_arm64): fixed BUILTIN/CALL arg reorder for argc>3 (generic LIFO reversal) and fixed save/restore ordering to pop args before saving callee-saved regs (prevents x19 pop undo). Regression test: `krypton/compiler/macos_arm64/tests/test_macho_emit_argorder.py` (2 PASS). The emitter-hang during this session was traced to a local variable-name collision (`i`) introduced during the reorder patch attempt and was corrected (`_ri/_rj`); the installed emitter now matches the fixed source.
+- `rt/krt.c` (macos_arm64): real struct get/set (keyed) replacing stub; negative-int IS_PTR guard (so -1 error codes are not treated as pointers in concat/add); sockRecvStr drains binary SOCKS5 replies containing embedded nulls. Rebuilt `libkrt.a`.
+
+### GAP REMAINING (named blocker, unchanged)
+- **Linux SMTP verification NOT DONE** (Brian's route decision; not a Linux env blocker to work around): no Docker/podman on this Mac, no Linux VM images, SSH to known hosts denied (publickey/password), no Linux kcc binary/cross toolchain on this Mac. Exact SSH failures remain as previously recorded. Do not retry SSH route.
+- Native kcc `-o`/link driver path is not the used path here (compiler emits IR; native binary produced via IR->macho_emit.py->clang). kcc `__main__` body-drop bug observed for some import+funcdef patterns (workaround: straight-line just-run). Compiler lane owns convergence.
+- Spec-only (not built): any KapsuleUI mail control surface beyond the existing mail.k/mail_send.k/smtp.k/imap.k wiring described above (e.g. full mailbox UI polish, account management UX, Linux/remote transport validation) is SPEC ONLY, not reported as built.
