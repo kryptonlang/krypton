@@ -1901,3 +1901,49 @@ Evidence (tree):
 C16.2 recorded "Remote HEAD (forgejo): fd66f21 | Local HEAD: be361c0 (2 unpushed: 78f1732, be361c0)". Current local state: branch is ahead of origin/main with additional commits including `eb4fecb` (pushed to origin/forgejo main per contains check) and later local commits (`5ec0056`, `63ae4c6`, `1479a87`, `fb34b0f`, `11fc7cf`) plus untracked `build/proof/BUDGETING_EMITTER_FINDINGS_HANG-1_IMM-1_2026-12-31.md`. The "remote HEAD fd66f21" snapshot is stale relative to current local+remote state.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C18 — Addendum (post-C17): ayo landed in part, Cortex closed, Compiler blocker, catalog CONTESTED
+
+**Context:** Continued from C17. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C18.1 — ayo LANDED in part (not rebuilt-driver deliverable)
+
+**Source:** `/Users/t3m3d/Documents/KryForge/KryForge/ayo/ACCEPTANCE_SET_INDEPENDENT_VERDICT_2026-12-31.md` (commit `3d65fcf ayo: independent full acceptance verdict - 11/12 pass, empty-repo yank blocker`, t3m3d).
+
+| Item | Value |
+|------|-------|
+| New bin/ayo | 658,216 B, SHA-256 `bc78f4b1b271bf1e414ca44fb588e2d0d6418b45a3637b7e2d9ab54edfc8e261` (mtime 2026-12-31 09:57:18 EST) |
+| Built with | bundled kcc 2.5.0 driver `/usr/local/krypton/bootstrap/kcc_driver_macos_aarch64` 788,408 B, SHA-256 `d538f4668e708f5eb84237e5f46bee39e8d74dae19b8edd631715944657bdb3d` (`kcc --version` → `kcc version 2.5.0`) |
+| Independent full acceptance run | **11/12 PASS** with real repo state (ACCEPTANCE_SET_INDEPENDENT_VERDICT_2026-12-31.md) |
+| Failing check | Check 11: `ayo yank` into an EMPTY repo (no valid HEAD / index reset) — fix is with the gro lane |
+| Baseline comparison | Prior baseline rc=132 SIGILL (C17) → now runs (bare `ayo` rc=0) |
+
+**2.5.1-dev rebuilt driver status: STILL NOT LANDED / deliverable rebuilt-compiler condition remains OPEN.** The `d538f466...` driver must NOT be recorded as the self-host rebuild.  
+**Disagreement named:** C17 recorded baseline driver as `aa7ff2ee...` 3,201,560 B (Dec 25 06:01 EST, unchanged). On-disk bootstrap driver is now `d538f466...` 788,408 B (Dec 31 09:40 EST) — bootstrap HAS changed on disk. User instruction states "2.5.1-dev rebuilt driver is STILL not landed (bootstrap unchanged)"; disk evidence contradicts "unchanged" but confirms the driver is not the claimed 2.5.1-dev self-host rebuild. Recorded as: bootstrap driver changed to d538f466 (bundled 2.5.0), but 2.5.1-dev self-host rebuilt driver not landed / not proven.
+
+### C18.2 — Cortex CLOSED
+
+**Source:** local git + remote + filesystem.
+
+| Item | Value |
+|------|-------|
+| Local HEAD | `f36075db3a71b2ef9b49785bcd8e91c10cd301bf` (Cortex: rebuild PXBridge bundle with stable Developer ID signature) |
+| Remote head (origin, ikryptic) | `f36075d...` (contains f36075d) — push verified |
+| Remote head (github) | `9cf67eb2c617ec883a66655dfbdbcef3acd9e5e7` — differs from origin/local |
+| /Applications/Cortex.app | `/Applications/Cortex.app/Contents/MacOS/Cortex` 1,710,160 B, SHA-256 `c686936ea5dc2045647a0100c1a9db085abf9c2a0e22c9d22901b8f17eb9f6f5` |
+| codesign | `codesign --verify --deep --strict /Applications/Cortex.app` exit 0 (valid) |
+| Remaining | Only Brian's own launch remains |
+
+**Disagreement named:** user stated "remote head f36075d"; verified for `origin` (ikryptic) = f36075d, but `github` remote HEAD = 9cf67eb2… (different). Push verified on origin; github remote not at f36075d.
+
+### C18.3 — Compiler
+
+**Source:** user report (Compiler lane). CODESIG_OFF mismatch cleared by globals fix; current blocker is heap corruption upstream of `krt_sbNew` in the self-host build (bisect in progress). Not independently verified from this session.
+
+### C18.4 — El Torito catalog question CONTESTED
+
+The catalog question is with the QEMU lane for a byte-by-byte arbitration verdict — recorded as **CONTESTED** until that verdict files. Neither lane's reading is settled. (C16.1/C17.b record firsthand byte reads showing validation entry 0x01/0xEF correct, one x86 section entry sector count 0, no EFI section entry; WINARM's "zeroed/LBA 0" reading was disputed by firsthand read — but arbitration verdict not yet filed.)
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
