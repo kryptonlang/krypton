@@ -1,0 +1,17 @@
+=== MAIL CONTROLS E2E (native) ===
+date: 2026-12-31T07:35:19Z
+
+--- mailbox list + message view + compose (model controls) ---
+mailbox_count=2\n
+m1_subject=Hello\n
+m2_sender=bob@example.com\n
+selected_id=m2\n
+selected_body=Body two\n
+compose_to=bob@example.com\n
+compose_subject=Tor routed hello\n
+compose_body=hello over tor\n
+[PASS] mail controls model: mailbox list + message view + compose\n
+RUN:38
+
+--- compose -> SMTP send via Tor .onion (end-to-end Tor path) ---
+RUN:124
