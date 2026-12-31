@@ -258,6 +258,8 @@ runtime: **every PE entry below passed** in the 2026-12-24 guest run
 |---|---|---|---|
 | 4 tests un-gated by 2026-12-24 Windows ARM64 gate (no PE/gate row, no guest runtime evidence) | Windows ARM64 | `tests/test_crypto_suite.k`, `tests/test_import.k`, `tests/test_kapsuleui_crystal.k`, `tests/test_sha256.k` exist on disk; absent from 103-row 2026-12-24 inventory | PARTIAL — 2 PE-built (gate-ready, guest blocked), 2 PE-build FAIL (bytesRaw) |
 | `bytesRaw` missing in Windows ARM64 backend (blocks crypto/sha256 PE emission) | Windows ARM64 | IR emits OK (mac frontend). `arm64_host` (sha256 10a016f0e009886539dc2bb0929a12821e9ba2ed06b0eb71ce60650ac4cf6c68) fails: `windows_arm64: CALL to unknown function (M1): bytesRaw` for `test_crypto_suite.k` and `test_sha256.k` | OPEN DEFECT (Compiler lane item 5) |
+| Heap reservation parity difference (PE .data vsize 0x10000000 = 256MB vs Mach-O __DATA vmsize 0x70000000 = 1.75GB) | Windows ARM64 | test_import.exe/test_kapsuleui_crystal.exe raw dump: .data vsize=0x10000000; crystal Mach-O: __DATA vmsize=0x70000000 __bump 16KB. README states "comparably large VA arena (Mach-O reserves 1.75 GB...)". | OPEN DEFECT (memory-model parity, Windows ARM64) |
+| `test_import` macOS native build fails (`no __main__ function found in IR`) while same source emits IR/PE for Windows path | macOS arm64 native codegen path | cmd: `KRYPTON_ROOT=$PWD KCC_FAST=1 ./kcc-native tests/test_import.k -o /tmp/winarm_gate_prep/test_import.macho` -> `macho_arm64_self: no __main__ function found in IRkcc: native codegen failed` (IR for PE path emitted OK 155,866 B) | OPEN DEFECT (platform macOS arm64 native codegen/import handling) |
 | Historical 103/103 PASS evidence not re-executable on this host | Windows ARM64 (host-side verification) | `/tmp/winstage/...` and guest `C:\krypton_gate_20261224_185019\RESULTS.txt` not present on this host; commits e52cf6f1/e436f690c verified present | OPEN (evidence locality; no re-run) |
 | PE ImageBase/EntryVA claims in ISO_BOOT_VERDICT_NEW_KERNEL.md wrong vs raw PE | AArch64 PE/COFF (kernel.efi) | raw imageBase 0x0000100000000000, entryRVA 0x00010000 (kernel.efi SHA 744dfdb9...) | RECORDED in WINARM_PE_VERDICT.md (KryForge Thompson-Kernel commit eb9ef22) |
 
@@ -281,6 +283,66 @@ KRYPTON_ROOT=$PWD KCC_FAST=1 ./compiler/macos_arm64/kcc-arm64 --ir tests/<test>.
 | `test_sha256` | 25,939 | `3f558c4e17abd3fda3cdc893eb56e057653b7f9d69dceba184339829d5856831` | FAIL | — | `windows_arm64: CALL to unknown function (M1): bytesRaw` |
 
 Guest execution: NOT attempted (blocked on Brian's x64-emulation restore).
+
+### 2026-12-30 Structural PE verification (test_import, test_kapsuleui_crystal) — raw-field dumps
+
+PE dumps source: `/tmp/winarm_gate_prep/pe_dumps.txt` (generated from raw bytes). macOS reference: `/tmp/winarm_gate_prep/test_kapsuleui_crystal.macho` (built same pass).
+
+**test_import.exe (PE32+ AArch64)**
+- size=279,552 B sha256=`2d1d0224fba6844c92ef38765a9526cf7d65fac86aa375e5524c85663a0748b6`
+- COFF: machine=0xaa64 nsec=5 timestamp=0 symptr=0 nsym=0 sizeofOptHdr=240 characteristics=0x0022 (EXECUTABLE_IMAGE|LARGE_ADDRESS_AWARE)
+- OPT: magic=0x20b PE32+ entryRVA=0x1000 imageBase=0x140000000 sectionAlign=0x1000 fileAlign=0x200 sizeOfImage=0x10047000 sizeOfHeaders=0x400 subsystem=3 (WINDOWS_CUI) dllChars=0x8160 (DYNAMIC_BASE|NX_COMPAT|TERMINAL_SERVER_AWARE|HIGH_ENTROPY_VA) numRvaAndSizes=16
+- DD: IMPORT rva=0x44608 size=0x28; EXCEPTION rva=0x45000 size=0x8; BASERELOC rva=0x46000 size=0xe; LOAD_CONFIG rva=0x44b08 size=0x98
+- SEC[0] .text vsize=0x40e00 vaddr=0x1000 rawsz=0x40e00 rawptr=0x400 chars=0xe0000020 (CODE|EXECUTE|READ)
+- SEC[1] .rdata vsize=0x2c00 vaddr=0x42000 rawsz=0x2c00 rawptr=0x41200 chars=0x40000040 (INITIALIZED_DATA|READ)
+- SEC[2] .pdata vsize=0x200 vaddr=0x45000 rawsz=0x200 rawptr=0x43e00 chars=0x40000040
+- SEC[3] .reloc vsize=0x200 vaddr=0x46000 rawsz=0x200 rawptr=0x44000 chars=0x42000040 (INITIALIZED_DATA|READ|DISCARDABLE)
+- SEC[4] .data vsize=0x10000000 vaddr=0x47000 rawsz=0x200 rawptr=0x44200 chars=0xc0000040 (INITIALIZED_DATA|READ|WRITE)
+- IMPORT[0] kernel32.dll (49 thunks: ExitProcess/GetStdHandle/WriteFile/ReadFile/VirtualAlloc/HeapAlloc/GetProcessHeap/HeapFree/CreateFileA/CloseHandle/CreatePipe/CreateProcessA/WaitForSingleObject/DeleteFileA/FindFirstFileA/GetConsoleMode/GetTempPathA/GetFileAttributesA/SetConsoleMode/CreateDirectoryA/RemoveDirectoryA/SetCurrentDirectoryA/GetCurrentDirectoryA/MoveFileA/CopyFileA/FindNextFileA/FindClose/CreateProcessW/GetLastError/GetExitCodeProcess/AssignProcessToJobObject/CreateJobObjectW/FreeEnvironmentStringsW/GetEnvironmentStringsW/PeekNamedPipe/ResumeThread/TerminateJobObject/TerminateProcess/SetHandleInformation/ClosePseudoConsole/CreatePseudoConsole/DeleteProcThreadAttributeList/InitializeProcThreadAttributeList/ResizePseudoConsole/UpdateProcThreadAttribute/SetEnvironmentVariableA/GetSystemTimeAsFileTime/Sleep/CreateThread)
+
+**test_kapsuleui_crystal.exe (PE32+ AArch64)**
+- size=132,096 B sha256=`1883a6016434fdb169cf84e2063b65cf74bdee9d012bf9310d2d888a7fb8b725`
+- COFF: machine=0xaa64 nsec=5 timestamp=0 symptr=0 nsym=0 sizeofOptHdr=240 characteristics=0x0022
+- OPT: magic=0x20b PE32+ entryRVA=0x1000 imageBase=0x140000000 sectionAlign=0x1000 fileAlign=0x200 sizeOfImage=0x10023000 sizeOfHeaders=0x400 subsystem=3 dllChars=0x8160 numRvaAndSizes=16
+- DD: IMPORT rva=0x20320 size=0x28; EXCEPTION rva=0x21000 size=0x8; BASERELOC rva=0x22000 size=0xe; LOAD_CONFIG rva=0x20820 size=0x98
+- SEC[0] .text vsize=0x1e000 vaddr=0x1000 rawsz=0x1e000 rawptr=0x400 chars=0xe0000020
+- SEC[1] .rdata vsize=0x1a00 vaddr=0x1f000 rawsz=0x1a00 rawptr=0x1e400 chars=0x40000040
+- SEC[2] .pdata vsize=0x200 vaddr=0x21000 rawsz=0x200 rawptr=0x1fe00 chars=0x40000040
+- SEC[3] .reloc vsize=0x200 vaddr=0x22000 rawsz=0x200 rawptr=0x20000 chars=0x42000040
+- SEC[4] .data vsize=0x10000000 vaddr=0x23000 rawsz=0x200 rawptr=0x20200 chars=0xc0000040
+- IMPORT[0] kernel32.dll (49 thunks, same set/order as test_import)
+
+**macOS reference — test_kapsuleui_crystal.macho (Mach-O arm64)**
+- size=361,520 B (ad-hoc signed), filetype=EXECUTE
+- LC_MAIN entryoff=1120 (stacksize=0); no LC_LOAD_DYLIB entries shown by otool -L (no external dylibs)
+- Segments: __PAGEZERO vmsize=0x100000000; __TEXT vmsize=0x50000 fileoff=0 filesize=327680 (2 sections: __text 317,012 B, __cstring 2,401 B); __DATA_CONST vmsize=0x4000 filesize=16384 (0 sections); __DATA vmsize=0x70000000 filesize=16384 (1 section: __bump 16,384 B, zero-fill/reservation); __LINKEDIT vmsize=0x4000 filesize=1072
+
+**Field-by-field comparison (crystal PE vs crystal Mach-O)**
+| Field | Windows PE (AArch64) | macOS Mach-O (AArch64) | Classification |
+|---|---|---|---|
+| CPU arch | machine=0xaa64 (ARM64) | arm64 | MATCH (same target arch family) |
+| Binary kind | PE32+ executable, subsystem WINDOWS_CUI | Mach-O EXECUTE, LC_MAIN | FORMAT-INHERENT (container) |
+| Entry | entryRVA=0x1000 (.text) | LC_MAIN entryoff=1120 (__TEXT) | FORMAT-INHERENT (entry mechanism); both present |
+| Code section | .text 0x1e000 B, RX | __TEXT.__text 317,012 B, RX | SIZE DIFFERENCE (platform codegen/runtime; not a format-inherent structure difference alone) — DEFECT/INVESTIGATE if unexpected (Windows code smaller; may reflect different runtime/link surface) |
+| String/read-only data | .rdata 0x1a00 B | __TEXT.__cstring 2,401 B (+ __DATA_CONST 16KB) | FORMAT-INHERENT layout split; sizes differ (platform runtime) |
+| Unwind/exception | .pdata present (0x200) | (Mach-O unwind in __TEXT/__LD) | FORMAT-INHERENT |
+| Relocations | .reloc present (0xe) + DYNAMIC_BASE/HIGH_ENTROPY_VA | dyld/chained fixups | FORMAT-INHERENT |
+| Writable data/reservation | .data vsize=0x10000000 (256MB) rawsz=0x200 | __DATA vmsize=0x70000000 (1.75GB) __bump 16KB | PARITY DIFFERENCE (heap reservation size differs: 256MB PE vs 1.75GB Mach-O) — DEFECT (Windows ARM64 memory model/reservation parity), platform Windows ARM64 |
+| Imports/linkage | kernel32.dll only (49 thunks) | no external dylibs (otool -L) | FORMAT-INHERENT (OS API surface) |
+| Load config / security dirs | LOAD_CONFIG present; NX_COMPAT/DYNAMIC_BASE/HIGH_ENTROPY_VA | code signature/LC_BUILD_VERSION | FORMAT-INHERENT |
+| Symbols/debug | symptr=0 nsym=0 | symbol tables present (LC_SYMTAB) | FORMAT-INHERENT / build-mode difference |
+
+**test_import macOS build (comparison blocked by build failure):**
+Command: `KRYPTON_ROOT=$PWD KCC_FAST=1 ./kcc-native tests/test_import.k -o /tmp/winarm_gate_prep/test_import.macho`
+Output:
+```
+/tmp/_kcchost_XXXXXX.c:2:11: error: expected identifier or '('
+    2 | ; Source: /Users/t3m3d/Documents/GitHub/kryptonlang/krypton/compiler/macos_arm64/macho_arm64_self.k
+      |           ^
+4 errors generated.
+macho_arm64_self: no __main__ function found in IRkcc: native codegen failed
+```
+Status: macOS native build FAILED for test_import (IR emits OK for PE path; mac native codegen path failed). PE structure verified standalone (sane PE32+ ARM64, 5 sections, kernel32 imports). Cross-format field compare for test_import: **BLOCKED by macOS native build failure** (recorded).
 
 ## Row re-verification (2026-12-30, host-side disk check; guest blocked)
 
