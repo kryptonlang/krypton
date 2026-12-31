@@ -1,0 +1,22 @@
+=== IMAP-over-Tor (attempt) ===
+date: 2026-12-31
+source: /tmp/imap_tor_test.k (imapNewTor -> imapConnect -> LOGIN/SELECT/FETCH/LOGOUT over .onion HS)
+imap hs: c75assygjtuyr632mdper3hpxmbjvcwgrrx5l2cdvrndtd7yv3qyguqd.onion:143 -> 127.0.0.1:53324 (fake_imap_server.py)
+
+Source change made: stdlib/kapsuleui/imap.k — added imapNewTor(host,port) (useTor/torHost/torPort fields) and SOCKS5 Tor branch in imapConnect (fail-closed, no clearnet fallback), mirroring smtp.k (piecewise binary-safe send, null-embedded response handling).
+
+Build (native pipeline):
+  export KRYPTON_ROOT=/Users/t3m3d/Documents/GitHub/kryptonlang/krypton
+  /usr/local/krypton/compiler/macos_arm64/kcc-arm64 /tmp/imap_tor_test.k > /tmp/imap_tor_test.ir   # KCC:0 (81113 bytes)
+  python3 /usr/local/krypton/compiler/macos_arm64/macho_emit.py /tmp/imap_tor_test.ir /tmp/imap_tor_test.s   # EMIT:0
+  clang -arch arm64 /tmp/imap_tor_test.s -o /tmp/imap_tor_test_bin -L/usr/local/krypton/lib -lkrt
+
+Exact failing output (clang):
+  /var/.../imap_tor_test-*.s:26614:1: error: symbol '_kr_upperk_1' is already defined
+  _kr_upperk_1:
+  ...
+  /var/.../imap_tor_test-*.s:27216:1: error: symbol '_kr_swapcasek_5' is already defined
+  _kr_swapcasek_5:
+
+Verdict: IMAP-over-Tor implemented in source (fail-closed SOCKS5 path) but NATIVE BINARY NOT PRODUCED — emitter duplicate-symbol generation on imap.k import graph (dedup missing in frame_slots emitter). Positive/negative Tor runtime evidence therefore NOT RUN.
+Exact missing piece (filed gap): macho_emit.py needs FUNC-body deduplication (keep first definition per function name, as the earlier sp-based emitter did) to link multi-import graphs like imap.k; also imap.k Tor path needs native runtime proof once emitter dedup lands. Compiler-lane item.

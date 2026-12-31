@@ -63,6 +63,9 @@ func imapNew(host, port) {
     c = setField(c, "untagged", "")
     c = setField(c, "_pending", "")
     c = setField(c, "permissions", IMAP_PERM_NET)
+    c = setField(c, "useTor", "0")
+    c = setField(c, "torHost", "127.0.0.1")
+    c = setField(c, "torPort", "9050")
     emit c
 }
 
@@ -71,6 +74,15 @@ func imapNew(host, port) {
 func imapNewStrict(host, port) {
     let c = imapNew(host, port)
     c = setField(c, "require_tls", "1")
+    emit c
+}
+
+// Tor-routed connection (SOCKS5). Fail-closed: no clearnet fallback.
+func imapNewTor(host, port) {
+    let c = imapNew(host, port)
+    c = setField(c, "useTor", "1")
+    c = setField(c, "torHost", "127.0.0.1")
+    c = setField(c, "torPort", "9050")
     emit c
 }
 
@@ -85,6 +97,8 @@ func connR(c, r) {
 
 // Open a TCP connection to the IMAP server and read the greeting. Requires the
 // "net" permission (default-deny: denied unless declared).
+// When useTor==1, routes via SOCKS5 (127.0.0.1:9050 by default). Fail-closed:
+// on any Tor/SOCKS failure returns ERR and never falls back to clearnet.
 func imapConnect(c) {
     let perms = "," + getField(c, "permissions") + ","
     if indexOf(perms, "," + IMAP_PERM_NET + ",") < 0 {
@@ -95,6 +109,102 @@ func imapConnect(c) {
     let p = toInt(portS)
     if allDigits(portS) == 0 || p < 1 || p > 65535 {
         emit connR(c, "ERR: bad port: " + portS)
+    }
+    let useTor = getField(c, "useTor")
+    if useTor == "1" {
+        let torHost = getField(c, "torHost")
+        let torPortS = getField(c, "torPort")
+        let tp = toInt(torPortS)
+        if tp <= 0 { emit connR(c, "ERR: bad tor port: " + torPortS) }
+        let tph = tp / 256
+        let tpl = tp - tph * 256
+        let tn = len(torHost)
+        let td1 = -1
+        let td2 = -1
+        let td3 = -1
+        let ti = 0
+        while ti < tn {
+            if substring(torHost, ti, ti + 1) == "." {
+                if td1 < 0 { td1 = ti }
+                else if td2 < 0 { td2 = ti }
+                else if td3 < 0 { td3 = ti }
+            }
+            ti = ti + 1
+        }
+        if td1 < 0 || td2 < 0 || td3 < 0 { emit connR(c, "ERR: bad tor host: " + torHost) }
+        let ta = toInt(substring(torHost, 0, td1))
+        let tb = toInt(substring(torHost, td1 + 1, td2))
+        let tcc = toInt(substring(torHost, td2 + 1, td3))
+        let td = toInt(substring(torHost, td3 + 1, tn))
+        let fd = sockMake()
+        if fd < 0 { emit connR(c, "ERR: sockMake failed") }
+        let rc = sockConnect(fd, ta, tb, tcc, td, tph, tpl)
+        if rc < 0 {
+            sockClose(fd)
+            emit connR(c, "ERR: tor connect failed: " + rc)
+        }
+        // SOCKS5 greeting (piecewise to avoid embedded-null concat issues)
+        let helloA = fromCharCode(5) + fromCharCode(1)
+        let sr = sockSend(fd, helloA, 2)
+        if sr < 0 { sockClose(fd); emit connR(c, "ERR: tor hello send failed: " + sr) }
+        let sr0 = sockSend(fd, fromCharCode(0), 1)
+        if sr0 < 0 { sockClose(fd); emit connR(c, "ERR: tor hello send failed: " + sr0) }
+        let helloResp = sockRecvStr(fd)
+        if len(helloResp) < 1 { sockClose(fd); emit connR(c, "ERR: tor hello response empty") }
+        let helloV = charCode(helloResp[0])
+        let helloM = 0
+        if len(helloResp) >= 2 { helloM = charCode(helloResp[1]) }
+        if helloV != 5 || helloM != 0 { sockClose(fd); emit connR(c, "ERR: tor hello method rejected") }
+        // SOCKS5 connect request (domain name)
+        let tp2 = toInt(portS)
+        let t2h = tp2 / 256
+        let t2l = tp2 - t2h * 256
+        let addrLen = len(host)
+        let reqA = fromCharCode(5) + fromCharCode(1)
+        let sr2a = sockSend(fd, reqA, 2)
+        if sr2a < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2a) }
+        let sr2b = sockSend(fd, fromCharCode(0), 1)
+        if sr2b < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2b) }
+        let sr2c = sockSend(fd, fromCharCode(3), 1)
+        if sr2c < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2c) }
+        let sr2d = sockSend(fd, fromCharCode(addrLen), 1)
+        if sr2d < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2d) }
+        let sr2e = sockSend(fd, host, addrLen)
+        if sr2e < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2e) }
+        let sr2f = sockSend(fd, fromCharCode(t2h), 1)
+        if sr2f < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2f) }
+        let sr2g = sockSend(fd, fromCharCode(t2l), 1)
+        if sr2g < 0 { sockClose(fd); emit connR(c, "ERR: tor connect send failed: " + sr2g) }
+        let connResp = sockRecvStr(fd)
+        if len(connResp) < 1 { sockClose(fd); emit connR(c, "ERR: tor connect response empty") }
+        let connV = charCode(connResp[0])
+        let connR2 = 0
+        if len(connResp) >= 2 { connR2 = charCode(connResp[1]) }
+        if connV != 5 || connR2 != 0 { sockClose(fd); emit connR(c, "ERR: tor circuit refused: reply=" + connR2) }
+        c = setField(c, "fd", "" + fd)
+        c = setField(c, "tag", "0")
+        c = setField(c, "untagged", "")
+        c = setField(c, "_pending", "")
+        c = setField(c, "secure", "0")
+        let greet = sockRecvStr(fd)
+        if len(greet) == 0 {
+            sockClose(fd)
+            emit connR(c, "ERR: connection closed")
+        }
+        let gtrim = trim(greet)
+        let okGreet = 0
+        if gtrim == "* OK" { okGreet = 1 }
+        if startsWith(gtrim, "* OK ") == 1 { okGreet = 1 }
+        if gtrim == "* PREAUTH" { okGreet = 1 }
+        if startsWith(gtrim, "* PREAUTH ") == 1 { okGreet = 1 }
+        if okGreet == 0 {
+            sockClose(fd)
+            c = setField(c, "fd", "-1")
+            emit connR(c, "ERR: unexpected greeting: " + gtrim)
+        }
+        c = setField(c, "greeting", greet)
+        c = setField(c, "fd", "" + fd)
+        emit connR(c, "OK ")
     }
     let ph = p / 256
     let pl = p - ph * 256
