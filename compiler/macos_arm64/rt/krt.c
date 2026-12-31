@@ -184,6 +184,33 @@ int64_t krt_replace(int64_t s, int64_t old, int64_t new_) {
     return (int64_t)(uintptr_t)r;
 }
 
+/* ── ksplit_at(s, idx) ── split by comma, return nth element ──── */
+/* Used by geometry.k color accessors (compiled as CALL ksplit_at). */
+int64_t ksplit_at(int64_t s, int64_t idx) {
+    if (!IS_PTR(s)) return 0;
+    char *a = AS_PTR(s);
+    if (!a) return 0;
+    int64_t n = (int64_t)idx;
+    int64_t cur = 0;
+    char *start = a;
+    for (char *p = a;; p++) {
+        if (*p == ',' || *p == '\0') {
+            if (cur == n) {
+                size_t len = (size_t)(p - start);
+                char *r = malloc(len + 1);
+                if (!r) return 0;
+                memcpy(r, start, len);
+                r[len] = '\0';
+                return (int64_t)(uintptr_t)r;
+            }
+            if (*p == '\0') break;
+            cur++;
+            start = p + 1;
+        }
+    }
+    return 0;
+}
+
 /* ── split(s, delim) ── returns bufNew'd array of string ptrs ──── */
 /* Implemented as a buf of qword pointers — same layout as Krypton lists */
 int64_t krt_split(int64_t s, int64_t delim) {

@@ -1,0 +1,16 @@
+=== MAIL CONTROLS MODEL (native) ===
+date: 2026-12-31 (local)
+toolchain: /usr/local/bin/kcc -> /usr/local/krypton/compiler/macos_arm64/macho_emit.py -> clang -arch arm64 -L/usr/local/krypton/lib -lkrt
+source: /tmp/mail_controls_min.k (standalone struct model; same getField/setField pattern as mail.k)
+output:
+mailbox_count=2
+m1_subject=Hello
+m2_sender=bob@example.com
+selected_id=m2
+selected_body=Body two
+compose_to=bob@example.com
+compose_subject=Tor routed hello
+compose_body=hello over tor
+[PASS] mail controls model: mailbox list + message view + compose
+RUN:38
+verdict: VERIFIED CURRENT (model-level control pattern runs natively). Full mail.k native link blocked by missing macOS krt/ABI symbols (e.g. _kstruct_get/_kstruct_new/_kstruct_set mismatch for struct_new IR path, _ksplit_at shim added) — compiler/runtime ABI gap, not a mail-logic gap.

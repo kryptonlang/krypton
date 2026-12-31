@@ -1,0 +1,23 @@
+=== 10-ARG CALL (native window presentation blocker class) ===
+date: 2026-12-31
+source: /tmp/ten_arg.k
+  func sum10(a,b,c,d,e,f,g,h,i,j) { emit a+b+c+d+e+f+g+h+i+j }
+  just run { let r = sum10(1,2,3,4,5,6,7,8,9,10); print("sum10=" + r + "\n"); exit("0") }
+
+commands:
+  export KRYPTON_ROOT=/Users/t3m3d/Documents/GitHub/kryptonlang/krypton
+  /usr/local/bin/kcc /tmp/ten_arg.k > /tmp/ten_arg.ir
+  python3 /usr/local/krypton/compiler/macos_arm64/macho_emit.py /tmp/ten_arg.ir /tmp/ten_arg.s
+  clang -arch arm64 /tmp/ten_arg.s -o /tmp/ten_arg_bin -L/usr/local/krypton/lib -lkrt
+  /tmp/ten_arg_bin
+
+exact output:
+  KCC:0
+  CALL sum10 10
+  macho_emit: wrote /tmp/ten_arg.s
+  EMIT:0
+  CLANG:0
+  sum10=1034567800
+  RUN:182
+
+verdict: BUILDS/LINKS BUT MISCOMPILES (silent wrong result; expected 55). Emitter only pops/maps 8 arg regs (x0-x7) and drops args 9/10; callee PARAM side also only stores x0-x7. This is the 10-arg CALL gap (item-5 feed) blocking native window/AppKit presentation paths that require >8 args.
