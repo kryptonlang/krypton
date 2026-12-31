@@ -1947,3 +1947,47 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 The catalog question is with the QEMU lane for a byte-by-byte arbitration verdict — recorded as **CONTESTED** until that verdict files. Neither lane's reading is settled. (C16.1/C17.b record firsthand byte reads showing validation entry 0x01/0xEF correct, one x86 section entry sector count 0, no EFI section entry; WINARM's "zeroed/LBA 0" reading was disputed by firsthand read — but arbitration verdict not yet filed.)
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C19 — Addendum (post-C18): palette landed, compiler bisect, gro/kapp/mail/kernel/Winarm notes
+
+**Context:** Continued from C18. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named. Items not independently verified from this session are marked REPORTED.
+
+### C19.1 — KryforgeK palette LANDED (per Brian's decision) — REPORTED
+
+- Locked dark grey/purple; `krypton/src/crystal.k` scoped locally; built with the 09:39 host; suite 581/0 (reported).
+- Commits: `1db0cc1` + `fc1d904` (reported). `fc1d904` carries a redundant `Co-authored-by: t3m3d` trailer the lane left in place to avoid a history rewrite — recorded as a named blemish, **not attribution**.
+- Not independently verified in this session (KryforgeK/crystal.k path not located under scanned KryForge/GitHub trees).
+
+### C19.2 — Compiler bisect narrowed — REPORTED
+
+- Crash now isolates to IR locals 28/29 (frame offsets 0x1d0/0x1e0) in `sha256_processChunk`'s wloop; verified emitter fixes were ordered committed (reported).
+- Prior C18 state: CODESIG_OFF mismatch cleared by globals fix; current blocker was heap corruption upstream of `krt_sbNew` in self-host build (bisect in progress). C19 narrows location as above.
+
+### C19.3 — gro: check-11 fix — REPORTED
+
+- Check-11 fix is IN ayo source; rebuild dispute open (lane claims self-hosted frame limit blocks it; directed to rebuild via the route that produced `bc78f4b1`). Independent verification of fix-in-source/rebuild not performed this session.
+
+### C19.4 — Winarm filings — REPORTED
+
+- Heap-reservation constants pinned: `arm64.k:2729` = 256MB vs `macho_arm64_self.k:560` = 1.75GB.
+- New bitAnd arity defect (macOS `macho_host`) filed.
+
+### C19.5 — Mail UI — REPORTED
+
+- IMAP-over-Tor source committed; native build blocked by NEW named emitter defect — `macho_emit.py` `frame_slots` lacks FUNC-body deduplication for multi-import graphs (duplicate `_kr_*` symbols). SMTP-over-Tor remains verified.
+
+### C19.6 — KApp: kapp forge liveness CLOSED — REPORTED
+
+- Remote head `473637b` = local, spec history reachable (reported). Not independently verified in this session.
+
+### C19.7 — Kernel: 13 boot/ scratch fails — REPORTED/VERIFIED by Kernel lane
+
+- 13 boot/ scratch fails verified as genuinely malformed sources (bare return; single-quoted char literals) — no compiler gap; one diagnostic-quality note (reported).
+
+### C19.8 — El Torito catalog — CONTESTED
+
+- Catalog still CONTESTED, arbitration in flight. No verdict filed. Neither lane's reading settled (C16.1/C17.b/C18.4).
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
