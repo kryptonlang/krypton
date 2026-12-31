@@ -5,8 +5,9 @@ in the Windows 11 ARM64 guest; compile-only entries are marked as such.
 
 ## Windows ARM64 parity gate (2.5.0)
 
-Applicability: the `tests/test_*.k` corpus (105 files) minus two macOS-only
-Objective-C runtime tests **excluded by design** (not failures):
+Applicability: the `tests/test_*.k` corpus (109 files, current tree, re-checked
+2026-12-30 from disk) minus two macOS-only Objective-C runtime tests
+**excluded by design** (not failures):
 
 - `test_objc_smoke`
 - `test_objk_full`
@@ -21,17 +22,23 @@ as excluded-by-design and are not counted in the Windows parity gate. No
 Windows Objective-C runtime is being built. Windows Objective-K evidence
 remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
 
-- Applicable corpus: **103** (105 `tests/test_*.k` − 2 excluded-by-design).
-- Windows parity gate (fresh clean rebuild from committed HEAD, 2026-12-24,
-  in `/tmp/winstage/verify_head_20261224_175912`): **103 of 103 applicable
-  built clean** (0 failed; 0 sizing/drift warnings; all 103 PE headers verified
-  ARM64 `0xaa64`). The final full guest gate re-run was against committed code
-  HEAD `e52cf6f100c8d044b15bbd3146fbfecb11cf5226` (the repo advanced only by
-  docs-only commits `e436f690c`/`da6928e27`/`dc3dedc63` during the run; no
-  compiler or test changes) on the packet rebuilt with the
-  Windows ARM64 rawFree/rawRealloc backend fix, containing the requested
-  `0b3121271` and `2e90c68` ancestors plus compiler fixes `dd1b230b3` and
-  `4fd16c81e`. The Phase C struct/type scan gap was fixed in `compiler/compile.k`
+- Applicable corpus (current tree, 2026-12-30 disk count): **107** (109 `tests/test_*.k` − 2 excluded-by-design).
+- New on disk since the 2026-12-24 gate snapshot (not covered by the 103-row
+  inventory below, guest not re-run — guest execution blocked on Brian's x64-emulation
+  restore): `test_crypto_suite`, `test_import`, `test_kapsuleui_crystal`, `test_sha256`.
+- Windows parity gate (historical snapshot, 2026-12-24, fresh clean rebuild from
+  committed HEAD in `/tmp/winstage/verify_head_20261224_175912`): **103 of 103
+  applicable built clean** (0 failed; 0 sizing/drift warnings; all 103 PE headers
+  verified ARM64 `0xaa64`). Evidence paths/names below are the 2026-12-24 record;
+  the `/tmp/winstage/...` artifacts and the guest `C:\krypton_gate_20261224_185019\RESULTS.txt`
+  are not present on this host and guest execution was NOT retried (blocked).
+  The final full guest gate re-run was against committed code HEAD
+  `e52cf6f100c8d044b15bbd3146fbfecb11cf5226` (verified present in this repo)
+  (the repo advanced only by docs-only commits `e436f690c`/`da6928e27`/`dc3dedc63`
+  during the run; verified present; no compiler or test changes) on the packet
+  rebuilt with the Windows ARM64 rawFree/rawRealloc backend fix, containing the
+  requested `0b3121271` and `2e90c68` ancestors plus compiler fixes `dd1b230b3`
+  and `4fd16c81e`. The Phase C struct/type scan gap was fixed in `compiler/compile.k`
   with a portable `hasPrefix()` (commit `dd1b230b3`) replacing dead
   `startsWith(...) == "1"` checks that disabled the scans on the Mach-O-built
   host frontend, and default 64-bit tagged ints + typed-u64 raw-memory lowering
@@ -47,8 +54,8 @@ remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
   (`/tmp/winstage/kroot_head/krypton`: git HEAD `stdlib` + sibling `socam`);
   the other lane's uncommitted truncated `stdlib/kapsuleui/mail.k` was neither
   used nor modified.
-- Guest runtime verification of the 103 applicable PEs: **guest-verified
-  103/103 PASS** in the existing `Windows 11 (1)` guest (UUID
+- Guest runtime verification of the 103 applicable PEs (historical 2026-12-24):
+  **guest-verified 103/103 PASS** in the existing `Windows 11 (1)` guest (UUID
   `{7f8a52b5-1734-4827-8c23-2670ec75672e}`) on 2026-12-24:
   `GUEST_GATE_RC=0`, `GATE: PASS`, `applicable PEs found: 103 (expected 103)`,
   `applicable: 103 (passed 103 / failed 0)`.
@@ -63,6 +70,15 @@ remains `stdlib/objkwin.k` + `tests/test_libobjk_windows_arm64.k`.
   asserts 103 applicable PEs are present, prints `excluded-by-design` and
   `GATE: PASS/FAIL`; default per-test timeout 120 s and timed-out test process
   trees are killed).
+- 2026-12-30 re-verification (host-side, no guest): corpus count/exclusions
+  re-counted from disk (109 tests, 2 excluded = 107 applicable). The 2026-12-24
+  103/103 guest/build evidence is historical and its referenced artifact paths
+  are not present on this host; guest execution not retried (blocked). Therefore
+  the "103/103 PASS" claim is **historical-snapshot evidence only** for the
+  2026-12-24 corpus, not a current-corpus gate result. Four current tests are
+  un-gated by that snapshot: `test_crypto_suite`, `test_import`,
+  `test_kapsuleui_crystal`, `test_sha256` (DEFECT: coverage gap, platform
+  Windows ARM64 guest gate).
 - Affected Phase C/closure/wide tests (supplemental guest run outside the 103
   `test_*.k` gate): **18/18 PASS** (`be_byteslice`, `closures`,
   `lambda_higher`, `lambda_native`, `lambda_typed_param`, all 14
@@ -238,13 +254,16 @@ runtime: **every PE entry below passed** in the 2026-12-24 guest run
 
 Legacy rows in the sections below are earlier-packet measurements; for the
 2026-12-24 gate status the gate records and per-PE inventory above are
-normative: all 103 applicable PEs are host-built clean and guest-verified PASS.
+normative for that 103-test snapshot (host-built clean and guest-verified PASS
+on 2026-12-24). They are NOT a current-corpus claim: the 2026-12-30 disk count
+is 109 tests / 107 applicable, and 4 tests (`test_crypto_suite`, `test_import`,
+`test_kapsuleui_crystal`, `test_sha256`) have no 2026-12-24 gate row/evidence.
 
 | Area | Status | Evidence | Blocker |
 |---|---|---|---|
 | Compiler (backend `arm64.k`) | **works, self-hosting** | `arm64_self.exe` (backend compiled by itself) runs on Windows ARM64 and emits a PE that runs `t1_arith` (exit 42) | - |
 | Compiler (frontend + driver on Windows) | **missing** | - | M4 driver wiring; `kcc` on Windows still uses the x86 backend |
-| Corpus (`tests/*.k`) | **host PE build gate 103/103 applicable clean; guest runtime 103/103 PASS** | 2026-12-24 fixed-frontend rebuild (`/tmp/winstage/verify_head_20261224_175912`): 103/103 applicable clean, 0 failed, 0 sizing/drift warnings, all PE machine `0xaa64`; 105 corpus − 2 excluded-by-design (`test_objc_smoke`, `test_objk_full`), per-PE inventory above; guest run `C:\krypton_gate_20261224_185019\RESULTS.txt` (3219 B, sha256 `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`), `GUEST_GATE_RC=0`, `GATE: PASS`; supplemental Phase C/closure/wide suite 18/18 PASS (incl. `phase_c_nested`, `phase_c_widths`, `phase_c_writes`, `be_byteslice`) | - |
+| Corpus (`tests/*.k`) | **historical snapshot (2026-12-24): host PE build gate 103/103 applicable clean; guest runtime 103/103 PASS. Current tree (2026-12-30, disk): 109 tests / 107 applicable; 4 new tests un-gated (coverage gap, Windows ARM64).** | 2026-12-24 fixed-frontend rebuild (`/tmp/winstage/verify_head_20261224_175912`): 103/103 applicable clean, 0 failed, 0 sizing/drift warnings, all PE machine `0xaa64`; 105 corpus − 2 excluded-by-design (`test_objc_smoke`, `test_objk_full`), per-PE inventory above; guest run `C:\krypton_gate_20261224_185019\RESULTS.txt` (3219 B, sha256 `9eb40c23d54c70789859d78e93e721c5aef746c83a61ae2a51a513fae464a86a`), `GUEST_GATE_RC=0`, `GATE: PASS`; supplemental Phase C/closure/wide suite 18/18 PASS (incl. `phase_c_nested`, `phase_c_widths`, `phase_c_writes`, `be_byteslice`). 2026-12-30 re-check (host-side): 109/107 corpus/excluded confirmed from disk; 2026-12-24 artifacts not present on this host; guest not rerun (blocked). Un-gated: `test_crypto_suite`, `test_import`, `test_kapsuleui_crystal`, `test_sha256`. | coverage gap (4 new tests un-gated); guest execution blocked on Brian's x64-emulation restore |
 | libobjk runtime | **works** | `tests/test_libobjk_windows_arm64.k`: `[PASS] Windows ARM64 libobjk runtime` | - |
 | kryptonfoundation.dll | **works** | `kf_loader.exe` loads the DLL, calls the exported ObjK self-test, prints `PASS kryptonfoundation`, exit 0 | - |
 | Objective-K (Windows facade `objkwin`) | **partial** | compiles | ObjC interop (`objc_getClass`) and platform bindings; `environ` now supported |
