@@ -1,0 +1,23 @@
+=== IMAP-over-Tor first runtime evidence (post-dedup build) ===
+date: 2026-12-31
+binary: /tmp/imap_tor_test2_bin (LINK PASS, rebuilt with current frame_slots+dedup emitter)
+binary: /tmp/imap_step_bin (stage-logging SOCKS5 probe to IMAP onion port 143)
+
+FULL TEST (imap_tor_test2_bin, fresh HS stack, Tor 100%, fake_imap_server fresh):
+  RUN:124 (timeout) — no output (hung before first print in imapConnect path)
+
+STAGE LOG (imap_step_bin, same stack):
+  fd=3
+  connect_rc=0
+  hello_sent=2 1
+  hello_resp_len=1
+  hello_resp[0]=5
+  target_len=62
+  req_sent
+  conn_resp_len=1
+  conn_resp[0]=5
+  (STALL) IMAP greeting/banner read — no data received, timeout RUN:124
+
+STALL STAGE (named): SOCKS5 handshake completes (proxy connect, auth hello accepted, connect request sent, connect response received = success). Stall is at first server greeting/banner read after successful SOCKS5 connect (same stage as SMTP). Raw Python SOCKS5 probe succeeds for SMTP on same HS class; IMAP HS service was up (fresh fake_imap_server). Likely same root cause as SMTP: krt sockRecvStr null-embedded SOCKS5 connect-response handling / subsequent read interaction, compounded by single-connection fake-server consumption during retries. Not a build/link regression (binary links post-dedup).
+
+Status: first runtime evidence captured (stage-logged). Greeting/CAPABILITY/LOGIN/LIST not reached (stall before greeting).
