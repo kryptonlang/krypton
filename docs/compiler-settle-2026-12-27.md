@@ -2184,3 +2184,44 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 - Harness committed `dc8d4905`; independent kryptos-aarch64 ISO proof + DISPLAY_BRINGUP_SEQUENCE filing are running steps.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C24 — Addendum (post-C23): kryptos-de wiring settled, kernel/QEMU/gro/compiler/KApp/apps updates
+
+**Context:** Continued from C23. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C24.1 — KRYPTOS-DE WIRING SETTLED (Apps lane proof; verified locally)
+
+**Source:** Apps lane report + local git verification (`/Users/t3m3d/Documents/KryForge/Kryptos/kryptos-de`).
+- Checkout origin: `ssh://git@ikryptic.com:2222/Kryptos/kryptos-de.git` (fetch/push). Also `github` remote exists (`git@github.com:kryptonlang/kryptos-de.git`).
+- Forge/local HEAD: `76a6e54fec96d298c257feeded9e659158cdc19c` = origin HEAD (`git ls-remote` verified). Clean on `master...origin/master`.
+- Apps proved kryptos-de through KryforgeK end-to-end (open/status/history/clone all PASS, no app gaps) — reported.
+- **Closes C23.1 open wiring question:** HTTPS in KApp's doc was the recorded web URL, not the checkout's origin. Wiring settled.
+- Kernel lane's own wiring + THOMPSON-KERNEL-PHASE0 notes remain its report to file.
+
+### C24.2 — KERNEL — REPORTED
+
+- BOTH GUID routes fail (LocateProtocol AND LocateHandleBuffer = EFI_NOT_FOUND) while firmware binds GOP; discrimination running (GUID bytes vs canonical encoding, BootServices table/timing, full handle enumeration).
+
+### C24.3 — QEMU — REPORTED
+
+- Independent kryptos-aarch64 stand-up verification FILED (f1fc2a6, boot 00:24) + DISPLAY_BRINGUP_SEQUENCE filed — stand-up chain CLOSED with independent proof; baseline-frame capture + Step-1 addendum running.
+
+### C24.4 — GRO SHAKEDOWN — REPORTED
+
+- Python-route ayo builds/runs; acceptance failures at source level — check 2 SIGBUS, check 3 path resolution, 5+ gro-command bugs; classification by control binary (bc78f4b1) running, source fixes in place, emitter suspects to be filed with repros.
+
+### C24.5 — COMPILER — REPORTED
+
+- Crash address MOVED after fix9 (0x115070600, was 0x13d683b90) — one overflow site masked, remaining sites in same sha256 path under hunt; Winarm bytesRaw evidence queued.
+
+### C24.6 — KAPP — REPORTED
+
+- Prototype inventory classified (CARRIES contracts / SUPERSEDED unix+hyprctl+Wayland bindings / OPEN incl. desktop-icons module required-and-missing); inventory filing + icons-module design running.
+
+### C24.7 — APPS — REPORTED
+
+- Feature-pack completion summary + final suite run running; only remaining item after that = acceptance (a), Brian's sign-in.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
