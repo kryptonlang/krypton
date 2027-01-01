@@ -359,6 +359,17 @@ macho_arm64_self: no __main__ function found in IRkcc: native codegen failed
 Status: macOS native build FAILED for test_import (IR emits OK for PE path; mac native codegen path failed). PE structure verified standalone (sane PE32+ ARM64, 5 sections, kernel32 imports). Cross-format field compare for test_import: **BLOCKED by macOS native build failure** (recorded).
 
 
+
+## Frontend-fix claim re-verification block 3 (2026-12-30, disk-only)
+
+| Claim | Disk evidence (compiler/compile.k) | Status |
+|---|---|---|
+| Type annotations in func params skipped (`name: type`) | "skip optional type annotation" at 1253, 5441, 5517 | VERIFIED in source |
+| `let NAME = funcptr(IDENT)` tagged `fp` / routed through callPtr | funcptr handling at 2366/2378/4306/4312/4356 | VERIFIED in source |
+| Closure capture rewrite `__cap__:<name>` -> env load/get | `__cap__:` at 2257/2261/4380/4426 | VERIFIED in source |
+| `hasPrefix()` portable prefix test (replaces dead startsWith=="1") | hasPrefix at 72; dead-pattern comment at 69/4290-4291 | VERIFIED in source (block 2) |
+
+No stale rows corrected. Execution behavior not re-run (host/guest constraints).
 ## Status-table claim re-verification block 2 (2026-12-30, disk-only)
 
 Re-derived from current repo tree (no guest execution; no /tmp winstage artifacts):
