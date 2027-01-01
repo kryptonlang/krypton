@@ -233,6 +233,7 @@ def process_ir(ir_text):
     local_table = []
     param_table = []
     param_count = 0
+    _seen_funcs = set()
 
     while i < n:
         line = lines[i]
@@ -251,6 +252,14 @@ def process_ir(ir_text):
             fname = parts[0]
             argc_str = parts[1] if len(parts) > 1 else '0'
             fargc = int(argc_str)
+            if fname in _seen_funcs:
+                # dedup: keep first definition per function (multi-import)
+                while i < n:
+                    l2 = lines[i]; i += 1
+                    if l2 == 'END':
+                        break
+                continue
+            _seen_funcs.add(fname)
             if fname == '__main__':
                 # Entry point: __kr_main runs the Krypton top-level body
                 # C main() in krt.c sets argc/argv then calls _kr_main()
@@ -270,7 +279,11 @@ def process_ir(ir_text):
                 frame_slots = func_frame_slots.get(fname, 0)
                 frame_reserve = 16 * frame_slots + 32
                 emit(f'    mov x28, x19')
-                emit(f'    sub x19, x19, #{frame_reserve}')
+                if frame_reserve > 4095:
+                    emit(f'    mov x9, #{frame_reserve}')
+                    emit(f'    sub x19, x19, x9')
+                else:
+                    emit(f'    sub x19, x19, #{frame_reserve}')
             else:
                 # Strip leading/trailing underscores for C symbol name
                 cname = fname.strip('_')
@@ -287,7 +300,11 @@ def process_ir(ir_text):
                 frame_slots = func_frame_slots.get(fname, 0)
                 frame_reserve = 16 * frame_slots + 32
                 emit(f'    mov x28, x19')
-                emit(f'    sub x19, x19, #{frame_reserve}')
+                if frame_reserve > 4095:
+                    emit(f'    mov x9, #{frame_reserve}')
+                    emit(f'    sub x19, x19, x9')
+                else:
+                    emit(f'    sub x19, x19, #{frame_reserve}')
             # Reset per-function state
             current_func = fname
             local_funcs.add(fname)
