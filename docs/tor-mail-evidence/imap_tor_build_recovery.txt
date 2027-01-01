@@ -1,0 +1,10 @@
+=== IMAP-over-Tor build recovery (post-dedup) ===
+date: 2026-12-31
+emitter: current frame_slots macho_emit.py (dedup present)
+
+BUILD (same route): kcc-arm64 docs/tor-mail-evidence/imap_tor_test.k -> ir (KCC:0) -> macho_emit.py (EMIT:0) -> clang -arch arm64 -lkrt (linked, warning only) => /tmp/imap_tor_test2_bin
+RESULT: LINK PASS (previously blocked by dup-symbol; now builds with dedup).
+
+RUNTIME: not confirmed this session (IMAP .onion HS + fake_imap_server timing/setup not completed to a clean PASS within window; binary exits/timeout inconclusive). Positive/negative runtime evidence still pending clean HS run. Source Tor path is in imap.k (committed 8f6fe3f84).
+
+Next: run imap_tor_test2_bin against fresh fake_imap_server behind hs_imap onion, then negative with Tor down.
