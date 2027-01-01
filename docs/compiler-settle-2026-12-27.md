@@ -2090,3 +2090,43 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 - CATALOG RESOLVED per C20.1 (b8948f8). No change.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C22 — Addendum (post-C21): icons ruling, kryptos-aarch64 stand-up, display/KApp surveys, compiler/gro/kernel updates
+
+**Context:** Continued from C21. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C22.1 — ICONS RULING (Brian, 2026-12-31 23:39 EST)
+
+**Source:** Brian's words: "we need to allow icons on the desktop, but on macos i dont like them so itll be the same lol."
+- Desktop icons are ALLOWED as a KryoShell capability. The old NO-icons lock is amended: desktop layer supports icons (placement, rendering, interaction) and compositor/shell design carries them as a standing requirement.
+- Brian's own desktop configuration stays icon-free (same as macOS). The no-sidebar part of the old lock is untouched.
+
+### C22.2 — KRYPTOS-AARCH64 STAND-UP LANDED — REPORTED
+
+- ISO built by `kryptos-aarch64 iso/build-iso.sh`, SHA-256 `f0738c02` (101,040,128 B, byte-identical to deterministic documented build) — reported.
+- Kernel ground survey filed `kryptos-aarch64/iso/proof/KRYOSHELL_KERNEL_GROUND_SURVEY_2026-12-31.md` (SHA `ab917601`, commit `8f58f8ad` pushed, remote=head) — display path NONE today (UART only), input none real, fit = displayd/inputd KUDO-gated servers (reported).
+- Verifier's independent aarch64 boot proof still owed off its watch (reported).
+
+### C22.3 — DISPLAY SURVEY (verifier) — REPORTED
+
+- `kryptos-aarch64/build/proof/DISPLAY_GROUND_SURVEY_2026-12-31.md`, commit `174d3c02` — virt target offers ramfb + virtio-gpu; capture route proven (virtio-gpu-pci + monitor screendump).
+
+### C22.4 — KAPP SURVEY — REPORTED
+
+- `kapp/docs/kryoshell-flagship-survey-2026-12-31.md`, commit `fbcb5c79` pushed — compositor = SystemX payload, shell modules in-process, apps as sealed .kapp; open items named (module manifest/cap schema, SystemX boot trust).
+
+### C22.5 — DEDUP DISAGREEMENT (named, unresolved)
+
+- Compiler reports dedup + large-frame already in `b1afd6583`; Mail UI verdict `ef3fbf889` says tor tests still fail to link — discriminating rebuild by Mail UI against current emitter RUNNING to settle it.
+
+### C22.6 — GRO CIRCULAR POINT — REPORTED
+
+- Frame fix lives in `macho_emit.py` (banked) but `macho_arm64_self.k` carries same limit — self-host side is where Compiler crash lives; Compiler's current pass hunts producer of garbage S0 value (garbage at store, address correct).
+
+### C22.7 — KERNEL NEXT SLICE — REPORTED
+
+- GOP framebuffer acquisition + displayd ownership proof (cleared framebuffer, verifier-captured).
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
