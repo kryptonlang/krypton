@@ -2130,3 +2130,57 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 - GOP framebuffer acquisition + displayd ownership proof (cleared framebuffer, verifier-captured).
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C23 — Addendum (post-C22): DE home, dedup settled by build, gro handoff, kernel/compiler/winarm/apps/kapp/QEMU updates
+
+**Context:** Continued from C22. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C23.1 — DE CODE HOME (Brian, 2026-12-31 23:42 EST)
+
+**Source:** Brian decision + C22 note.
+- Desktop program code lives in `Kryptos/kryptos-de` (https://kryforge.com/Kryptos/kryptos-de; local `~/Documents/KryForge/Kryptos/kryptos-de`, Dec 12–13 contents: README + docs/PHASE0.md + docs/THOMPSON-KERNEL-PHASE0.md, `src/` empty).
+- All compositor/KryoShell code lands there; `kryptos-aarch64` stays ISO delivery vehicle; `Thompson-Kernel` stays kernel home.
+- Wiring outcome still owed from Kernel lane. KApp noted checkout origin as HTTPS URL while proven push route is SSH — **recorded as open wiring question, not fact**.
+- Checkout README carries SUPERSEDED conception (Linux-host Wayland, Hyprland fallback, no-icons) — flagged stale, correction proposed not applied (reported).
+
+### C23.2 — DEDUP DISAGREEMENT SETTLED BY BUILD
+
+**Source:** Mail UI correction `docs/tor-mail-evidence/emitter_dedup_regression_correction.txt` (krypton commit `7e5ab2bec correct dedup regression: smtp tor rebuild links and neg passes on current emitter`, verified).
+- Discriminating rebuild: dedup IS present in `macho_emit.py` (`_seen_funcs`); tor_pos/tor_neg LINK PASS; negative runtime PASS (fail-closed).
+- Correction filed+pushed `7e5ab2bec`, superseding ef3fbf889 verdict's blocker. Positive runtime re-run pending on Tor timing; IMAP-over-Tor runtime evidence is next step.
+- **Resolves C22.5 disagreement** (Compiler reported dedup present; Mail UI verdict said fail-to-link) — build settles in favor of dedup present; prior ef3fbf889 blocker superseded.
+
+### C23.3 — GRO HANDOFF COMMITTED
+
+**Source:** ayo commit `e55d8fd docs: handoff evidence for macho_emit.py frame fix` (verified).
+- gro cites large-frame fix at krypton `9c1b420cb` (verified: `compiler(macos): fix frame_emit for frames > 4095 bytes`).
+- **Reconciliation:** `b1afd6583` (frame/slot/x19/global/loop-local codegen, verified) and `9c1b420cb` (frame_emit >4095 bytes, verified) are different commits/fixes; both exist in krypton. “Already in b1afd6583” is not the same as 9c1b420cb — banked state includes both.
+
+### C23.4 — KERNEL FRAMEBUFFER SLICE, FIRST ATTEMPT — REPORTED
+
+- GOP produced by firmware (binding log) but `LocateProtocol(GOP) = EFI_NOT_FOUND (0x...0E)`; displayd init without handoff (named gap); system healthy (44,719 ticks, 0 faults); fallback RUNNING (LocateHandleBuffer + HandleProtocol, then ordering check).
+
+### C23.5 — COMPILER — REPORTED
+
+- Producer identified (S0 = rotr/bitXor CALL chain, IR 4174-4190); bad address IDENTICAL across fix6/fix7 (0x13d683b90) — deterministic value; hunt now on emitted-code register discipline + slot-collision check. Winarm bytesRaw finding queued as evidence.
+
+### C23.6 — WINARM
+
+- Range name-form VERIFIED PRESENT (prior “unconfirmed” corrected by name as grep false negative) — reported.
+- bytesRaw spec committed `b0b57535e docs: resolve range verdict and add bytesraw winarm implementation spec` (verified). Root cause: `stdlib/sha256.k` uses `bytesRaw` without importing `k:bytes` (frontend import-completeness defect). Heap-reservation item next thread.
+
+### C23.7 — APPS — REPORTED
+
+- Three slices landed (`081cfc1/e6e6441/7f5b990`), suite 593 PASS, server HEAD verified; DE slice now = `kryptos-de` proven through KryforgeK.
+
+### C23.8 — KAPP — REPORTED
+
+- Design doc filed `6b486177` (module manifest/capability schema; icons caps included); prototype inventory next slice.
+
+### C23.9 — QEMU — REPORTED
+
+- Harness committed `dc8d4905`; independent kryptos-aarch64 ISO proof + DISPLAY_BRINGUP_SEQUENCE filing are running steps.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
