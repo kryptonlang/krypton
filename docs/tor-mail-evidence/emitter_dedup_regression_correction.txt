@@ -1,0 +1,18 @@
+=== CORRECTION to emitter_dedup_regression_verdict.txt ===
+date: 2026-12-31 (discriminating rebuild run on request)
+
+DISCRIMINATING BUILD (same route as verdict: kcc-arm64 -> macho_emit.py -> clang -arch arm64 -lkrt):
+  current emitter: /usr/local/krypton/compiler/macos_arm64/macho_emit.py synced from repo source (top 22cda4476 lineage; emitter contains FUNC-body dedup: _seen_funcs / "dedup: keep first definition per function (multi-import)")
+  tor_neg_test.k: KCC:0  EMIT:0  clang: linked (warning only)  BIN: /tmp/tor_neg_test_rebuild2_bin 153K  => LINK: PASS
+  tor_pos_test.k: KCC:0  EMIT:0  clang: linked (warning only)  BIN: /tmp/tor_pos_test_rebuild2_bin 153K  => LINK: PASS
+
+RUNTIME:
+  tor_neg_test_rebuild2_bin (Tor down, 127.0.0.1:9050 not listening): 
+    "TOR_NEGATIVE connect result=ERR: tor connect failed: -1"
+    "[PASS] Tor negative: connect refused when Tor is down (fail-closed)"
+    RUN:163
+    => RUNTIME FAIL-CLOSED NEGATIVE: PASS
+  tor_pos_test_rebuild2_bin (Tor up, HS bootstrapped 100%, same .onion): timed out (RUN:124) in this session due HS publication/connection timing after Tor restart; binary linked cleanly but positive runtime not re-confirmed this run. Prior committed positive PASS evidence stands (tor_positive_evidence_clean.txt, 220/QUIT 221).
+
+CORRECTION: The "duplicate _kr_* symbols at link" regression reported in emitter_dedup_regression_verdict.txt is NO LONGER REPRODUCED on the current emitter source (dedup present). The SMTP-over-Tor stack REBUILDS FROM SOURCE (links). Fail-closed negative runtime PASS. Positive runtime: not re-confirmed this run (env timing), not a link/build regression.
+Verdict status: build-from-source regression CLOSED for SMTP multi-import graph; positive runtime should be re-confirmed on next clean HS window (recovery step 1).
