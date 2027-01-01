@@ -2042,3 +2042,51 @@ No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a
 **Deadline frame (reported):** deliverables by ~22:50 EST tonight.
 
 No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
+
+---
+
+## C21 — Addendum (post-C20): canonical ISO home, KryoShell identity, gro/compiler/apps/winarm updates
+
+**Context:** Continued from C20. Disk floor: 36 GiB (≥20 GiB confirmed). Sourced; disagreements named.
+
+### C21.1 — Canonical ISO home DECIDED + corrected (Brian, 2026-12-31 23:34/23:35 EST)
+
+**Source:** user instruction (Brian). 
+- ISO build stands up as OS's own project in `kryptos-aarch64` "for now" (first named "kryptos", corrected one minute later). Kernel lane leads; verifier proves first boot from new home.
+- Stand-up mechanics already proven in wrong repo first (`kryptos-repo` build booted to KASH, log `kryptos/iso/proof/qemu_boot_iso_kryptos_repo.log` SHA `ff0ebcce` — reported). Anything placed there named for Brian's disposition, untouched.
+- Kernel determinism closed en route: documented build byte-deterministic, two identical runs `f0738c02`, commit `e6e51e2` pushed (verified in Thompson-Kernel: `e6e51e2 kernel: pin xorriso timestamps for deterministic documented ISO build`).
+
+### C21.2 — KryoShell identity SETTLED + DE program ordered (Brian, 23:39 EST)
+
+**Source:** user instruction (Brian).
+- "Flagship Kryptos native — Hyprland-like DE on the Thompson Kernel, compositor first." KryoShell = flagship Kryptos shell, native Thompson, not Linux/Unix; Hyprland+Quickshell behavior reference only, nothing ported.
+- Fleet swings to program; Compiler EXEMPT. Ground survey first (Kernel kernel/display, verifier QEMU display target, KApp spec+packaging) before design fans out.
+
+### C21.3 — GRO transcript RESOLVED
+
+**Source:** user report (gro lane).
+- Working ayo `bc78f4b1` was restored from git blob `0b52164`, NOT built from current source; current source crashes on frame overflow.
+- gro's large-frame `macho_emit.py` fix (frame_reserve > 4095 via x9) was reported as never committed/lost in stash pop; gro files committed evidence doc to Compiler lane.
+- **Disagreement named:** krypton repo now contains `9c1b420cb compiler(macos): fix frame_emit for frames > 4095 bytes` (verified, 19+/2-), which matches that fix class. Status of gro's original lost stash vs this committed fix is unresolved.
+
+### C21.4 — Compiler deadline report — REPORTED
+
+- Blocked at deadline, driver not installed; crash moved post-fixes (`krt_add+0x120`, same loop); dedup folded into same run.
+
+### C21.5 — KApp tally filed — REPORTED
+
+- `ceff91c6` pushed, C18.4 RESOLVED, counts 5 verified / 2 partial / 2 not independently verified / 1 resolved.
+
+### C21.6 — Apps
+
+- Suite 589 PASS (Clone Again recovery, `3f3066a` pushed) — reported.
+
+### C21.7 — Winarm
+
+- Parity block `181c50bec` (verified in krypton git), 10/10 claims disk-checked, no new defects (reported).
+
+### C21.8 — Catalog
+
+- CATALOG RESOLVED per C20.1 (b8948f8). No change.
+
+No mail work performed (PORT25 LOCKED, docs/mail-kry-li-run-sheet.md SHA `b2cf7a1addf625ee2a65c9c66e139135570706181d5a0f16c65c370cd5999f0e` confirmed unchanged — no clark access, no changes).
