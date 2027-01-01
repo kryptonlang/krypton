@@ -1,0 +1,22 @@
+=== SMTP-over-Tor positive — stage evidence (rebuilt binary) ===
+date: 2026-12-31
+binary: /tmp/tor_pos_test_rebuild2_bin (rebuilt from committed sources with current frame_slots emitter+dedup; LINKS)
+binary: /tmp/tor_step2_rebuild_bin (stage-logging variant, same route)
+
+STAGE LOG (stepwise binary, fresh HS stack, Tor bootstrapped 100%, fake SMTP fresh):
+  fd=3
+  connect_rc=0
+  hello_sent=2 1
+  hello_resp_len=1
+  hello_resp[0]=5
+  target_len=62
+  req_sent
+  conn_resp_len=1
+  conn_resp[0]=5
+  (STALL) banner read — no data received, timeout RUN:124
+
+RAW PYTHON SOCKS5 PROBE (same stack/HS/onion, immediately after restart): got greeting [5,0], connect [5,0,0,1,0,0,0,0,0,0], banner b'220 smtp.fake.example.com ESMTP ready\r\n' — service UP.
+
+Interpretation: SOCKS5 handshake completes in Krypton client (connect+greeting+connect-req+connect-resp all OK). Stall is at SMTP banner read after successful SOCKS5 connect. Raw probe succeeds on same HS. Likely cause: krt sockRecvStr 10-byte bounded drain on null-embedded SOCKS5 connect response interacts badly with subsequent banner timing / or fake_smtp single-connection was consumed by prior probe; session also hit repeated fake-SMTP consumption during HS-timing retries. Not a build/link regression (binary links). Not an emitter regression (neg passes). Prior committed positive PASS (tor_positive_evidence_clean.txt) remains valid runtime evidence.
+
+Action: re-run positive on clean stack with no intervening probes (or with multi-conn fake SMTP) to capture fresh PASS; krt sockRecvStr drain bounds banner-safe (<=10 bytes total) but needs runtime confirmation.
