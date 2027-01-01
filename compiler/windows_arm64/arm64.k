@@ -2726,7 +2726,7 @@ func runIR(inFile, outFile) {
 
     // Layout (image-relative RVAs).
     let RVA_TEXT = 4096
-    let DATA_VSIZE = 268435456
+    let DATA_VSIZE = 1879048192  // 0x70000000, 1.75 GB — parity with macho_arm64_self.k DATA_VMSIZE()
     let OPTOP_OFF = 268435200
 
     // Pass 1: code size + label/func tables (mirrors elf.k sizing pass).
